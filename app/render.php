@@ -1,12 +1,15 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/database-views.php';
+require_once __DIR__.'/emoji-icons.php';
 function h(mixed $s): string { return htmlspecialchars(is_scalar($s)?(string)$s:'',ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); }
 function render_document(array $node,string $pageId='',bool $public=true): string {
     $t=$node['type']??'';$a=$node['attrs']??[];$children='';
     if($t==='toggleHeading'){
         $parts=$node['content']??[];$title=array_shift($parts);
-        return '<details class="toggle-heading"><summary>'.render_document($title??['type'=>'heading','attrs'=>['level'=>2]],$pageId,$public).'</summary><div class="toggle-heading-body">'.implode('',array_map(fn($n)=>render_document($n,$pageId,$public),$parts)).'</div></details>';
+        $indicator='<span class="toggle-heading-indicator" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m9 6 6 6-6 6"/></svg></span>';
+        $label=$title??['type'=>'heading','attrs'=>['level'=>2],'content'=>[['type'=>'text','text'=>'Afficher la section']]];
+        return '<details class="toggle-heading"><summary class="toggle-heading-summary">'.$indicator.render_document($label,$pageId,$public).'</summary><div class="toggle-heading-body">'.implode('',array_map(fn($n)=>render_document($n,$pageId,$public),$parts)).'</div></details>';
     }
     foreach($node['content']??[] as $child)$children.=render_document($child,$pageId,$public);
     if($t==='text'){
@@ -26,7 +29,7 @@ function render_document(array $node,string $pageId='',bool $public=true): strin
     if($t==='table')return '<div class="table-scroll"><table>'.$children.'</table></div>';
     if($t==='tableRow')return '<tr>'.$children.'</tr>';
     if($t==='tableCell'||$t==='tableHeader'){$tag=$t==='tableHeader'?'th':'td';$tone=in_array($a['cellTone']??null,['gray','blue','green','amber','orange','red','violet','accent'],true)?' data-cell-tone="'.h($a['cellTone']).'"'.(($a['cellShade']??null)==='strong'?' data-cell-shade="strong"':''):'';return '<'.$tag.' colspan="'.max(1,min(20,(int)($a['colspan']??1))).'" rowspan="'.max(1,min(20,(int)($a['rowspan']??1))).'"'.$tone.'>'.$children.'</'.$tag.'>';}
-    if($t==='callout'){$tone=in_array($a['tone']??'', ['blue','green','amber','red','gray'],true)?$a['tone']:'gray';return '<aside class="callout tone-'.$tone.'">'.(($a['icon']??'💡')!==''?'<span class="callout-icon">'.h($a['icon']??'💡').'</span>':'').'<div>'.$children.'</div></aside>';}
+    if($t==='callout'){$tone=in_array($a['tone']??'', ['blue','green','amber','red','gray'],true)?$a['tone']:'gray';return '<aside class="callout tone-'.$tone.'">'.(($a['icon']??'lucide:lightbulb')!==''?'<span class="callout-icon">'.render_feuillet_icon($a['icon']??'lucide:lightbulb').'</span>':'').'<div>'.$children.'</div></aside>';}
     if($t==='columns'){ $gap=in_array($a['gap']??'', ['compact','comfortable','airy'],true)?$a['gap']:'comfortable';$ratio=in_array($a['ratio']??'', ['equal','wide-left','wide-right'],true)?$a['ratio']:'equal';return '<div class="columns-block gap-'.$gap.' ratio-'.$ratio.'" data-column-count="'.count($node['content']??[]).'"><div class="columns">'.$children.'</div></div>'; }
     if($t==='column')return '<div class="column">'.$children.'</div>';
     if($t==='details')return '<details><summary>'.h($a['summary']??'En savoir plus').'</summary>'.$children.'</details>';
@@ -114,9 +117,11 @@ function render_page_icon(array $page): string {
 function render_feuillet_icon(string $value): string {
     if(in_array($value,['f.','feuillet'],true))return str_replace(['#263A35','<svg '],['currentColor','<svg class="feuillet-logo" aria-hidden="true" '],trim(file_get_contents(FEUILLET_ROOT.'/public/feuillet-logo.svg')));
     if(preg_match('/^lucide:([a-z0-9-]{1,60})(:#[a-fA-F0-9]{6})?$/D',$value,$match)){
-        $color=isset($match[2])?' style="color:'.h(substr($match[2],1)).'"':'';
+        $color=isset($match[2])&&strtolower($match[2])!==':#37352f'?' style="color:'.h(substr($match[2],1)).'"':'';
         return '<svg viewBox="0 0 24 24" class="feuillet-icon feuillet-web-icon" width="1em" height="1em" aria-hidden="true"'.$color.'><use href="icons.svg#'.h($match[1]).'"></use></svg>';
     }
+    if($href=emoji_svg_path($value))
+        return '<svg viewBox="0 0 36 36" class="feuillet-icon feuillet-emoji-svg" width="1em" height="1em" aria-hidden="true"><use href="'.h($href).'"></use></svg>';
     return '<span class="feuillet-icon feuillet-emoji" aria-hidden="true">'.h($value).'</span>';
 }
 

@@ -33,7 +33,7 @@ function migrate_notebooks(PDO $pdo): void {
     if($pdo->query("SELECT value FROM app_settings WHERE name='notebooks_migrated'")->fetchColumn()==='1')return;
     $pdo->beginTransaction();
     try{
-        $id='995c7e2a-d8fb-4703-a13f-e4fb694335fc';$sql=$pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'?'INSERT IGNORE INTO spaces (id,name,icon,sort_order) VALUES (?,?,?,?)':'INSERT INTO spaces (id,name,icon,sort_order) VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING';$pdo->prepare($sql)->execute([$id,'Mes pages','📚',-1]);
+        $id='995c7e2a-d8fb-4703-a13f-e4fb694335fc';$sql=$pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'?'INSERT IGNORE INTO spaces (id,name,icon,sort_order) VALUES (?,?,?,?)':'INSERT INTO spaces (id,name,icon,sort_order) VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING';$pdo->prepare($sql)->execute([$id,'Mes pages','lucide:library',-1]);
         $pdo->prepare('UPDATE pages SET space_id=? WHERE space_id IS NULL')->execute([$id]);
         $pdo->prepare('UPDATE categories SET space_id=? WHERE space_id IS NULL')->execute([$id]);
         foreach($pdo->query('SELECT id,published FROM pages WHERE published IS NOT NULL')->fetchAll() as $row){$p=json_decode($row['published'],true);if(is_array($p)&&empty($p['space_id'])){$p['space_id']=$id;$pdo->prepare('UPDATE pages SET published=? WHERE id=?')->execute([encoded($p),$row['id']]);}}
@@ -42,7 +42,7 @@ function migrate_notebooks(PDO $pdo): void {
 }
 function ensure_default_notebook(?PDO $pdo=null): string {
     $pdo??=db();$id=$pdo->query('SELECT id FROM spaces ORDER BY sort_order,name')->fetchColumn();if($id)return $id;
-    $id=uuid();$pdo->prepare('INSERT INTO spaces (id,name,icon,sort_order) VALUES (?,?,?,?)')->execute([$id,'Mes pages','📚',0]);return $id;
+    $id=uuid();$pdo->prepare('INSERT INTO spaces (id,name,icon,sort_order) VALUES (?,?,?,?)')->execute([$id,'Mes pages','lucide:library',0]);return $id;
 }
 function appearance_defaults(): array { return ['font'=>'sans','background'=>'#FFFFFF','text'=>'#37352F','accent'=>'#38795D','accentMode'=>'auto','accentDark'=>'','accentOled'=>'','width'=>'normal','focus'=>false,'mode'=>'light']; }
 function css_color(mixed $value): string { return is_string($value)&&preg_match('/^#[a-fA-F0-9]{6}$/D',$value)?strtoupper($value):''; }
@@ -76,7 +76,7 @@ function spaces_mutate(array $in,bool $delete=false): array {
         if($target){check_space($target);if($target===$id)fail('Choisis un autre carnet pour conserver les pages.');}
         else $target=query('SELECT id FROM spaces WHERE id<>? ORDER BY sort_order,name',[$id])->fetchColumn()?:null;
         $pdo=db();$pdo->beginTransaction();try{
-            if(!$target){$target=uuid();query('INSERT INTO spaces (id,name,icon,sort_order) VALUES (?,?,?,?)',[$target,'Mes pages','📚',0]);}
+            if(!$target){$target=uuid();query('INSERT INTO spaces (id,name,icon,sort_order) VALUES (?,?,?,?)',[$target,'Mes pages','lucide:library',0]);}
             query('UPDATE pages SET space_id=? WHERE space_id=?',[$target,$id]);
             foreach(query('SELECT id,published FROM pages WHERE published IS NOT NULL')->fetchAll() as $r){$p=json_decode($r['published'],true);if(($p['space_id']??null)===$id){$p['space_id']=$target;query('UPDATE pages SET published=? WHERE id=?',[encoded($p),$r['id']]);}}
             query('UPDATE categories SET space_id=?,legacy_kind=NULL WHERE space_id=?',[$target,$id]);query('DELETE FROM spaces WHERE id=?',[$id]);query('DELETE FROM app_settings WHERE name=?',['space_visual_'.$id]);$pdo->commit();
@@ -85,7 +85,7 @@ function spaces_mutate(array $in,bool $delete=false): array {
     else{
         $old=query('SELECT * FROM spaces WHERE id=?',[$id])->fetch()?:[];
         $name=$in['name']??$old['name']??'';if(!is_string($name)||!($name=str_limit($name,120)))fail('Donne un nom à ce carnet.');
-        $icon=validate_icon($in['icon']??$old['icon']??'📚');$order=(int)($in['sort_order']??$old['sort_order']??0);
+        $icon=validate_icon($in['icon']??$old['icon']??'lucide:library');$order=(int)($in['sort_order']??$old['sort_order']??0);
         $pdo=db();$pdo->beginTransaction();try{
             if($old)query('UPDATE spaces SET name=?,icon=?,sort_order=? WHERE id=?',[$name,$icon,$order,$id]);
             else query('INSERT INTO spaces (id,name,icon,sort_order) VALUES (?,?,?,?)',[$id,$name,$icon,$order]);
@@ -120,7 +120,7 @@ function commons_fetch(string $url,int $maximum=2097152): string {
 }
 function commons_api(array $parameters): array { $data=commons_fetch('https://commons.wikimedia.org/w/api.php?'.http_build_query(array_merge(['action'=>'query','format'=>'json','formatversion'=>2],$parameters)));try{$json=json_decode($data,true,80,JSON_THROW_ON_ERROR);}catch(Throwable){fail('Réponse Wikimedia invalide.',502);}if(isset($json['error']))fail('Recherche Wikimedia indisponible.',502);return $json['query']['pages']??[]; }
 function commons_images(array $pages): array {
-    $results=[];foreach($pages as $page){$info=$page['imageinfo'][0]??null;if(!$info)continue;$meta=$info['extmetadata']??[];$clean=fn($key)=>str_limit(html_entity_decode(strip_tags((string)($meta[$key]['value']??'')),ENT_QUOTES,'UTF-8'),2000);$url=$info['thumburl']??$info['url']??'';if(!in_array(parse_url($url,PHP_URL_HOST),['upload.wikimedia.org','thumb.wikimedia.org'],true))continue;$results[]=['title'=>$page['title'],'url'=>$url,'thumb'=>$url,'source_url'=>$info['descriptionurl']??'','source'=>$info['descriptionurl']??'','author'=>$clean('Artist'),'license'=>$clean('LicenseShortName'),'license_url'=>$clean('LicenseUrl')];}return $results;
+    $results=[];foreach($pages as $page){$info=$page['imageinfo'][0]??null;if(!$info||isset($info['mime'])&&!str_starts_with($info['mime'],'image/'))continue;$meta=$info['extmetadata']??[];$clean=fn($key)=>str_limit(html_entity_decode(strip_tags((string)($meta[$key]['value']??'')),ENT_QUOTES,'UTF-8'),2000);$url=$info['thumburl']??$info['url']??'';if(!in_array(parse_url($url,PHP_URL_HOST),['upload.wikimedia.org','thumb.wikimedia.org'],true))continue;$results[]=['title'=>$page['title'],'label'=>$clean('ObjectName')?:substr($page['title'],5),'_text'=>$clean('ImageDescription').' '.$clean('Categories'),'url'=>$url,'thumb'=>$url,'source_url'=>$info['descriptionurl']??'','source'=>$info['descriptionurl']??'','author'=>$clean('Artist'),'license'=>$clean('LicenseShortName'),'license_url'=>$clean('LicenseUrl')];}return $results;
 }
 require_once __DIR__.'/image-search.php';
 function markdown_inline(string $text): array {

@@ -72,6 +72,7 @@ import {
   Pencil,
 } from "lucide-react";
 import { SidebarResizer } from "./SidebarResizer";
+import { InternetImagePicker, type InternetImage } from "./InternetImagePicker";
 import { IconPicker, FeuilletIcon } from "./IconPicker";
 import {
   ThemeToggle,
@@ -269,7 +270,7 @@ function defaults(): Omit<
   return {
     parent_id: null,
     title: "Sans titre",
-    icon: "📄",
+    icon: "lucide:file-text",
     cover_id: null,
     icon_id: null,
     space_id: null,
@@ -350,6 +351,7 @@ export default function App() {
     document.documentElement.style.colorScheme =
       displayAppearance.mode === "light" ? "light" : "dark";
     document.documentElement.dataset.theme = displayAppearance.mode;
+    document.body.dataset.theme = displayAppearance.mode;
   }, [appearance, themePreference, systemDark]);
   const appearanceRef = useRef<Appearance>(defaultAppearance);
   const appearanceSave = useRef<Promise<any>>(Promise.resolve());
@@ -359,12 +361,9 @@ export default function App() {
   const [focus, setFocus] = useState(false);
   const [iconSpaceId, setIconSpaceId] = useState("");
   const spaceSave = useRef<Promise<void>>(Promise.resolve());
-  const [spaceForm, setSpaceForm] = useState({ id: "", name: "", icon: "📚" });
+  const [spaceForm, setSpaceForm] = useState({ id: "", name: "", icon: "lucide:library" });
   const [moveSpace, setMoveSpace] = useState("");
   const [imageTab, setImageTab] = useState<"files" | "internet">("files");
-  const [imageQuery, setImageQuery] = useState("");
-  const [internetImages, setInternetImages] = useState<any[]>([]);
-  const [imageSearching, setImageSearching] = useState(false);
   const [renaming, setRenaming] = useState<FileRecord | null>(null);
   const [newFileName, setNewFileName] = useState("");
   const imageCallback = useRef<((file: FileRecord) => void) | null>(null);
@@ -1468,7 +1467,7 @@ export default function App() {
       });
     else
       updateDraft({
-        icon: value || "📄",
+        icon: value || "lucide:file-text",
         icon_id: file?.id || null,
         icon_attribution: file?.attribution || null,
       });
@@ -1490,7 +1489,7 @@ export default function App() {
                 ?.icon || "📚"
             : target === "notebook"
               ? notebook.icon || "f."
-              : draftRef.current?.icon || "📄",
+              : draftRef.current?.icon || "lucide:file-text",
           r.file,
           target,
         );
@@ -1505,7 +1504,7 @@ export default function App() {
                 ?.icon || "📚"
             : target === "notebook"
               ? notebook.icon || "f."
-              : draftRef.current?.icon || "📄",
+              : draftRef.current?.icon || "lucide:file-text",
           stored,
           target,
         ),
@@ -1539,21 +1538,7 @@ export default function App() {
       notify("Le fichier a été renommé, y compris dans ses pages.");
     });
   }
-  async function searchInternet(e: React.FormEvent) {
-    e.preventDefault();
-    setImageSearching(true);
-    setModalError("");
-    try {
-      const result = await api("image_search", undefined, { q: imageQuery });
-      setInternetImages(result.images || []);
-      if (result.warnings?.length) notify(result.warnings.join(" "));
-    } catch (e) {
-      setModalError((e as Error).message);
-    } finally {
-      setImageSearching(false);
-    }
-  }
-  async function importInternet(image: any) {
+  async function importInternet(image: InternetImage) {
     await perform(async () => {
       const { file } = await api("image_import", {
         title: image.title,
@@ -2326,7 +2311,7 @@ export default function App() {
                 <button
                   title="Créer un carnet"
                   onClick={() => {
-                    setSpaceForm({ id: "", name: "", icon: "📚" });
+                    setSpaceForm({ id: "", name: "", icon: "lucide:library" });
                     showModal("space");
                   }}
                 >
@@ -3238,13 +3223,12 @@ export default function App() {
             >
               <summary>
                 <FeuilletIcon icon={spaceForm.icon} size={24} />
-                <span>Choisir un émoji pour ce carnet</span>
+                <span>Choisir une icône pour ce carnet</span>
               </summary>
               <IconPicker
-                emojiOnly
-                value={{ emoji: spaceForm.icon, webIcon: null, iconId: null }}
+                value={{ emoji: spaceForm.icon, webIcon: spaceForm.icon.startsWith("lucide:") ? spaceForm.icon : null, iconId: null }}
                 onEmoji={(icon) => setSpaceForm({ ...spaceForm, icon })}
-                onWebIcon={() => {}}
+                onWebIcon={(icon) => setSpaceForm({ ...spaceForm, icon })}
               />
             </details>
             {modalError && (
@@ -3641,7 +3625,7 @@ export default function App() {
                     "📚"
                   : iconTarget === "notebook"
                     ? notebook.icon || "f."
-                    : draft?.icon || "📄",
+                    : draft?.icon || "lucide:file-text",
               webIcon: (iconTarget === "space"
                 ? spaces.find((space) => space.id === iconSpaceId)?.icon
                 : iconTarget === "notebook"
@@ -3673,7 +3657,7 @@ export default function App() {
                     ? "f."
                     : iconTarget === "space"
                       ? "📚"
-                      : "📄",
+                      : "lucide:file-text",
                 ),
               )
             }
@@ -3770,58 +3754,7 @@ export default function App() {
               />
             )}
             {requested !== "video" && imageTab === "internet" && (
-              <div className="internet-picker">
-                <form onSubmit={searchInternet} className="internet-search">
-                  <input
-                    required
-                    aria-label="Rechercher une image sur Openverse, Wikimedia Commons et NASA Images"
-                    placeholder="Un sujet, un objet, un paysage…"
-                    value={imageQuery}
-                    onChange={(e) => setImageQuery(e.target.value)}
-                  />
-                  <button className="primary-button" disabled={imageSearching}>
-                    {imageSearching ? <Spinner /> : <Search size={16} />}{" "}
-                    Rechercher
-                  </button>
-                </form>
-                <p className="muted">
-                  Images réunies depuis Openverse, Wikimedia Commons et NASA
-                  Images. La source, l’auteur et la licence accompagnent le
-                  fichier importé.
-                </p>
-                <div className="internet-results">
-                  {internetImages.map((image) => (
-                    <div
-                      className="internet-result"
-                      key={`${image.provider}-${image.id || image.title}`}
-                    >
-                      <button
-                        disabled={busy}
-                        onClick={() => void importInternet(image)}
-                      >
-                        <img src={image.thumb} alt={image.title} />
-                        <strong>{image.title.replace(/^File:/, "")}</strong>
-                        <small>
-                          {image.source_name} ·{" "}
-                          {image.license || "Voir la licence"}
-                        </small>
-                      </button>
-                      <a
-                        href={safeLink(image.source_url || image.source)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Source et licence ↗
-                      </a>
-                    </div>
-                  ))}
-                </div>
-                {!imageSearching && !internetImages.length && (
-                  <p className="empty-list">
-                    Lance une recherche pour trouver une image.
-                  </p>
-                )}
-              </div>
+              <InternetImagePicker busy={busy} onPick={(image) => void importInternet(image)} />
             )}
             <div hidden={imageTab !== "files"}>
               <label

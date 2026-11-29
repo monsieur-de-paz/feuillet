@@ -314,3 +314,25 @@
     height: 16px;
   }
 }
+
+.icon-picker-recent {
+  margin: 12px 0;
+  padding: 8px 0 10px;
+  border-bottom: 1px solid var(--line);
+}
+.icon-picker-recent h3 {
+  margin: 0 0 7px;
+  font-size: .82rem;
+  font-weight: 650;
+}
+.icon-picker-recent .icon-picker-grid {
+  max-height: none;
+  overflow: visible;
+}
+.icon-picker-groups button>.feuillet-icon{margin-inline-end:3px}
+.icon-picker-swatches > button.icon-color-auto {
+  background: var(--surface-muted);
+  border-color: var(--line);
+  font-size: 11px;
+  line-height: 1;
+}

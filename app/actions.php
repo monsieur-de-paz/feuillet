@@ -64,7 +64,12 @@ function api_dispatch(string $action): never {
     if($action==='settings'){$in=json_in();$values=[];if(array_key_exists('appearance',$in))$values['appearance']=validate_appearance($in['appearance']);if(array_key_exists('notebook',$in))$values['notebook']=notebook_validate($in['notebook']);$pdo=db();$pdo->beginTransaction();try{foreach($values as $name=>$value){query('DELETE FROM app_settings WHERE name=?',[$name]);query('INSERT INTO app_settings (name,value) VALUES (?,?)',[$name,encoded($value)]);}if(isset($values['notebook'])&&$values['notebook']['auto_publish_children'])publish_inherited_children();$pdo->commit();}catch(Throwable $e){$pdo->rollBack();throw $e;}json_out(['appearance'=>global_appearance(),'notebook'=>notebook_settings(),'server_upload_limit'=>server_upload_limit()]);}
     if($action==='rename_file')json_out(rename_file(json_in()));
     if($action==='link_preview'){require_once __DIR__.'/link-preview.php';json_out(link_preview(json_in()));}
-    if($action==='image_search')json_out(image_search(str_limit($_GET['q']??'',120)));
+    if($action==='image_search'){
+        session_write_close();
+        if(is_resource($GLOBALS['feuillet_deployment_lock']??null)){fclose($GLOBALS['feuillet_deployment_lock']);unset($GLOBALS['feuillet_deployment_lock']);}
+        limit_rate('image-search',35,60);
+        json_out(image_search(str_limit($_GET['q']??'',120)));
+    }
     if($action==='image_import')json_out(['file'=>image_import(json_in())]);
     if($action==='import_document'){require_once __DIR__.'/document-import.php';json_out(['page'=>import_document()]);}
     if($action==='import_markdown')json_out(['page'=>import_markdown()]);

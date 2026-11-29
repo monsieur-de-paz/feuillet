@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 0.39.1 — 2026-11-29
+
+- Recherche d’images repensée pour les requêtes françaises. Les résultats sont classés selon leur pertinence, les doublons sont regroupés et la recherche utilise aussi les illustrations libres d’articles Wikipédia français. Les sources et les licences sont conservées à l’import.
+- Correction des requêtes anonymes Openverse. Feuillet continue à proposer des résultats des autres sources quand un service est temporairement indisponible.
+- Recherche d’icônes SVG par noms, synonymes français et mots-clés Lucide. Les icônes SVG s’ouvrent en premier et sont noires en thème clair et blanches en thèmes sombre et OLED par défaut. Les icônes et les émojis récemment choisis remontent dans leurs onglets sur le même navigateur.
+- Plus de 4 000 dessins d’émojis sont intégrés sous forme de symboles SVG locaux. Les titres dépliables en lecture disposent d’une ligne entière cliquable avec un chevron animé.
+
 ## 0.39.0 — 2026-11-27
 
 - Collage depuis Notion avec conversion des encadrés, titres déroulants, liens de sous-pages et pièces jointes que le presse-papiers permet d’identifier. Une pièce jointe sans fichier conserve son nom et peut être complétée dans l’éditeur.

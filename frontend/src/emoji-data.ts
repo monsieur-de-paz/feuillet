@@ -71,5 +71,19 @@ export function selectEmojis(
         filtered[0],
     );
   }
-  return results;
+  if (!terms.length) return results;
+  const phrase = normalizeSearch(query.trim());
+  const score = (item: EmojiEntry) => {
+    if (item.e === query.trim()) return 100;
+    const names = [normalizeSearch(item.fr), normalizeSearch(item.en)];
+    if (names.includes(phrase)) return 80;
+    if (names.some((name) => name.startsWith(phrase))) return 60;
+    if (names.some((name) => terms.every((term) => name.includes(term))))
+      return 40;
+    return 20;
+  };
+  return results
+    .map((item) => ({ item, score: score(item) }))
+    .sort((a, b) => b.score - a.score)
+    .map(({ item }) => item);
 }

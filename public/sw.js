@@ -1,6 +1,6 @@
 /* Feuillet: public reading copies only. No API, media or administrator document cache. */
 const base = new URL("./", self.location),
-  VERSION = "0.39.0",
+  VERSION = "0.39.1",
   PREFIX = "feuillet-" + encodeURIComponent(base.pathname) + "-",
   SHELL = PREFIX + "shell-" + VERSION,
   PAGES = PREFIX + "public-pages-v2",
@@ -274,9 +274,8 @@ self.addEventListener("fetch", (event) => {
     return;
   const relative = url.pathname.slice(base.pathname.length);
   if (
-    /^fonts\/(Quicksand|Fraunces|NotoSans(?:-Bold|-Italic|-BoldItalic)?)\.ttf$/.test(
-      relative,
-    )
+    /^fonts\/(Quicksand|Fraunces|NotoColorEmoji|NotoSans(?:-Bold|-Italic|-BoldItalic)?)\.ttf$/.test(relative) ||
+    /^emoji\/[0-9a-f]{1,5}\.svg$/.test(relative)
   ) {
     event.respondWith(
       (async () => {

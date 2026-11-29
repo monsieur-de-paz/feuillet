@@ -3,7 +3,7 @@ declare(strict_types=1);
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 
-const FEUILLET_VERSION = '0.39.0';
+const FEUILLET_VERSION = '0.39.1';
 const FEUILLET_ROOT = __DIR__ . '/..';
 
 function cfg(): array {
@@ -148,6 +148,7 @@ function normalize_doc(mixed $doc): array {
             foreach(['href','src'] as $key)if(isset($out['attrs'][$key]))$out['attrs'][$key]=safe_url($out['attrs'][$key]);
             if($node['type']==='databaseView'){$id=str_limit($out['attrs']['dbId']??'',36);database_record($id);$out['attrs']=['dbId'=>$id,'viewConfig'=>database_view_config($id,$out['attrs']['viewConfig']??[])];}
             if($node['type']==='formView'){$id=str_limit($out['attrs']['formId']??'',36);if(!query('SELECT id FROM collection_forms WHERE id=?',[$id])->fetch())fail('Formulaire introuvable.');$out['attrs']=button_appearance($out['attrs'])+['formId'=>$id];}
+            if($node['type']==='callout'&&isset($out['attrs']['icon']))$out['attrs']['icon']=validate_icon($out['attrs']['icon']);
             if($node['type']==='pageLink'){
                 if(empty($out['attrs']['pageId'])||isset($out['attrs']['label']))$out['attrs']['label']=str_limit($out['attrs']['label']??'',255)?:'Page';
                 if(empty($out['attrs']['pageId'])||isset($out['attrs']['icon']))$out['attrs']['icon']=validate_icon($out['attrs']['icon']??'📄');
@@ -297,7 +298,7 @@ function save_page(array $input): array {
     if($existing&&($existing['space_id']??null)!==$spaceId&&!array_key_exists('category_id',$input))$categoryId=category_for_kind($spaceId,$kind);category_validate($categoryId,$spaceId);
     $position=cover_position($input['cover_position']??($existing['cover_position']??null));
     $tags=array_values(array_unique(array_filter(array_map(fn($t)=>str_limit($t,50),is_array($input['tags']??null)?array_slice($input['tags'],0,30):[]))));
-    $args=[$parent,$title,validate_icon($input['icon']??'📄'),$cover,$kind,str_limit($input['description']??'',2000),encoded($tags),safe_url($input['source_url']??''),str_limit($input['source_name']??''),encoded($content),now(),$spaceId,$iconId,encoded($appearance),$categoryId,encoded($position)];
+    $args=[$parent,$title,validate_icon($input['icon']??$existing['icon']??'lucide:file-text'),$cover,$kind,str_limit($input['description']??'',2000),encoded($tags),safe_url($input['source_url']??''),str_limit($input['source_name']??''),encoded($content),now(),$spaceId,$iconId,encoded($appearance),$categoryId,encoded($position)];
     $pdo=db();$ownsTransaction=!$pdo->inTransaction();if($ownsTransaction)$pdo->beginTransaction();
     try{
         if($existing){$q=query('UPDATE pages SET parent_id=?,title=?,icon=?,cover_id=?,kind=?,description=?,tags=?,source_url=?,source_name=?,content=?,updated_at=?,space_id=?,icon_id=?,appearance=?,category_id=?,cover_position=?,version=version+1 WHERE id=? AND version=?',array_merge($args,[$id,$existing['version']]));if($q->rowCount()!==1)fail('Conflit de modification.',409,'conflict');}

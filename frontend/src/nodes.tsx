@@ -377,7 +377,7 @@ function CalloutView({ node, updateAttributes }: NodeViewProps) {
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [choosingEmoji]);
-  const icon = node.attrs.icon ?? "💡";
+  const icon = node.attrs.icon ?? "lucide:lightbulb";
   return (
     <NodeViewWrapper className={`callout tone-${node.attrs.tone}`}>
       {(admin || icon) && (
@@ -389,15 +389,15 @@ function CalloutView({ node, updateAttributes }: NodeViewProps) {
               className={`icon-edit ${icon ? "" : "callout-emoji-empty"}`}
               aria-label={
                 icon
-                  ? "Changer l’emoji de l’encadré"
-                  : "Ajouter un emoji à l’encadré"
+                  ? "Changer l’icône de l’encadré"
+                  : "Ajouter une icône à l’encadré"
               }
               onClick={() => setChoosingEmoji(true)}
             >
-              {icon || "+"}
+              {icon ? <FeuilletIcon icon={icon} size={22} /> : "+"}
             </button>
           ) : (
-            icon
+            <FeuilletIcon icon={icon} size={22} />
           )}
         </div>
       )}
@@ -412,29 +412,31 @@ function CalloutView({ node, updateAttributes }: NodeViewProps) {
             <div
               role="dialog"
               aria-modal="true"
-              aria-label="Emoji de l’encadré"
+              aria-label="Icône de l’encadré"
               className="modal callout-emoji-dialog"
               contentEditable={false}
             >
               <header>
-                <strong>Emoji de l’encadré</strong>
+                <strong>Icône de l’encadré</strong>
                 <button
                   type="button"
                   autoFocus
-                  aria-label="Fermer le sélecteur d’emoji"
+                  aria-label="Fermer le sélecteur d’icône"
                   onClick={close}
                 >
                   ×
                 </button>
               </header>
               <IconPicker
-                emojiOnly
-                value={{ emoji: icon, webIcon: null, iconId: null }}
+                value={{ emoji: icon, webIcon: icon.startsWith("lucide:") ? icon : null, iconId: null }}
                 onEmoji={(emoji) => {
                   updateAttributes({ icon: emoji });
                   close();
                 }}
-                onWebIcon={() => {}}
+                onWebIcon={(webIcon) => {
+                  updateAttributes({ icon: webIcon });
+                  close();
+                }}
                 onRemove={() => {
                   updateAttributes({ icon: "" });
                   close();
@@ -469,7 +471,7 @@ export const Callout = Node.create({
   content: "block+",
   defining: true,
   addAttributes() {
-    return { tone: { default: "blue" }, icon: { default: "💡" } };
+    return { tone: { default: "blue" }, icon: { default: "lucide:lightbulb" } };
   },
   parseHTML() {
     return [{ tag: "aside[data-callout]" }];

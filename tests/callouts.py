@@ -9,7 +9,7 @@ class Callouts(unittest.TestCase):
  @classmethod
  def tearDownClass(cls):h.Integration.tearDownClass()
  def test_marks_and_optional_emoji(self):
-  for icon in ['', '🧑🏽‍🚀',None]:
+  for icon in ['', '🧑🏽‍🚀','lucide:bot',None]:
    attrs={'tone':'gray'}
    if icon is not None:attrs['icon']=icon
    doc={'type':'doc','content':[{'type':'callout','attrs':attrs,'content':[{'type':'heading','attrs':{'level':3},'content':[{'type':'text','text':'Violet = Objectifs','marks':[{'type':'textStyle','attrs':{'color':'#9065B0'}}]}]}]}]}
@@ -17,5 +17,7 @@ class Callouts(unittest.TestCase):
    r=self.admin.api('save',{'title':'Encadré test','content':doc});self.assertEqual(r[0],200,r[1]);page=r[1]['page'];self.assertEqual(page['content'],doc)
    r=self.admin.api('publish',{'id':page['id'],'version':page['version']});self.assertEqual(r[0],200,r[1]);r=self.visitor.request('index.php?page='+page['id']+'&read=1');self.assertEqual(r[0],200);html=r[1].decode();self.assertIn('style="color:#9065B0"',html);self.assertEqual(html.count('style="color:#D44C47"'),3)
    if icon=='':self.assertNotIn('class="callout-icon"',html)
-   else:self.assertIn(icon or '💡',html)
+   elif icon=='🧑🏽‍🚀':self.assertIn('#e1f9d1-1f3fd-200d-1f680',html)
+   elif icon=='lucide:bot':self.assertIn('icons.svg#bot',html)
+   else:self.assertIn('icons.svg#lightbulb',html)
 if __name__=='__main__':unittest.main(argv=[__file__]+h.REMAINING,verbosity=2)

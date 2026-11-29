@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -9,6 +10,14 @@ import manifest from "../../public/icons.json";
 import { FeuilletLogo } from "./FeuilletLogo";
 import { thumbUrl } from "./types";
 import type { EmojiEntry } from "./emoji-data";
+import {
+  iconFrenchLabel,
+  rankIconCatalog,
+  readRecentIcons,
+  rememberIcon,
+  type WebEntry,
+} from "./icon-search";
+import { emojiSvg } from "./emoji-svg";
 import "./IconPicker.css";
 
 export type IconValue = {
@@ -25,7 +34,6 @@ export type IconPickerProps = {
   onRemove?: () => void;
   busy?: boolean;
   defaultTab?: "emoji" | "web" | "image";
-  emojiOnly?: boolean;
 };
 const spriteUrl = new URL("../../public/icons.svg", import.meta.url).href;
 const iconNames = new Set(manifest.names);
@@ -35,16 +43,23 @@ export function parseWebIcon(
   const match =
     /^lucide:([a-z0-9]+(?:-[a-z0-9]+)*)(?::(#[a-fA-F0-9]{6}))?$/.exec(icon);
   return match && iconNames.has(match[1])
-    ? { slug: match[1], color: match[2] || null }
+    ? {
+        slug: match[1],
+        color:
+          !match[2] || match[2].toLowerCase() === "#37352f" ? null : match[2],
+      }
     : null;
 }
-export function webIconValue(slug: string, color = "#37352F"): string {
+export function webIconValue(slug: string, color = ""): string {
   if (!iconNames.has(slug)) return "lucide:file";
-  const value = `lucide:${slug}:${/^#[0-9a-f]{6}$/i.test(color) ? color.toUpperCase() : "#37352F"}`;
-  return value.length <= 64 ? value : `lucide:${slug}`;
+  const base = `lucide:${slug}`;
+  const value = /^#[0-9a-f]{6}$/i.test(color)
+    ? `${base}:${color.toUpperCase()}`
+    : base;
+  return value.length <= 64 ? value : base;
 }
 export function FeuilletIcon({
-  icon = "📄",
+  icon = "lucide:file-text",
   iconId,
   value,
   size = 24,
@@ -60,10 +75,14 @@ export function FeuilletIcon({
 }) {
   const stored = value ? value.webIcon || value.emoji : icon;
   const imageId = value ? value.iconId : iconId;
-  const parsed = parseWebIcon(stored);
+  const parsed =
+    parseWebIcon(stored) ||
+    (stored.startsWith("lucide:") || !stored
+      ? { slug: "file-text", color: null }
+      : null);
+  const artwork = !imageId && !parsed ? emojiSvg(stored) : "";
   const style = {
     "--fi-size": `${Math.max(10, Math.min(128, size))}px`,
-    color: parsed?.color || undefined,
   } as CSSProperties;
   return (
     <span
@@ -77,6 +96,8 @@ export function FeuilletIcon({
         <img src={thumbUrl(imageId, 96)} alt="" loading="lazy" />
       ) : parsed ? (
         <svg
+          className="feuillet-web-icon"
+          style={parsed.color ? { color: parsed.color } : undefined}
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -87,27 +108,27 @@ export function FeuilletIcon({
         >
           <use href={`${spriteUrl}#${parsed.slug}`} />
         </svg>
+      ) : artwork ? (
+        <svg
+          viewBox="0 0 36 36"
+          className="feuillet-emoji-svg"
+          focusable="false"
+        >
+          <use href={artwork} />
+        </svg>
       ) : stored === "f." || stored === "feuillet" ? (
         <FeuilletLogo size={size} />
       ) : (
-        <span className="feuillet-icon-emoji">
-          {stored.startsWith("lucide:") ? "📄" : stored || "📄"}
-        </span>
+        <span className="feuillet-icon-emoji">{stored}</span>
       )}
     </span>
   );
 }
 
 type Catalog = typeof import("./emoji-data");
-type WebEntry = {
-  slug: string;
-  name: string;
-  label: string;
-  aliases: string[];
-};
 const tones = ["👋", "👋🏻", "👋🏼", "👋🏽", "👋🏾", "👋🏿"];
 const colors = [
-  "#37352F",
+  "#000000",
   "#787774",
   "#9F6B53",
   "#D9730D",
@@ -118,88 +139,15 @@ const colors = [
   "#C14C8A",
   "#D44C47",
 ];
-// French search expansions complement the complete English Lucide identifiers.
-const frenchAliases: Record<string, string[]> = {
-  livre: ["book", "notebook"],
-  cours: ["book", "graduation", "school", "presentation"],
-  ecole: ["school", "graduation"],
-  dossier: ["folder"],
-  fichier: ["file"],
-  document: ["file", "notebook"],
-  note: ["notebook", "sticky-note", "pencil"],
-  musique: ["music", "audio", "headphone"],
-  son: ["audio", "volume", "speaker"],
-  video: ["video", "film", "camera"],
-  image: ["image", "picture", "camera"],
-  photo: ["image", "camera"],
-  recherche: ["search"],
-  loupe: ["search"],
-  coeur: ["heart"],
-  etoile: ["star", "sparkle"],
-  soleil: ["sun"],
-  lune: ["moon"],
-  maison: ["house", "home"],
-  calendrier: ["calendar"],
-  horloge: ["clock", "alarm", "timer"],
-  personne: ["user", "person"],
-  utilisateur: ["user"],
-  telephone: ["phone", "smartphone"],
-  ordinateur: ["computer", "laptop", "monitor"],
-  ecran: ["screen", "monitor"],
-  fleche: ["arrow", "chevron", "move"],
-  lien: ["link"],
-  cadenas: ["lock"],
-  cle: ["key"],
-  reglages: ["settings", "sliders"],
-  carte: ["map", "card"],
-  monde: ["globe", "earth"],
-  terre: ["earth", "globe"],
-  langue: ["languages"],
-  ajouter: ["plus"],
-  supprimer: ["trash", "delete", "minus"],
-  modifier: ["edit", "pencil"],
-  crayon: ["pencil"],
-  telecharger: ["download"],
-  envoyer: ["send", "upload"],
-  partage: ["share"],
-  imprimer: ["printer"],
-  presse: ["newspaper"],
-  journal: ["newspaper", "notebook"],
-  exercice: ["list", "clipboard", "pencil"],
-  sciences: ["flask", "atom", "microscope", "test-tube"],
-  chimie: ["flask", "test-tube"],
-  maths: ["calculator", "sigma", "square"],
-  technologie: ["cpu", "circuit", "wrench", "cog"],
-  outil: ["wrench", "hammer", "tool"],
-  sport: ["ball", "bike", "trophy"],
-  sourire: ["smile"],
-  visage: ["face", "smile", "frown"],
-  animal: ["cat", "dog", "rabbit", "bird", "fish"],
-  couleur: ["palette", "paint"],
-  peinture: ["paint", "brush", "palette"],
-  argent: ["dollar", "euro", "bank", "wallet"],
-  voiture: ["car"],
-  train: ["train"],
-  avion: ["plane"],
-  voyage: ["plane", "luggage", "map"],
-};
-const normalize = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-function webMatches(entry: WebEntry, query: string) {
-  const target = normalize(
-    [entry.slug, entry.name, entry.label, ...entry.aliases].join(" "),
-  );
-  return normalize(query)
-    .split(/\s+/)
-    .filter(Boolean)
-    .every(
-      (term) =>
-        target.includes(term) ||
-        frenchAliases[term]?.some((alias) => target.includes(alias)),
-    );
+function recentStorageKey() {
+  return `feuillet:recent-icons:${new URL(".", location.href).pathname}`;
+}
+function savedRecents() {
+  try {
+    return readRecentIcons(localStorage.getItem(recentStorageKey()));
+  } catch {
+    return { web: [], emoji: [] };
+  }
 }
 const webGroups: [string, string, string[]][] = [
   ["", "Toutes", []],
@@ -272,18 +220,37 @@ export function IconPicker({
   onImage,
   onRemove,
   busy = false,
-  defaultTab = "emoji",
-  emojiOnly = false,
+  defaultTab = "web",
 }: IconPickerProps) {
-  const availableTabs: (readonly ["emoji" | "web" | "image", string])[] =
-    emojiOnly
-      ? [["emoji", "Émojis"]]
-      : [
-          ["emoji", "Émojis"],
-          ["web", "Icônes"],
-          ["image", "Image"],
-        ];
-  const [tab, setTab] = useState(emojiOnly ? "emoji" : defaultTab);
+  const tabId = useId();
+  const availableTabs: (readonly ["emoji" | "web" | "image", string])[] = [
+    ["web", "Icônes SVG"],
+    ["emoji", "Émojis"],
+    ...(onImage ? [["image", "Image"] as const] : []),
+  ];
+  const [tab, setTab] = useState(
+    onImage || defaultTab !== "image" ? defaultTab : "web",
+  );
+  const [recent, setRecent] = useState(savedRecents);
+  useEffect(() => {
+    function sync(event: StorageEvent) {
+      if (event.key === recentStorageKey() || event.key === null)
+        setRecent(savedRecents());
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+  function pick(type: "web" | "emoji", item: string) {
+    try {
+      const next = rememberIcon(savedRecents(), type, item);
+      localStorage.setItem(recentStorageKey(), JSON.stringify(next));
+      setRecent(next);
+    } catch {
+      setRecent((items) => rememberIcon(items, type, item));
+    }
+    if (type === "web") onWebIcon(item);
+    else onEmoji(item);
+  }
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState("");
   const [webGroup, setWebGroup] = useState("");
@@ -294,12 +261,11 @@ export function IconPicker({
   const [webEntries, setWebEntries] = useState<WebEntry[]>([]);
   const [loadError, setLoadError] = useState("");
   const [color, setColor] = useState(
-    parseWebIcon(value.webIcon || "")?.color || "#37352F",
+    parseWebIcon(value.webIcon || "")?.color || "",
   );
   const [previewSize, setPreviewSize] = useState(28);
   const [hint, setHint] = useState("");
   const uploadRef = useRef<HTMLInputElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     let active = true;
     if (tab === "emoji" && !catalog)
@@ -337,13 +303,21 @@ export function IconPicker({
   );
   const webResults = useMemo(() => {
     const terms = webGroups.find((item) => item[0] === webGroup)?.[2] || [];
-    return webEntries.filter(
-      (entry) =>
-        (!terms.length || terms.some((term) => entry.slug.includes(term))) &&
-        webMatches(entry, query),
-    );
+    return rankIconCatalog(webEntries, query, terms);
   }, [webEntries, query, webGroup]);
-  const results = tab === "emoji" ? emojiResults : webResults;
+  const canShowRecent = !query.trim() && (tab === "emoji" ? !group : !webGroup);
+  const recentWeb = canShowRecent
+    ? recent.web.filter((item) => parseWebIcon(item))
+    : [];
+  const recentEmoji = canShowRecent ? recent.emoji : [];
+  const shownEmoji = emojiResults.filter(
+    (entry) => !recentEmoji.includes(entry.e),
+  );
+  const recentSlugs = new Set(
+    recentWeb.map((item) => parseWebIcon(item)?.slug),
+  );
+  const shownWeb = webResults.filter((entry) => !recentSlugs.has(entry.slug));
+  const results = tab === "emoji" ? shownEmoji : shownWeb;
   function changeTab(next: typeof tab) {
     setTab(next);
     setQuery("");
@@ -418,8 +392,8 @@ export function IconPicker({
             type="button"
             key={id}
             role="tab"
-            id={`icon-tab-${id}`}
-            aria-controls={`icon-panel-${id}`}
+            id={`icon-tab-${tabId}-${id}`}
+            aria-controls={`icon-panel-${tabId}-${id}`}
             aria-selected={tab === id}
             tabIndex={tab === id ? 0 : -1}
             onClick={() => changeTab(id)}
@@ -436,7 +410,7 @@ export function IconPicker({
                 ];
               changeTab(next);
               requestAnimationFrame(() =>
-                document.getElementById(`icon-tab-${next}`)?.focus(),
+                document.getElementById(`icon-tab-${tabId}-${next}`)?.focus(),
               );
             }}
           >
@@ -446,23 +420,22 @@ export function IconPicker({
       </div>
       <div
         className="icon-picker-panel"
-        id={`icon-panel-${tab}`}
+        id={`icon-panel-${tabId}-${tab}`}
         role="tabpanel"
-        aria-labelledby={`icon-tab-${tab}`}
+        aria-labelledby={`icon-tab-${tabId}-${tab}`}
       >
         {tab !== "image" ? (
           <>
             <label className="icon-picker-search">
               <span>Rechercher en français ou en anglais</span>
               <input
-                ref={searchRef}
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder={
                   tab === "emoji"
                     ? "Sourire, livre, drapeau…"
-                    : "Livre, book, crayon…"
+                    : "Robot, roue dentée, fichier PDF…"
                 }
               />
             </label>
@@ -487,8 +460,7 @@ export function IconPicker({
                       title={name}
                       onClick={() => setGroup(id)}
                     >
-                      <span className="feuillet-icon-emoji">{emoji}</span>{" "}
-                      {name}
+                      <FeuilletIcon icon={emoji} size={16} /> {name}
                     </button>
                   ))}
                 </div>
@@ -507,9 +479,8 @@ export function IconPicker({
                         aria-pressed={tone === index}
                         disabled={allVariants}
                         onClick={() => setTone(index)}
-                        className="feuillet-icon-emoji"
                       >
-                        {emoji}
+                        <FeuilletIcon icon={emoji} size={20} />
                       </button>
                     ))}
                   </fieldset>
@@ -546,11 +517,21 @@ export function IconPicker({
                     <input
                       aria-label="Couleur de l’icône"
                       type="color"
-                      value={color}
+                      value={color || "#000000"}
                       onChange={(event) => setColor(event.target.value)}
                     />
                   </label>
                   <div className="icon-picker-swatches">
+                    <button
+                      type="button"
+                      className="icon-color-auto"
+                      title="Couleur du thème"
+                      aria-label="Couleur du thème"
+                      aria-pressed={!color}
+                      onClick={() => setColor("")}
+                    >
+                      A
+                    </button>
                     {colors.map((hex) => (
                       <button
                         type="button"
@@ -578,6 +559,63 @@ export function IconPicker({
                 </div>
               </>
             )}
+            {((tab === "web" && recentWeb.length > 0) ||
+              (tab === "emoji" && recentEmoji.length > 0)) && (
+              <section
+                className="icon-picker-recent"
+                aria-label={
+                  tab === "web" ? "Icônes récentes" : "Émojis récents"
+                }
+              >
+                <h3>Récents</h3>
+                <div
+                  className="icon-picker-grid"
+                  style={
+                    { "--preview-size": `${previewSize}px` } as CSSProperties
+                  }
+                >
+                  {tab === "web"
+                    ? recentWeb.map((item) => {
+                        const slug = parseWebIcon(item)!.slug;
+                        const entry = webEntries.find(
+                          (candidate) => candidate.slug === slug,
+                        );
+                        const label = entry
+                          ? iconFrenchLabel(entry)
+                          : slug.replace(/-/g, " ");
+                        return (
+                          <button
+                            key={slug}
+                            type="button"
+                            disabled={busy}
+                            title={label}
+                            aria-label={label}
+                            onClick={() => pick("web", item)}
+                          >
+                            <FeuilletIcon icon={item} size={previewSize} />
+                          </button>
+                        );
+                      })
+                    : recentEmoji.map((item) => {
+                        const label =
+                          catalog?.emojis.find((entry) => entry.e === item)
+                            ?.fr || item;
+                        return (
+                          <button
+                            key={item}
+                            type="button"
+                            disabled={busy}
+                            title={label}
+                            aria-label={label}
+                            onClick={() => pick("emoji", item)}
+                          >
+                            <FeuilletIcon icon={item} size={previewSize} />
+                          </button>
+                        );
+                      })}
+                </div>
+              </section>
+            )}
             <div className="icon-picker-count" role="status">
               {loadError ||
                 (!(tab === "emoji" ? catalog : webEntries.length)
@@ -589,7 +627,7 @@ export function IconPicker({
               style={{ "--preview-size": `${previewSize}px` } as CSSProperties}
             >
               {tab === "emoji"
-                ? emojiResults.slice(0, limit).map((entry) => (
+                ? shownEmoji.slice(0, limit).map((entry) => (
                     <button
                       type="button"
                       disabled={busy}
@@ -601,23 +639,25 @@ export function IconPicker({
                         !value.webIcon &&
                         value.emoji === entry.e
                       }
-                      onClick={() => onEmoji(entry.e)}
+                      onClick={() => pick("emoji", entry.e)}
                     >
-                      <span className="feuillet-icon-emoji">{entry.e}</span>
+                      <FeuilletIcon icon={entry.e} size={previewSize} />
                     </button>
                   ))
-                : webResults.slice(0, limit).map((entry) => (
+                : shownWeb.slice(0, limit).map((entry) => (
                     <button
                       type="button"
                       disabled={busy}
                       key={entry.slug}
-                      title={entry.label}
-                      aria-label={entry.label}
+                      title={iconFrenchLabel(entry)}
+                      aria-label={iconFrenchLabel(entry)}
                       aria-pressed={
                         !value.iconId &&
                         parseWebIcon(value.webIcon || "")?.slug === entry.slug
                       }
-                      onClick={() => onWebIcon(webIconValue(entry.slug, color))}
+                      onClick={() =>
+                        pick("web", webIconValue(entry.slug, color))
+                      }
                     >
                       <FeuilletIcon
                         icon={webIconValue(entry.slug, color)}
@@ -641,11 +681,26 @@ export function IconPicker({
                   Aucun résultat. Essayez un autre mot.
                 </p>
               )}
-            <p className="icon-picker-footnote">
-              {tab === "emoji"
-                ? `Unicode ${catalog?.emojiVersion || "18.0"} · Le dessin dépend de votre appareil. « Toutes les variantes » inclut les combinaisons de teints.`
-                : `Lucide ${manifest.version} · ${manifest.names.length.toLocaleString("fr-FR")} dessins · La taille s’adapte à chaque emplacement.`}
-            </p>
+            {tab === "emoji" && (
+              <p className="icon-picker-footnote">
+                Dessins{" "}
+                <a
+                  href="https://github.com/jdecked/twemoji"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Twemoji
+                </a>{" "}
+                ·{" "}
+                <a
+                  href="https://creativecommons.org/licenses/by/4.0/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  CC BY 4.0
+                </a>
+              </p>
+            )}
           </>
         ) : (
           <div className="icon-picker-image">
