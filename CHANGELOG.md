@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 0.39.2 — 2026-11-29
+
+- Titres déroulants en lecture sans fond coloré ni cadre. Le chevron animé indique l’état et toute la ligne reste cliquable.
+
 ## 0.39.1 — 2026-11-29
 
 - Recherche d’images repensée pour les requêtes françaises. Les résultats sont classés selon leur pertinence, les doublons sont regroupés et la recherche utilise aussi les illustrations libres d’articles Wikipédia français. Les sources et les licences sont conservées à l’import.

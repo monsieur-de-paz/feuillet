@@ -148,28 +148,21 @@ body { font-feature-settings:"ss01"; }
 .course-content hr,.reader-page hr { margin-block:36px;border-color:var(--r-edge); }
 .toggle-heading { border:0;border-radius:12px;margin-block:16px; }
 .toggle-heading > summary { padding:8px 10px 8px 33px;border-radius:11px; }
-.toggle-heading > summary:hover { background:var(--r-inset); }
+.toggle-heading > summary:hover { background:transparent; }
 .toggle-heading > summary :is(h1,h2,h3) { margin:0!important; }
 .toggle-heading > summary.toggle-heading-summary {
-  display:grid;grid-template-columns:38px minmax(0,1fr);align-items:center;gap:12px;
-  min-height:52px;padding:8px 13px 8px 8px;border:1px solid var(--r-edge,var(--line));
-  background:var(--r-inset,var(--surface-muted));overflow-wrap:anywhere;
-  transition:border-color 160ms ease,background-color 160ms ease;
+  display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;gap:8px;
+  min-height:44px;padding:6px 0;overflow-wrap:anywhere;
 }
 .toggle-heading > summary.toggle-heading-summary::before { content:none; }
-.toggle-heading > summary.toggle-heading-summary:hover { border-color:var(--muted); }
 .toggle-heading > summary.toggle-heading-summary:focus-visible { outline:2px solid var(--accent);outline-offset:3px; }
 .toggle-heading-indicator {
-  display:grid;place-items:center;width:38px;height:38px;border-radius:9px;
-  color:var(--ink);background:var(--surface,var(--r-canvas));border:1px solid var(--r-edge,var(--line));
+  display:grid;place-items:center;width:24px;height:24px;color:var(--ink);
 }
 .toggle-heading-indicator > svg { transition:transform 180ms ease; }
 .toggle-heading[open] > summary > .toggle-heading-indicator > svg { transform:rotate(90deg); }
-@media(max-width:440px) {
-  .toggle-heading > summary.toggle-heading-summary { gap:8px;padding-right:8px; }
-}
 @media(prefers-reduced-motion:reduce) {
-  .toggle-heading > summary.toggle-heading-summary,.toggle-heading-indicator > svg { transition:none; }
+  .toggle-heading-indicator > svg { transition:none; }
 }
 .toggle-heading-body { border-left:1px solid var(--r-edge);margin-left:10px;padding-left:24px; }
 .floating-insert { border-radius:18px;padding:13px 20px;font-size:12px;box-shadow:var(--r-float);border-color:transparent;backdrop-filter:blur(16px); }
