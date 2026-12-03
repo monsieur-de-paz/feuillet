@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 0.40.1 — 2026-12-03
+
+- Mise à jour de la dépendance DOMPurify utilisée par le module d’export PDF pour corriger l’alerte de sécurité remontée par npm audit.
+
 ## 0.40.0 — 2026-12-03
 
 - Les réglages administrateur permettent de créer et révoquer des comptes utilisateurs ou agents IA, avec des droits de lecture ou de modification du brouillon par page.

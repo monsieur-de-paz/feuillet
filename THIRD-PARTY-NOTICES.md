@@ -58,7 +58,7 @@ Le code Feuillet est sous licence MIT. Les dépendances conservent leurs licence
 | core-js@3.50.0 | MIT | [Licence](licenses/npm/core-js_3.50.0.txt) |
 | css-line-break@2.1.0 | MIT | [Licence](licenses/npm/css-line-break_2.1.0.txt) |
 | csstype@3.2.3 | MIT | [Licence](licenses/npm/csstype_3.2.3.txt) |
-| dompurify@3.4.17 | (MPL-2.0 OR Apache-2.0) | [Licence](licenses/npm/dompurify_3.4.17.txt) |
+| dompurify@3.5.1 | (MPL-2.0 OR Apache-2.0) | [Licence](licenses/npm/dompurify_3.5.1.txt) |
 | esbuild@0.28.2 | MIT | [Licence](licenses/npm/esbuild_0.28.2.txt) |
 | fast-equals@5.4.4 | MIT | [Licence](licenses/npm/fast-equals_5.4.4.txt) |
 | fast-png@6.4.0 | MIT | [Licence](licenses/npm/fast-png_6.4.0.txt) |
