@@ -374,7 +374,7 @@ export default function App() {
   const notebookFlush = useRef<(() => Promise<void>) | null>(null);
   const publicHomeFlush = useRef<(() => Promise<void>) | null>(null);
   const updates = useUpdates(
-    !!session?.authenticated,
+    !!session?.authenticated && session.owner !== false,
     session?.csrf || "",
     async () => (await flushSettings()) && (await save()),
   );
@@ -4459,7 +4459,7 @@ export default function App() {
               </div>
             )}
 </>},
-            ]} />
+            ].filter(({ id }) => session?.owner !== false || !["accounts", "updates"].includes(id))} />
             {modalError && <p className="form-error">{modalError}</p>}
             <p className="muted">
               Feuillet · logiciel libre. Interface avec le cœur libre de Tiptap,

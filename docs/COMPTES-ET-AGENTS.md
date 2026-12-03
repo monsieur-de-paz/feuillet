@@ -1,14 +1,18 @@
 # Comptes et agents IA
 
-Dans Feuillet, ouvre **Réglages & sauvegardes → Comptes et accès → Gérer les comptes**. Crée un compte **Utilisateur** ou **Agent IA**, puis copie son secret affiché une seule fois.
+Dans Feuillet, ouvre **Réglages & sauvegardes → Comptes et accès → Gérer les comptes → Nouveau compte**. Indique un nom affiché et un identifiant. Le mot de passe ou le jeton ne s’affiche qu’à la création et lors de son remplacement.
 
-Un compte neuf démarre sans page attribuée. Pour chaque page, choisis **Lecture** ou **Modification du brouillon**. Les droits concernent le texte du brouillon, son titre et sa description. Une sous-page doit être autorisée séparément. Les modifications peuvent remplacer un titre ou un paragraphe simple et ajouter du texte. Les galeries, médias, blocs mis en forme, bases de données, publication et corbeille restent accessibles par les outils habituels de l’administrateur.
+- **Agent IA · Accès complet** ouvre l’éditeur Feuillet dans le navigateur. L’agent peut créer, modifier, déplacer, publier et supprimer le contenu dans tous les carnets, y compris les pages privées, et travailler avec la bibliothèque et les bases de données. La gestion des comptes et des mises à jour est réservée au propriétaire.
+- **Agent IA · MCP** accède aux brouillons des pages attribuées depuis un client MCP.
+- **Utilisateur** accède aux brouillons des pages attribuées depuis le navigateur.
 
-Les utilisateurs passent par **Connexion** en haut de Feuillet et renseignent leur identifiant. Le mot de passe seul reste le mode de connexion de l’administrateur.
+Pour un agent qui utilise le navigateur, crée un compte **Agent IA · Accès complet**, puis utilise son identifiant et son mot de passe via **Connexion**, sur l’instance HTTPS de Feuillet. La révocation ou le remplacement du mot de passe ferme aussi les sessions existantes.
+
+Pour les comptes à droits ciblés, choisis **Lecture** ou **Modification du brouillon** sur chaque page à attribuer, sous-pages comprises. L’édition ciblée couvre le titre, la description et les blocs de texte simples.
 
 ## Configurer un client MCP
 
-Pour un compte **Agent IA**, indique à un client MCP compatible **Streamable HTTP** avec en-tête d’authentification les deux valeurs suivantes.
+Pour un compte **Agent IA · MCP**, indique à un client MCP compatible **Streamable HTTP** avec en-tête d’authentification les deux valeurs suivantes.
 
 - URL du serveur, par exemple `https://feuillet.example/agent.php`.
 - En-tête `Authorization: Bearer <jeton-du-compte>`.

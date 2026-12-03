@@ -19,13 +19,13 @@ function access_permissions(array $account): array {
 }
 
 function access_admin_change(string $action, array $input): array {
-    need_admin();
+    need_owner();
     csrf();
     if ($action === 'create') {
         $login = strtolower(str_limit($input['login'] ?? '', 49));
         $name = str_limit($input['name'] ?? '', 120);
         $kind = $input['kind'] ?? '';
-        if (!preg_match('/^[a-z0-9][a-z0-9._-]{2,47}$/D', $login) || !$name || !in_array($kind, ['human','agent'], true)) {
+        if (!preg_match('/^[a-z0-9][a-z0-9._-]{2,47}$/D', $login) || !$name || !in_array($kind, ['human','agent','browser'], true)) {
             fail('Indique un nom, un type de compte et un identifiant valide (3 à 48 caractères).');
         }
         $account = ['id'=>uuid(), 'kind'=>$kind];
@@ -45,6 +45,7 @@ function access_admin_change(string $action, array $input): array {
     $version = filter_var($input['version'] ?? null, FILTER_VALIDATE_INT);
     $secret = null;
     if ($action === 'permissions') {
+        if ($account['kind']==='browser') fail('Ce compte a accès à tout le contenu.');
         $grants = $input['permissions'] ?? [];
         // The form sends only selected pages as a list of JSON records.
         if (!is_array($grants) || count($grants) > 250) fail('Sélectionne au maximum 250 pages.');
@@ -76,24 +77,38 @@ function access_new_credential(array $account): array {
     return ['secret'=>$random,'hash'=>password_hash($random,PASSWORD_DEFAULT)];
 }
 
-function access_human_login(string $login, string $password): void {
+function access_browser_login(string $login, string $password): void {
     limit_rate('access-login', 12, 900);
-    $account = query("SELECT * FROM access_accounts WHERE login=? AND kind='human' AND enabled=1", [strtolower($login)])->fetch();
+    $account = query("SELECT * FROM access_accounts WHERE login=? AND kind IN ('human','browser') AND enabled=1", [strtolower($login)])->fetch();
     $hash = $account['credential'] ?? '$2y$10$56nrTUgVmdO0Z1b6VxuCQO11OUQ81s0sZU5IeSlE7SwJ3/Cj.TXhC';
     if (strlen($password)>128 || !password_verify($password,$hash) || !$account) fail('Identifiant ou mot de passe incorrect.',401);
+    if ($account['kind']==='browser' && !access_secure_browser_request()) fail('Une connexion HTTPS est nécessaire.',403);
     session_regenerate_id(true);
     $_SESSION = ['access_id'=>$account['id'],'access_key'=>$account['session_key'],'access_seen'=>time(),'csrf'=>bin2hex(random_bytes(32))];
 }
 
+function access_secure_browser_request(): bool {
+    return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS']!=='off')
+        || (PHP_SAPI==='cli-server' && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1','::1'],true));
+}
+
+function access_browser_admin(): bool {
+    if (empty($_SESSION['access_id']) || !access_secure_browser_request()) return false;
+    return (access_session_account()['kind'] ?? '')==='browser';
+}
+
 function access_session_account(): ?array {
+    static $checked = [];
     if (empty($_SESSION['access_id'])) return null;
-    $row = query("SELECT * FROM access_accounts WHERE id=? AND kind='human' AND enabled=1", [$_SESSION['access_id']])->fetch();
+    $key = $_SESSION['access_key'] ?? '';
+    if (isset($checked[$key])) return $checked[$key];
+    $row = query("SELECT * FROM access_accounts WHERE id=? AND kind IN ('human','browser') AND enabled=1", [$_SESSION['access_id']])->fetch();
     if (!$row || ($row['session_key'] !== ($_SESSION['access_key'] ?? '')) || ($_SESSION['access_seen'] ?? 0)<time()-43200) {
         unset($_SESSION['access_id'],$_SESSION['access_key'],$_SESSION['access_seen']);
         return null;
     }
     $_SESSION['access_seen'] = time();
-    return $row;
+    return $checked[$key] = $row;
 }
 
 function access_agent_account(): array {

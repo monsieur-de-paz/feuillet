@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 0.41.0 — 2026-12-03
+
+- Profil Agent IA avec accès complet au contenu via le navigateur, identifiants propres et révocation immédiate des sessions.
+- Création de comptes revue avec des profils explicites et une interface adaptée aux thèmes de Feuillet.
+
 ## 0.40.1 — 2026-12-03
 
 - Mise à jour de la dépendance DOMPurify utilisée par le module d’export PDF pour corriger l’alerte de sécurité remontée par npm audit.

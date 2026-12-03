@@ -90,6 +90,30 @@ class Accounts(unittest.TestCase):
         self.change(account, action='revoke')
         self.assertNotIn(target['title'], self.ok(user.request('acces.php')).decode())
 
+    def test_full_browser_agent_and_immediate_revocation(self):
+        target = self.page('Contenu privé du propriétaire')
+        account, password = self.create('agent-navigateur', 'browser')
+        agent = smoke.Client(self.admin.base)
+        agent.session()
+        login = self.ok(agent.api('login', {'login': 'agent-navigateur', 'password': password}))
+        self.assertTrue(login['authenticated'])
+        self.assertFalse(agent.session()['owner'])
+        self.assertEqual(self.ok(agent.api('page', query='&id='+target['id']))['page']['title'], target['title'])
+        page = self.ok(agent.api('save', {'title': 'Page créée par l’agent'}))['page']
+        self.ok(agent.api('publish', {'id': page['id'], 'version': page['version']}))
+        self.ok(agent.api('trash', {'id': page['id']}))
+        self.assertNotIn('Nouveau compte', self.ok(agent.request('comptes.php')).decode())
+        self.ok(agent.api('update_status'), 403)
+        self.rpc(password, 'tools/list', status=401)
+        renewed = re.search(r'<input readonly value="([^"]+)"', self.change(account, action='rotate'))[1]
+        self.assertFalse(agent.session()['authenticated'])
+        self.ok(agent.api('login', {'login': 'agent-navigateur', 'password': password}), 401)
+        self.ok(agent.api('login', {'login': 'agent-navigateur', 'password': renewed}))
+        self.assertTrue(agent.session()['authenticated'])
+        self.change(account, action='revoke')
+        self.assertFalse(agent.session()['authenticated'])
+        self.ok(agent.api('page', query='&id='+target['id']), 404)
+
     def test_agent_scope_and_unpublished_revisions(self):
         public = self.page('Version publique')
         self.ok(self.admin.api('publish', {'id': public['id'], 'version': public['version']}))

@@ -3,7 +3,7 @@ declare(strict_types=1);
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 
-const FEUILLET_VERSION = '0.40.1';
+const FEUILLET_VERSION = '0.41.0';
 const FEUILLET_ROOT = __DIR__ . '/..';
 
 function cfg(): array {
@@ -59,8 +59,10 @@ function start_session(): void {
 }
 function session_cookie_name(): string { return 'feuillet_'.substr(hash('sha256',(realpath(storage())?:storage()).'|'.cookie_path()),0,16); }
 function cookie_path(): string { $p = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')); return rtrim($p, '/') . '/'; }
-function admin(): bool { if(isset($GLOBALS['feuillet_read_admin']))return $GLOBALS['feuillet_read_admin'];start_session(); return !empty($_SESSION['admin']); }
+function admin(): bool { if(isset($GLOBALS['feuillet_read_admin']))return $GLOBALS['feuillet_read_admin'];start_session(); return !empty($_SESSION['admin']) || access_browser_admin(); }
 function need_admin(): void { if (!admin()) fail('Connexion nécessaire.', 401, 'authentication_required'); }
+function owner(): bool { start_session(); return !empty($_SESSION['admin']); }
+function need_owner(): void { if (!owner()) fail('Cette opération est réservée au propriétaire.',403,'owner_required'); }
 function csrf(): void {
     start_session();
     $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['csrf'] ?? '');

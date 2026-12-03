@@ -180,7 +180,7 @@ function updates_download_backup(string $id): never {
     header('Content-Type: application/zip');header('Content-Disposition: attachment; filename="Feuillet-avant-'.$job['version'].'.zip"');header('Content-Length: '.filesize($path));readfile($path);@unlink($path);exit;
 }
 function updates_dispatch(string $action,string $method): never {
-    need_admin();if($method==='GET'&&$action==='update_status')json_out(updates_status());
+    need_owner();if($method==='GET'&&$action==='update_status')json_out(updates_status());
     if($method==='GET'&&$action==='update_backup'){updates_download_backup(str_limit($_GET['id']??'',32));}
     if($method!=='POST')fail('Méthode non autorisée.',405);csrf();$in=json_in();session_write_close();$readLock=$GLOBALS['feuillet_deployment_lock']??null;if(is_resource($readLock)){flock($readLock,LOCK_UN);fclose($readLock);unset($GLOBALS['feuillet_deployment_lock']);}$lock=updates_control_lock();
     try{

@@ -8,7 +8,8 @@ header('X-Robots-Tag: noindex');
 if (!installed()) { header('Location: setup.php'); exit; }
 start_session();
 $account=access_session_account();
-if (!$account) { header('Location: index.php?edit=1',true,303); exit; }
+if (admin() && ($account['kind'] ?? '')==='browser') { header('Location: index.php?dashboard=1',true,303); exit; }
+if (!$account || $account['kind']!=='human') { header('Location: index.php?edit=1',true,303); exit; }
 require_once __DIR__.'/../app/render.php';
 $id=str_limit($_GET['page'] ?? '',36);
 $error='';

@@ -24,3 +24,130 @@
 .access-text{white-space:pre-wrap;overflow-wrap:anywhere}
 .access-body :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 @media(max-width:680px){.access-columns{grid-template-columns:minmax(0,1fr)}}
+
+.accounts-workspace {
+  --paper:var(--surface);
+  min-height:100vh;
+  font-family:system-ui,sans-serif !important;
+}
+.accounts-workspace .access-header {
+  position:sticky;
+  top:0;
+  z-index:2;
+  background:color-mix(in srgb,var(--paper) 82%,transparent);
+  backdrop-filter:blur(20px);
+}
+.access-header a,.access-brand {
+  display:inline-flex;
+  align-items:center;
+  gap:9px;
+  min-width:0;
+  font-size:.875rem;
+  color:inherit;
+  text-decoration:none;
+}
+.access-brand { font-size:1rem; }
+.accounts-workspace .access-header svg,.accounts-workspace .access-form button svg,.access-new svg {
+  width:16px;
+  height:16px;
+  flex:none;
+}
+.accounts-workspace .access-main { margin-top:clamp(24px,4vw,48px); }
+.accounts-workspace .access-main h1 { margin:0; color:var(--heading-ink); }
+.access-intro { color:var(--muted); margin:8px 0 22px; }
+.accounts-workspace .access-columns { gap:clamp(14px,2.4vw,25px); }
+.accounts-workspace .access-card { border-radius:20px; box-shadow:0 12px 30px #00000006; }
+.accounts-workspace .access-card h2 { margin:0 0 12px; }
+.access-directory h2 { display:flex; align-items:center; justify-content:space-between; }
+.access-directory h2 span,.access-role {
+  font-size:.75rem;
+  color:var(--muted);
+  background:var(--surface-muted);
+  padding:3px 9px;
+  border-radius:8px;
+  width:fit-content;
+}
+.access-new {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:10px 12px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  text-decoration:none;
+  color:inherit;
+  font-weight:650;
+  font-size:.875rem;
+}
+.accounts-workspace :is(.access-new,.access-list a):is(:hover,[aria-current=page]) { background:var(--surface-muted); }
+.accounts-workspace .access-list a { display:flex; align-items:center; gap:9px; }
+.accounts-workspace .access-list { display:grid; gap:4px; margin-bottom:0; }
+.accounts-workspace :is(.access-list small,.access-grants small,.access-muted,.access-directory p,.access-form small) {
+  color:var(--muted);
+  font-size:.84rem;
+}
+.accounts-workspace .access-form { gap:16px; }
+.access-profiles { border:0; padding:0; margin:0; min-width:0; }
+.access-profiles legend { padding:0; margin-bottom:7px; }
+.access-profiles legend,.access-identity label { font-size:.875rem; font-weight:650; }
+.accounts-workspace .access-form .access-profile {
+  display:grid;
+  grid-template-columns:auto auto minmax(0,1fr);
+  align-items:center;
+  gap:12px;
+  padding:10px 12px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  margin-bottom:7px;
+  cursor:pointer;
+  transition:background-color .18s ease,border-color .18s ease;
+}
+.access-profile input { accent-color:var(--accent); margin:0; }
+.access-profile:hover { background:var(--surface-muted); }
+.access-profile:has(:checked) {
+  border-color:var(--accent);
+  background:color-mix(in srgb,var(--accent) 8%,var(--surface));
+}
+.access-profile small { display:block; font-weight:400; margin-top:1px; }
+.access-icon {
+  display:grid;
+  flex:none;
+  place-items:center;
+  width:34px;
+  height:34px;
+  border-radius:9px;
+  background:var(--surface-soft);
+}
+.access-icon svg { width:17px; height:17px; }
+.access-full-note {
+  display:flex;
+  align-items:flex-start;
+  gap:8px;
+  color:var(--muted);
+  font-size:.84rem;
+  margin:8px 0 0;
+}
+.access-full-note svg { flex:none; width:15px; height:15px; margin-top:4px; }
+.access-profiles:has(input:checked):not(:has(input[value=browser]:checked)) .access-full-note { display:none; }
+.access-identity { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:start; }
+.access-identity small { font-weight:400; }
+.accounts-workspace .access-form .primary {
+  display:inline-flex;
+  align-items:center;
+  gap:10px;
+  min-height:44px;
+  font-weight:650;
+}
+.accounts-workspace :is(.access-notice,.access-error) { background:var(--surface-muted); border:1px solid var(--line); }
+.accounts-workspace .access-error { color:var(--page-text); border-color:#c95352; }
+.access-secret > div { display:flex; gap:8px; align-items:center; }
+.access-secret label { font-weight:650; }
+.access-secret input { min-width:0; }
+.accounts-workspace .access-credentials { border-color:var(--line); }
+@media(max-width:680px) {
+  .access-identity { grid-template-columns:minmax(0,1fr); }
+  .access-directory .access-list { max-height:12rem; overflow:auto; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .accounts-workspace .access-profile { transition:none; }
+}
