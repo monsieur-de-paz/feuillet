@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 0.40.0 — 2026-12-03
+
+- Les réglages administrateur permettent de créer et révoquer des comptes utilisateurs ou agents IA, avec des droits de lecture ou de modification du brouillon par page.
+- Les agents peuvent rechercher, lire et modifier le texte des pages attribuées via MCP et un jeton révocable. Les écritures restent en brouillon et sont enregistrées dans les révisions.
+- Le bouton « Connexion » ouvre le formulaire commun pour l’administrateur et les utilisateurs.
+
 ## 0.39.2 — 2026-11-29
 
 - Titres déroulants en lecture sans fond coloré ni cadre. Le chevron animé indique l’état et toute la ligne reste cliquable.

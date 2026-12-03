@@ -467,6 +467,7 @@ export default function App() {
     description: "",
     source: "",
   });
+  const [loginName, setLoginName] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [moveParent, setMoveParent] = useState("");
   const [iconTarget, setIconTarget] = useState<"page" | "notebook" | "space">(
@@ -1216,7 +1217,11 @@ export default function App() {
   async function login(e: React.FormEvent) {
     e.preventDefault();
     await perform(async () => {
-      await api("login", { password: loginPassword });
+      const result = await api("login", { login: loginName.trim(), password: loginPassword });
+      if (result.scoped_account) {
+        location.assign("acces.php");
+        return;
+      }
       if (new URLSearchParams(location.search).has("share")) {
         location.reload();
         return;
@@ -2802,7 +2807,7 @@ export default function App() {
                     onClick={() => showModal("login")}
                   >
                     <LogIn size={16} />
-                    Administration
+                    Connexion
                   </button>
                 </div>
               )}
@@ -3462,12 +3467,13 @@ export default function App() {
         </div>
       )}
       {modal === "login" && (
-        <Modal title="Ouvrir mon carnet" onClose={() => setModal(null)}>
+        <Modal title="Connexion" onClose={() => setModal(null)}>
           <form className="modal-form" onSubmit={login}>
-            <p>
-              Connecte-toi pour rédiger tes notes et choisir les pages à
-              partager.
-            </p>
+            <p>Pour te connecter en tant qu’administrateur, laisse l’identifiant vide.</p>
+            <label>
+              Identifiant utilisateur
+              <input autoComplete="username" value={loginName} onChange={(e) => setLoginName(e.target.value)} />
+            </label>
             <label>
               Mot de passe
               <input
@@ -4335,7 +4341,7 @@ export default function App() {
           <UpdateProgress updates={updates} />
         </Modal>
       )}
-      {modal === "settings" && !updates.progress && (
+      {admin && modal === "settings" && !updates.progress && (
         <Modal wide title="Réglages & sauvegardes" onClose={async () => { if(await flushSettings())setModal(null); }}>
           <div className="modal-form settings-form">
             <SettingsWorkspace panels={[
@@ -4350,6 +4356,7 @@ export default function App() {
               saveRef={notebookFlush}
             />
 </>},
+              {id:"accounts",title:"Comptes et accès",description:"Attribuer des droits aux utilisateurs et aux agents IA.",content:<a className="primary-button" href="comptes.php">Gérer les comptes</a>},
               {id:"appearance",title:"Apparence",description:"Couleurs, polices et présentation de vos pages.",content:<GlobalAppearanceControls value={appearance} onChange={patch=>void setAppearanceValues(patch,"global")} />},
               {id:"public",title:"Accueil public",description:"Choisissez ce que découvrent vos visiteurs.",content:<>            <PublicHomePanel
               pages={pages}

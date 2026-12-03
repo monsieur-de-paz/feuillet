@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/update-safety.php';
 const UPDATE_REPOSITORY='monsieur-de-paz/feuillet';
-const UPDATE_TABLES=['pages','revisions','files','spaces','app_settings','categories','collections','collection_properties','collection_rows','collection_forms','form_uploads'];
+const UPDATE_TABLES=['pages','revisions','files','spaces','app_settings','categories','collections','collection_properties','collection_rows','collection_forms','form_uploads','access_accounts'];
 function updates_dir(): string {$dir=storage().'/updates';if(!is_dir($dir)&&!mkdir($dir,0700,true))fail('Dossier des mises à jour inaccessible.',503);return $dir;}
 function updates_state(): array {
     $path=updates_dir().'/settings.json';$value=is_file($path)?json_decode((string)file_get_contents($path),true):[];

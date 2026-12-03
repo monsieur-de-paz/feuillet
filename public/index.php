@@ -29,6 +29,10 @@ if($shared){
     else unset($_GET['read']);
 }
 $formRequest=!empty($_GET['form']);$projectionRequest=!empty($_GET['project']);
+if (!empty($_GET['edit']) && !admin() && access_session_account()) {
+    header('Location: acces.php',true,303);
+    exit;
+}
 $print=!empty($_GET['print']);$read=!empty($_GET['read'])||$print||(!$wheelsRequest&&!admin()&&empty($_GET['edit'])&&empty($_GET['form'])&&empty($_GET['project']));$forcePublic=$read&&!($print&&admin());$selected=null;$error=null;
 if($read){$GLOBALS['feuillet_read_admin']=admin();session_write_close();$GLOBALS['feuillet_readonly']=true;}
 try{

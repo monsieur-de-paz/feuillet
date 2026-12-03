@@ -12,9 +12,14 @@ function api_dispatch(string $action): never {
     elseif($method!=='GET')fail('Méthode non autorisée.',405);
     if($action==='session')json_out(['authenticated'=>admin(),'csrf'=>$_SESSION['csrf'],'name'=>notebook_settings()['title'],'installed'=>true,'version'=>FEUILLET_VERSION]);
     if($action==='login'){
-        limit_rate('login',10,900);$in=json_in();
+        $in=json_in();
+        if (is_string($in['login']??null) && trim($in['login'])!=='') {
+            access_human_login(str_limit($in['login'],49),is_string($in['password']??null)?$in['password']:'');
+            json_out(['authenticated'=>false,'scoped_account'=>true,'csrf'=>$_SESSION['csrf']]);
+        }
+        limit_rate('login',10,900);
         if(!is_string($in['password']??null)||!password_verify($in['password'],cfg()['password_hash']))fail('Mot de passe incorrect.',401,'invalid_password');
-        session_regenerate_id(true);$_SESSION['admin']=true;$_SESSION['last_seen']=time();$_SESSION['csrf']=bin2hex(random_bytes(32));
+        session_regenerate_id(true);$_SESSION=[];$_SESSION['admin']=true;$_SESSION['last_seen']=time();$_SESSION['csrf']=bin2hex(random_bytes(32));
         json_out(['authenticated'=>true,'csrf'=>$_SESSION['csrf'],'name'=>notebook_settings()['title']]);
     }
     if($action==='logout'){$_SESSION=[];session_regenerate_id(true);$_SESSION['csrf']=bin2hex(random_bytes(32));json_out(['authenticated'=>false,'csrf'=>$_SESSION['csrf']]);}

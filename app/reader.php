@@ -39,5 +39,5 @@ function render_reader_header_contents(?array $page): string {
     $url='index.php?edit=1';
     if(!$page&&share_path_valid($share))$url.='&share='.rawurlencode($share);
     elseif($id)$url.='&page='.rawurlencode($id);
-    return $navigation.'<div class="reader-header-actions">'.render_reader_theme_toggle().'<a class="reader-edit-link" href="'.h($url).'">'.(admin()?'Modifier':'Administration').'</a></div>';
+    return $navigation.'<div class="reader-header-actions">'.render_reader_theme_toggle().'<a class="reader-edit-link" href="'.h($url).'">'.(admin()?'Modifier':'Connexion').'</a></div>';
 }

@@ -3,10 +3,11 @@ declare(strict_types=1);
 require_once __DIR__."/theme-colors.php";
 require_once __DIR__."/customization.php";
 require_once __DIR__."/notebooks.php";
+require_once __DIR__."/accounts.php";
 if(is_file(__DIR__."/databases.php"))require_once __DIR__."/databases.php";
 
 function migrate_schema(PDO $pdo): void {
-    try { if($pdo->query("SELECT value FROM app_settings WHERE name='schema_version'")->fetchColumn()==='3'){if(function_exists('databases_schema'))databases_schema($pdo);migrate_notebooks($pdo);return;} } catch(PDOException) {}
+    try { if($pdo->query("SELECT value FROM app_settings WHERE name='schema_version'")->fetchColumn()==='3'){if(function_exists('databases_schema'))databases_schema($pdo);access_accounts_schema($pdo);migrate_notebooks($pdo);return;} } catch(PDOException) {}
     $mysql=$pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql';$suffix=$mysql?' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4':'';
     $pdo->exec("CREATE TABLE IF NOT EXISTS spaces (id VARCHAR(36) PRIMARY KEY,name VARCHAR(120) NOT NULL,icon VARCHAR(64) NOT NULL,sort_order INTEGER NOT NULL DEFAULT 0)$suffix");
     $pdo->exec("CREATE TABLE IF NOT EXISTS app_settings (name VARCHAR(80) PRIMARY KEY,value TEXT NOT NULL)$suffix");
@@ -24,7 +25,7 @@ function migrate_schema(PDO $pdo): void {
         $published=$page['published']?json_decode($page['published'],true):null;if($published){$published['category_id']=$category;}
         $pdo->prepare('UPDATE pages SET category_id=?,published=? WHERE id=?')->execute([$category,$published?encoded($published):null,$page['id']]);
     }
-    if(function_exists('databases_schema'))databases_schema($pdo);
+    if(function_exists('databases_schema'))databases_schema($pdo);access_accounts_schema($pdo);
     migrate_notebooks($pdo);
     $pdo->exec($mysql?"INSERT INTO app_settings (name,value) VALUES ('schema_version','3') ON DUPLICATE KEY UPDATE value='3'":"INSERT INTO app_settings (name,value) VALUES ('schema_version','3') ON CONFLICT(name) DO UPDATE SET value='3'");
 }

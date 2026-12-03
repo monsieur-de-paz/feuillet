@@ -92,7 +92,7 @@ function PublicFormScreen({ children }: { children: React.ReactNode }) {
             }}
           />
           <a className="reader-edit-link" href="index.php?edit=1">
-            Administration
+            Connexion
           </a>
         </div>
       </header>

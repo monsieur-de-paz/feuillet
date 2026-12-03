@@ -19,7 +19,7 @@ def permitted(p):
     if p.suffix.lower() in ['.log','.sqlite','.db','.zip','.pyc','.sql','.pem','.key','.p12','.pfx','.bak','.old','.orig','.swp','.swo'] or '.sqlite-' in p.name or p.name.endswith(('~','.sql.gz')) or p.is_symlink():return False
     return True
 paths=sorted(p for p in paths if permitted(p) and p.is_file() and p.name!='update-manifest.json')
-manifest={'format':'feuillet-distribution','protocol':1,'version':version,'php_min':'8.3.0','extensions':['pdo','mbstring','fileinfo','zip','curl','tokenizer'],'database_tables':['pages','revisions','files','spaces','app_settings','categories','collections','collection_properties','collection_rows','collection_forms','form_uploads'],'files':{p.relative_to(ROOT).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in paths if p.relative_to(ROOT).parts[0]!='storage'}}
+manifest={'format':'feuillet-distribution','protocol':1,'version':version,'php_min':'8.3.0','extensions':['pdo','mbstring','fileinfo','zip','curl','tokenizer'],'database_tables':['pages','revisions','files','spaces','app_settings','categories','collections','collection_properties','collection_rows','collection_forms','form_uploads','access_accounts'],'files':{p.relative_to(ROOT).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in paths if p.relative_to(ROOT).parts[0]!='storage'}}
 manifest_path=ROOT/'update-manifest.json'
 manifest_path.write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n')
 paths.append(manifest_path)
