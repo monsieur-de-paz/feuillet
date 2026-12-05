@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Folder, FileText, Image, Music, Video, Link, ArrowLeft, List, LayoutGrid, ArrowUpRight, Globe, Lock } from 'lucide-react';
+import { Folder, FileText, Image, Music, Video, Link, ArrowLeft, List, LayoutGrid, ArrowUpRight, Globe, Lock, GitFork } from 'lucide-react';
 import { api, type FileRecord } from './types';
 import { Select } from './Select';
 export function fileExtension(name:string) { const match=/\.([^.]+)$/.exec(name);return match?match[1].toLocaleLowerCase():''; }
@@ -9,7 +9,7 @@ export function libraryCategory(file:FileRecord) {
  return /pdf|text\/|officedocument|msword|opendocument|rtf|spreadsheet|presentation/.test(file.mime)?'documents':'other';
 }
 type SavedLink={href:string;title:string;page_id:string;page_title:string;visibility:string};
-export function LibraryNavigator({files,query,requested,children,onOpenPage}:{files:FileRecord[];query:string;requested:string|null;children:(files:FileRecord[])=>ReactNode;onOpenPage:(id:string)=>void}) {
+export function LibraryNavigator({files,query,requested,children,onOpenPage,onOpenMaps}:{files:FileRecord[];query:string;requested:string|null;children:(files:FileRecord[])=>ReactNode;onOpenPage:(id:string)=>void;onOpenMaps?:()=>void}) {
  const [view,setView]=useState(()=>{try{return localStorage.getItem('feuillet.library.view')==='list'?'list':'folders';}catch{return 'folders';}});
  const [extension,setExtension]=useState('*');
  const [folder,setFolder]=useState('');const [links,setLinks]=useState<SavedLink[]|null>(null);const [error,setError]=useState('');
@@ -24,6 +24,7 @@ export function LibraryNavigator({files,query,requested,children,onOpenPage}:{fi
  return <div className={`library-browser library-view-${view}`}>
    <div className="library-browser-toolbar"><div>{view==='folders'&&folder?<button type="button" className="text-button" onClick={()=>setFolder('')}><ArrowLeft size={15}/>Tous les dossiers</button>:<span>{visible.length} fichier{visible.length!==1?'s':''}</span>}{folder&&<strong>{folder==='links'?'Liens':folders.find(f=>f[0]===folder)?.[1]}</strong>}</div>
    <Select aria-label="Filtrer par extension" value={extension} onChange={event=>{setExtension(event.target.value);setFolder('');}}><option value="*">Toutes les extensions</option>{extensions.map(ext=><option key={ext} value={ext}>{ext?'.'+ext:'Sans extension'}</option>)}</Select>
+   {!requested&&onOpenMaps&&<button type="button" className="small-button" onClick={onOpenMaps}><GitFork size={16}/> Cartes mentales</button>}
    <div role="group" aria-label="Affichage de la bibliothèque"><button type="button" aria-label="Vue par dossiers" aria-pressed={view==='folders'} onClick={()=>setView('folders')}><LayoutGrid size={16}/></button><button type="button" aria-label="Vue en liste" aria-pressed={view==='list'} onClick={()=>{setView('list');setFolder('');}}><List size={16}/></button></div></div>
    {view==='folders'&&!folder&&!query&&extension==='*'?<div className="library-folders">{folders.filter(([id])=>!category||id===category).map(([id,label,Icon])=><button type="button" key={id} onClick={()=>setFolder(id)}><span><Icon size={24}/></span><strong>{label}</strong><small>{visible.filter(f=>libraryCategory(f)===id).length} fichier{visible.filter(f=>libraryCategory(f)===id).length!==1?'s':''}</small></button>)}{!requested&&<button type="button" onClick={()=>setFolder('links')}><span><Link size={24}/></span><strong>Liens</strong><small>Enregistrés dans vos pages</small></button>}</div>:
     folder==='links'?<div className="library-links">{error&&<p role="alert">{error}</p>}{!links&&!error&&<p role="status">Chargement des liens…</p>}{links?.filter(l=>(l.title+' '+l.href+' '+l.page_title).toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(l=><article key={l.page_id+l.href}><Link size={20}/><div><a href={l.href} target="_blank" rel="noopener noreferrer">{l.title}<ArrowUpRight size={14}/></a><small>{l.href}</small><button type="button" onClick={()=>onOpenPage(l.page_id)}>{l.visibility==='public'?<Globe size={12}/>:<Lock size={12}/>}Dans {l.page_title}</button></div></article>)}{links?.length===0&&<p>Aucun lien enregistré pour le moment.</p>}</div>:<>{children(items)}{!items.length&&<p className="empty-list">Aucun fichier dans cette sélection.</p>}</>}

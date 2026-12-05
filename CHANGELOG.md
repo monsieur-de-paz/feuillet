@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 0.43.0 — 2026-12-05
+
+- Recherche par type dans les pages, les fichiers de la bibliothèque, les liens, les bases et leurs lignes, ainsi que dans les cartes mentales.
+- Outils de session avec une horloge plein écran et un catalogue de cartes mentales réutilisables.
+- Menu latéral animé et réglages de carnet réorganisés.
+
 ## 0.42.1 — 2026-12-05
 
 - Quand la barre latérale est repliée, sa commande de réouverture se place à gauche des onglets de rédaction.

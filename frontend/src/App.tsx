@@ -1,4 +1,7 @@
-import { PageSearch } from "./PageSearch";
+import { PageSearch, type SearchResult } from "./PageSearch";
+import { MindMapLibrary } from "./MindMapLibrary";
+import { SessionClock } from "./SessionClock";
+import { makeMap, type MapData } from "./mind-map-model";
 import { LibraryNavigator } from "./LibraryNavigator";
 import { GlobalAppearanceControls } from "./Customization";
 import { SettingsWorkspace } from "./SettingsWorkspace";
@@ -48,6 +51,8 @@ import {
   FileInput,
   Download,
   Disc3,
+  Clock3,
+  GitFork,
   ArrowLeft,
   Settings,
   Check,
@@ -328,6 +333,10 @@ export default function App() {
   });
   const [serverLimit, setServerLimit] = useState(104857600);
   const [zoomedImage, setZoomedImage] = useState<ZoomImage | null>(null);
+  const [databaseSearchTarget, setDatabaseSearchTarget] = useState<{ id: string; rowId?: string }>();
+  const [searchFileId, setSearchFileId] = useState("");
+  const [mapSearchTarget, setMapSearchTarget] = useState<SearchResult>();
+  const mapInsertEditor = useRef<Editor | null>(null);
   const [databaseMode, setDatabaseMode] = useState<
     "manage" | "database" | "form"
   >("manage");
@@ -1100,7 +1109,7 @@ export default function App() {
   }
   async function createPage(
     parent_id: string | null = null,
-    options: { title?: string; open?: boolean; newTab?: boolean } = {},
+    options: { title?: string; open?: boolean; newTab?: boolean; content?: Doc } = {},
   ): Promise<Page | null> {
     if (
       !document.dispatchEvent(
@@ -1120,6 +1129,7 @@ export default function App() {
         ...defaults(),
         parent_id,
         title: options.title || "Sans titre",
+        ...(options.content ? { content: options.content } : {}),
         space_id: parent ? parent.space_id || null : activeSpace || null,
         category_id:
           categories.find(
@@ -1131,7 +1141,7 @@ export default function App() {
         kind: categories.find((c) => c.id === kind)?.legacy_kind || "page",
       });
       created = page;
-      focusNewTitle.current = String(page.id);
+      if (!options.content) focusNewTitle.current = String(page.id);
       await loadList();
       if (options.open !== false)
         await openPage(String(page.id), false, false, !!options.newTab);
@@ -1280,6 +1290,10 @@ export default function App() {
     } catch {}
   }
   async function request(kind: EditorRequest, editor: Editor) {
+    if (kind === "mapLibrary") {
+      showMapLibrary(undefined, editor);
+      return;
+    }
     insertEditor.current = editor;
     setRequested(kind);
     if (["pageLink", "bookmark", "buttonLink"].includes(kind)) {
@@ -1290,11 +1304,55 @@ export default function App() {
     imageCallback.current = null;
     await showFiles(kind);
   }
+  function showMapLibrary(item?: SearchResult, editor: Editor | null = null) {
+    setMapSearchTarget(item);
+    mapInsertEditor.current = editor;
+    void showModal("mind-map-library");
+  }
+  function insertLibraryMap(map: MapData) {
+    const editor = mapInsertEditor.current;
+    if (!editor || editor.isDestroyed) return;
+    if (editor.chain().focus().insertContent({ type: "mindMap", attrs: { map } }).run()) {
+      mapInsertEditor.current = null;
+      setModal(null);
+      notify("Une copie de la carte mentale a été insérée.");
+    }
+  }
+  async function createLibraryMap() {
+    const created = await createPage(null, {
+      title: "Carte mentale",
+      newTab: true,
+      content: { type: "doc", content: [{ type: "mindMap", attrs: { map: makeMap() } }, { type: "paragraph" }] },
+    });
+    if (created) setModal(null);
+  }
+  function openSearchResult(result: SearchResult) {
+    setSearchOpen(false);
+    if (result.type === "page") {
+      void openPage(result.id);
+    } else if (result.type === "database" || result.type === "row") {
+      setDatabaseSearchTarget({ id: result.database_id || result.id, rowId: result.type === "row" ? result.id : undefined });
+      setDatabaseMode("manage");
+      dbCallback.current = null;
+      formCallback.current = null;
+      void showModal("databases");
+    } else if (result.type === "map") {
+      showMapLibrary(result);
+    } else if (result.type === "image" && result.file_id) {
+      setZoomedImage({ src: fileUrl(result.file_id), alt: result.title });
+    } else if (result.file_id) {
+      void showFiles(null, result);
+    } else if (result.url) {
+      window.open(result.url, "_blank", "noopener,noreferrer");
+    }
+  }
   async function showFiles(
-    kind: EditorRequest | "cover" | "icon" | null = null,
+    kind: Exclude<EditorRequest, "mapLibrary"> | "cover" | "icon" | null = null,
+    file?: SearchResult,
   ) {
     setRequested(kind);
-    setFileQuery("");
+    setSearchFileId(file?.file_id || "");
+    setFileQuery(file?.title || "");
     setImageTab("files");
     showModal("files");
     setFileLoading(true);
@@ -2364,6 +2422,7 @@ export default function App() {
               <button onClick={() => void showFiles()}><Folder size={16} /> Bibliothèque</button>
               <button onClick={() => {
                 setDatabaseMode("manage");
+                setDatabaseSearchTarget(undefined);
                 dbCallback.current = null;
                 formCallback.current = null;
                 showModal("databases");
@@ -2372,10 +2431,9 @@ export default function App() {
             </div>
           )}
         </aside>
-        {searchOpen && <PageSearch pages={pages} spaces={spaces} categories={categories}
-          onOpen={(id) => { setSearchOpen(false); void openPage(id); }}
+        {searchOpen && <PageSearch pages={pages} admin={admin} onOpen={openSearchResult}
           onClose={() => setSearchOpen(false)} />}
-        {admin && !mobile && !sidebarHidden && !focus && <SidebarResizer />}
+        {admin && !mobile && <SidebarResizer hidden={sidebarHidden || focus} />}
         {admin &&
           pageContext &&
           (() => {
@@ -3016,12 +3074,22 @@ export default function App() {
           </button>
         </div>
       )}
+      {admin && modal === "clock" && <SessionClock onClose={() => setModal(null)} />}
+      {admin && modal === "mind-map-library" && (
+        <Modal wide title="Cartes mentales" onClose={() => setModal(null)}>
+          <MindMapLibrary initial={mapSearchTarget}
+            onCreate={!mapInsertEditor.current ? () => void createLibraryMap() : undefined}
+            onPage={async (id) => { if (await save()) { setModal(null); void openPage(id); } }}
+            onInsert={mapInsertEditor.current ? insertLibraryMap : undefined} />
+          {modalError && <p className="form-error" role="alert">{modalError}</p>}
+        </Modal>
+      )}
       {modal === "space" && (
         <Modal
           title={spaceForm.id ? "Modifier le carnet" : "Créer un carnet"}
           onClose={() => setModal(null)}
         >
-          <form className="modal-form" onSubmit={saveSpace}>
+          <form className="modal-form notebook-settings-form" onSubmit={saveSpace}>
             <label>
               Nom du carnet
               <input
@@ -3034,12 +3102,13 @@ export default function App() {
               />
             </label>
             <div className="notebook-color-control">
-              <label>Couleur du menu latéral
+              <label><span className="notebook-color-title">Couleur du menu latéral</span>
                 <input type="color" value={spaceForm.sidebar_color || "#38795d"}
                   onChange={(event) => setSpaceForm({ ...spaceForm, sidebar_color: event.target.value })} />
+                <span className="notebook-color-value">{spaceForm.sidebar_color ? spaceForm.sidebar_color.toUpperCase() : "Par défaut"}</span>
               </label>
               <button className="small-button" type="button" disabled={!spaceForm.sidebar_color}
-                onClick={() => setSpaceForm({ ...spaceForm, sidebar_color: "" })}>Couleur du thème</button>
+                onClick={() => setSpaceForm({ ...spaceForm, sidebar_color: "" })}>Couleur par défaut</button>
             </div>
             <details
               className="notebook-emoji-chooser"
@@ -3278,6 +3347,8 @@ export default function App() {
           <div className={`database-modal ${databaseMode === "manage" ? "database-modal-roomy" : ""}`} role="dialog" aria-modal="true" aria-label="Bases de données">
             <DatabaseManager
               mode={databaseMode}
+              initialDatabaseId={databaseMode === "manage" ? databaseSearchTarget?.id : undefined}
+              initialRowId={databaseMode === "manage" ? databaseSearchTarget?.rowId : undefined}
               onClose={() => setModal(null)}
               onChooseDatabase={(id) => {
                 dbCallback.current?.(id);
@@ -3636,7 +3707,7 @@ export default function App() {
                   aria-label="Rechercher un fichier"
                   placeholder="Nom ou extension (.svg, .zip…)"
                   value={fileQuery}
-                  onChange={(e) => setFileQuery(e.target.value)}
+                  onChange={(e) => { setSearchFileId(""); setFileQuery(e.target.value); }}
                 />
               </div>
               {fileLoading ? (
@@ -3644,7 +3715,7 @@ export default function App() {
                   <Spinner /> Chargement des fichiers…
                 </div>
               ) : (
-                <LibraryNavigator files={files} query={fileQuery} requested={requested} onOpenPage={async id=>{if(await save()){setModal(null);void openPage(id);}}}>{visibleFiles=>(<div className="library-list">
+                <LibraryNavigator files={searchFileId ? files.filter((file) => file.id === searchFileId) : files} query={fileQuery} requested={requested} onOpenMaps={() => showMapLibrary()} onOpenPage={async id=>{if(await save()){setModal(null);void openPage(id);}}}>{visibleFiles=>(<div className="library-list">
                   {visibleFiles
                     .filter((f) => {
                       if (
@@ -3706,6 +3777,8 @@ export default function App() {
                         >
                           <Pencil size={15} />
                         </button>
+                        {!requested && <button className="icon-button" type="button" aria-label={`Aperçu de ${file.name}`}
+                          data-file-preview={file.id} data-file-name={file.name}><ExternalLink size={16} /></button>}
                         {requested ? (
                           <button
                             className="small-button"
@@ -4199,6 +4272,8 @@ export default function App() {
                 </div>
               </>},
               {id:"tools",title:"Outils et session",description:"Accès aux roues, à la corbeille et à ta session.",content:<div className="settings-utility-links">
+                <button className="small-button" type="button" onClick={() => showModal("clock")}><Clock3 size={16} /> Horloge plein écran</button>
+                <button className="small-button" type="button" onClick={() => showMapLibrary()}><GitFork size={16} /> Cartes mentales</button>
                 <a className="small-button" href="rouedudestin" target="_blank" rel="noopener"><Disc3 size={16} /> Roues du destin</a>
                 <button className="small-button" onClick={() => showModal("trash")}><Trash2 size={16} /> Corbeille{trash.length ? ` (${trash.length})` : ""}</button>
                 <button className="small-button" onClick={() => void flushSettings().then((ok) => { if (ok) void logout(); })}><LogOut size={16} /> Se déconnecter</button>

@@ -1,25 +1,66 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ArrowDown, ArrowUp, CornerDownLeft, Search, X } from "lucide-react";
-import { FeuilletIcon } from "./IconPicker";
+import { AudioLines, ArrowDown, ArrowUp, CornerDownLeft, Database, File, FileText, GitFork, Image, Link, Search, Table2, Video, X } from "lucide-react";
 import { searchLabel } from "./interface-geometry";
-import { api, type Category, type Page, type Space } from "./types";
+import { api, type Page } from "./types";
 
-export function PageSearch({ pages, spaces, categories, onOpen, onClose }: {
+export const searchKinds = {
+  page: { title: "Pages", command: "page", icon: FileText },
+  image: { title: "Images", command: "image", icon: Image },
+  video: { title: "Vidéos", command: "vidéo", icon: Video },
+  audio: { title: "Audio", command: "audio", icon: AudioLines },
+  file: { title: "Fichiers", command: "fichier", icon: File },
+  link: { title: "Liens", command: "lien", icon: Link },
+  database: { title: "Bases de données", command: "base", icon: Database },
+  row: { title: "Lignes de base", command: "ligne", icon: Table2 },
+  map: { title: "Cartes mentales", command: "carte", icon: GitFork },
+};
+export type SearchKind = keyof typeof searchKinds;
+export type SearchResult = {
+  id: string;
+  type: SearchKind;
+  title: string;
+  detail: string;
+  file_id?: string;
+  page_id?: string;
+  database_id?: string;
+  url?: string;
+  index?: number;
+  page_version?: number;
+};
+
+const aliases: Record<string, SearchKind> = {
+  page: "page", pages: "page",
+  image: "image", images: "image", photo: "image", svg: "image",
+  video: "video", videos: "video",
+  audio: "audio", son: "audio",
+  fichier: "file", fichiers: "file", document: "file", pdf: "file",
+  lien: "link", liens: "link", url: "link",
+  base: "database", bdd: "database", database: "database",
+  ligne: "row", donnees: "row",
+  carte: "map", "carte-mentale": "map", mindmap: "map",
+};
+function pageResult(page: Page): SearchResult {
+  return { id: String(page.id), type: "page", title: page.title || "Sans titre", detail: "Page" };
+}
+
+export function PageSearch({ pages, admin, onOpen, onClose }: {
   pages: Page[];
-  spaces: Space[];
-  categories: Category[];
-  onOpen: (id: string) => void;
+  admin: boolean;
+  onOpen: (result: SearchResult) => void;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("");
   const [active, setActive] = useState(0);
-  const [remote, setRemote] = useState<{ key: string; pages: Page[] | null }>();
-  const term = query.trim().slice(0, 120);
-  const key = JSON.stringify([term, category]);
+  const [remote, setRemote] = useState<{ key: string; results: SearchResult[] | null }>();
+  const command = /^(\/[^\s]*)(?:\s+(.*))?$/.exec(query.trim());
+  const commandName = command ? searchLabel(command[1].slice(1)) : "";
+  const type = admin && Object.hasOwn(aliases, commandName) ? aliases[commandName] : "";
+  const term = (type ? command?.[2] || "" : query).trim().replace(type === "map" ? /^mentales?(?:\s+|$)/i : /$^/, "").slice(0, 120);
+  const showCommands = admin && !!command && !type;
+  const key = JSON.stringify([term, type, admin]);
 
   useEffect(() => {
     const node = dialog.current;
@@ -33,100 +74,97 @@ export function PageSearch({ pages, spaces, categories, onOpen, onClose }: {
   }, []);
 
   useEffect(() => {
-    if (!term) return;
+    if ((!term && !type) || showCommands) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        const response = await api<{ pages: Page[] }>("search", undefined, {
-          q: term, ...(category ? { category_id: category } : {}),
-        }, controller.signal);
-        if (!controller.signal.aborted) setRemote({ key, pages: response.pages });
+        const response = admin
+          ? (await api<{ results: SearchResult[] }>("workspace_search", undefined, { q: term, type }, controller.signal)).results
+          : (await api<{ pages: Page[] }>("search", undefined, { q: term }, controller.signal)).pages.map(pageResult);
+        if (!controller.signal.aborted) setRemote({ key, results: response });
       } catch {
-        if (!controller.signal.aborted) setRemote({ key, pages: null });
+        if (!controller.signal.aborted) setRemote({ key, results: null });
       }
-    }, 220);
-    return () => {
-      controller.abort();
-      window.clearTimeout(timer);
-    };
-  }, [term, category, key]);
+    }, term ? 220 : 0);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [term, type, key, showCommands, admin]);
 
   const normalized = searchLabel(term);
-  const local = pages.filter((page) => (!category || page.category_id === category) &&
-    (!normalized || searchLabel([page.title, page.description, ...(page.tags || [])].join(" ")).includes(normalized)));
-  const matches = term && remote?.key === key && remote.pages ? remote.pages : local;
-  const results = term || category ? matches : [...matches]
-    .sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || "")).slice(0, 8);
-  const pending = !!term && remote?.key !== key;
-  const selected = Math.min(active, Math.max(0, results.length - 1));
-  const usedCategories = new Set(pages.map((page) => page.category_id));
-  const categoryNames = new Map(categories.map((item) => [item.id, item.name]));
-  const spaceNames = new Map(spaces.map((item) => [item.id, item.name]));
+  const local = type && type !== "page" ? [] : pages
+    .filter((page) => !normalized || searchLabel([page.title, page.description, ...(page.tags || [])].join(" ")).includes(normalized))
+    .sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""))
+    .slice(0, 8).map(pageResult);
+  const commands = Object.entries(searchKinds).filter(([kind, info]) =>
+    !commandName || searchLabel(info.command).startsWith(commandName) ||
+    Object.entries(aliases).some(([alias, target]) => target === kind && alias.startsWith(commandName)));
+  const results = showCommands ? [] : ((term || type) && remote?.key === key ? remote.results : null) || local;
+  const count = showCommands ? commands.length : results.length;
+  const pending = !showCommands && !!(term || type) && remote?.key !== key;
+  const failed = !showCommands && !!(term || type) && remote?.key === key && remote.results === null;
+  const selected = Math.min(active, Math.max(0, count - 1));
 
-  function changeResults() {
+  function changeQuery(value: string) {
+    setQuery(value);
     setActive(0);
     list.current?.scrollTo(0, 0);
   }
-
+  function chooseCommand(value: string) {
+    changeQuery(`/${value} `);
+    input.current?.focus();
+  }
   function navigate(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.nativeEvent.isComposing || !results.length) return;
+    if (event.nativeEvent.isComposing || !count) return;
     if (event.key === "Enter") {
       event.preventDefault();
-      onOpen(String(results[selected].id));
+      if (showCommands) chooseCommand(commands[selected][1].command);
+      else onOpen(results[selected]);
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      const next = (selected + (event.key === "ArrowDown" ? 1 : -1) + results.length) % results.length;
+      const next = (selected + (event.key === "ArrowDown" ? 1 : -1) + count) % count;
       setActive(next);
       list.current?.querySelectorAll('[role="option"]')[next]?.scrollIntoView({ block: "nearest" });
     }
   }
 
   return (
-    <dialog
-      ref={dialog}
-      className="page-search-dialog"
-      aria-label="Rechercher dans Feuillet"
+    <dialog ref={dialog} className="page-search-dialog" aria-label="Rechercher dans Feuillet"
       onCancel={(event) => { event.preventDefault(); onClose(); }}
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
-    >
+      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="page-search-surface">
         <div className="page-search-input">
           <Search size={22} aria-hidden="true" />
-          <input ref={input} role="combobox" aria-label="Rechercher une page" placeholder="Rechercher une page…" autoComplete="off"
-            aria-expanded="true" aria-autocomplete="list" aria-controls="page-search-results"
-            aria-activedescendant={results.length ? `page-search-result-${selected}` : undefined}
-            maxLength={120} value={query} onKeyDown={navigate}
-            onChange={(event) => { setQuery(event.target.value); changeResults(); }} />
+          <input ref={input} role="combobox" aria-label="Rechercher dans Feuillet" placeholder={admin ? "Une page, un fichier, une donnée…" : "Rechercher une page…"}
+            autoComplete="off" aria-expanded="true" aria-autocomplete="list" aria-controls="page-search-results"
+            aria-activedescendant={count ? `page-search-result-${selected}` : undefined}
+            maxLength={150} value={query} onKeyDown={navigate} onChange={(event) => changeQuery(event.target.value)} />
           <button type="button" className="icon-button" aria-label="Fermer la recherche" onClick={onClose}><X size={18} /></button>
         </div>
-        <div className="page-search-filters">
-          <label>Catégorie
-            <select value={category} onChange={(event) => { setCategory(event.target.value); changeResults(); }}>
-              <option value="">Toutes les catégories</option>
-              {categories.filter((item) => !item.deleted_at && (item.space_id || usedCategories.has(item.id))).map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}{spaces.length > 1 && item.space_id && spaceNames.has(item.space_id) ? ` · ${spaceNames.get(item.space_id)}` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span role="status">{pending ? "Recherche…" : term || category ? `${results.length} résultat${results.length === 1 ? "" : "s"}` : "Pages récentes"}</span>
+        <div className="page-search-summary">
+          <span role="status">{pending ? "Recherche…" : showCommands ? "Commandes de recherche" : type ? searchKinds[type].title : term ? `${results.length} résultat${results.length === 1 ? "" : "s"}` : "Pages récentes"}</span>
+          {admin && !query && <button className="text-button" type="button" onClick={() => chooseCommand("")}>Commandes <kbd>/</kbd></button>}
+          {!!type && <button className="text-button" type="button" onClick={() => { changeQuery(term); input.current?.focus(); }}>Tous les types</button>}
         </div>
-        <div ref={list} id="page-search-results" role="listbox" aria-label="Pages trouvées" aria-busy={pending}>
-          {results.map((page, index) => {
-            const detail = [page.space_id && spaceNames.get(page.space_id), page.category_id && categoryNames.get(page.category_id)].filter(Boolean).join(" · ");
+        <div ref={list} id="page-search-results" role="listbox" aria-label={showCommands ? "Commandes" : "Résultats"} aria-busy={pending}>
+          {showCommands ? commands.map(([kind, info], index) => (
+            <button id={`page-search-result-${index}`} role="option" aria-selected={index === selected} key={kind}
+              type="button" tabIndex={-1} onClick={() => chooseCommand(info.command)}>
+              <span className="page-search-icon"><info.icon size={17} /></span>
+              <span className="page-search-result-title"><strong>{info.title}</strong></span><kbd>/{info.command}</kbd>
+            </button>
+          )) : results.map((item, index) => {
+            const info = searchKinds[item.type], Icon = info.icon;
             return (
-              <button id={`page-search-result-${index}`} role="option" aria-selected={index === selected} key={page.id}
-                type="button" tabIndex={-1} onClick={() => onOpen(String(page.id))}>
-                  <span className="page-search-icon"><FeuilletIcon icon={page.icon} iconId={page.icon_id} size={19} /></span>
-                  <span className="page-search-result-title"><strong>{page.title || "Sans titre"}</strong>{detail && <small>{detail}</small>}</span>
-                  {index === selected && <CornerDownLeft size={15} aria-hidden="true" />}
+              <button id={`page-search-result-${index}`} role="option" aria-selected={index === selected} key={item.type + item.id}
+                type="button" tabIndex={-1} onClick={() => onOpen(item)}>
+                <span className={`page-search-icon result-${item.type}`}><Icon size={17} /></span>
+                <span className="page-search-result-title"><strong>{item.title}</strong><small>{item.detail}</small></span>
+                {index === selected && <CornerDownLeft size={15} aria-hidden="true" />}
               </button>
             );
           })}
         </div>
-        {!results.length && !pending && <p className="page-search-empty">Aucune page trouvée.</p>}
-        {term && remote?.key === key && remote.pages === null && <p className="page-search-empty">Recherche dans les titres et les descriptions uniquement.</p>}
+        {!count && !pending && <p className="page-search-empty">{showCommands ? "Commande inconnue." : failed ? "La recherche est momentanément indisponible." : "Aucun résultat."}</p>}
+        {failed && count > 0 && <p className="page-search-empty">Seules les pages chargées sont affichées.</p>}
         <footer className="page-search-footer"><span><ArrowUp size={13} /><ArrowDown size={13} /> Parcourir</span><span><kbd>Entrée</kbd> Ouvrir</span><span><kbd>Échap</kbd> Fermer</span></footer>
       </div>
     </dialog>

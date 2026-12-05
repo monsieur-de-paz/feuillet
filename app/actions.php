@@ -60,6 +60,13 @@ function api_dispatch(string $action): never {
         json_out(['score'=>$score,'total'=>count($results),'results'=>$results]);
     }
     need_admin();
+    if(in_array($action,['workspace_search','workspace_map_item'],true)){
+        require_once __DIR__.'/workspace-search.php';
+        session_write_close();
+        json_out($action==='workspace_search'
+            ? workspace_search(str_limit($_GET['q']??'',120),str_limit($_GET['type']??'',20))
+            : workspace_map_item());
+    }
     if($action==='video_resolve')json_out(['video'=>resolve_video_embed(json_in()['url']??null)]);
     if($action==='save_share_path')json_out(save_share_path(json_in()));
     if(in_array($action,['blocks_transfer','blocks_restore'],true)){require_once __DIR__.'/block-transfer.php';json_out(blocks_transfer(json_in(),$action==='blocks_restore'));}

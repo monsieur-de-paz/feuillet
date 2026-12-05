@@ -13,7 +13,7 @@ function readWidth() {
     return null;
   }
 }
-export function SidebarResizer() {
+export function SidebarResizer({ hidden = false }: { hidden?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [preferred, setPreferred] = useState<number | null>(readWidth);
   const [viewport, setViewport] = useState(() => window.innerWidth);
@@ -90,6 +90,7 @@ export function SidebarResizer() {
   return (
     <div
       ref={ref}
+      hidden={hidden}
       className="sidebar-resize-handle"
       role="separator"
       aria-label="Redimensionner la navigation"

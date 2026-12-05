@@ -246,6 +246,35 @@ class Integration(unittest.TestCase):
         private=self.page_save(title='Notes personnelles',content=paragraph('CONFIDENTIEL_PRIVE_915'))
         self.assertEqual(self.ok(self.visitor.api('search',query='&q=CONFIDENTIEL_PRIVE_915'))['pages'],[])
         self.assertIn(private['id'],[item['id'] for item in self.ok(self.admin.api('search',query='&q=CONFIDENTIEL_PRIVE_915'))['pages']])
+    def test_workspace_search_and_map_library_are_private(self):
+        image=b'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="13"/></svg>'
+        media=self.ok(self.admin.upload('upload','Étoile Atelier.svg',image,'image/svg+xml'))['file']
+        link='https://example.org/ressource-atelier'
+        page=self.page_save(title='Atelier documentation',content={'type':'doc','content':[
+            {'type':'paragraph','content':[{'type':'text','text':'Page partenaire','marks':[{'type':'link','attrs':{'href':link}}]}]},
+            {'type':'mindMap','attrs':{'map':{'title':'Plan détaillé','nodes':[{'id':'root','text':'Sujet central','note':'Branche raisonnement'}],'links':[]}}}
+        ]})
+        db=self.ok(self.admin.api('db_save',{'name':'Résultats Atelier'}))['database']
+        name=self.ok(self.admin.api('property_save',{'db_id':db['id'],'name':'Titre','type':'title'}))['property']
+        text=self.ok(self.admin.api('property_save',{'db_id':db['id'],'name':'Remarque','type':'text'}))['property']
+        row=self.ok(self.admin.api('row_save',{'db_id':db['id'],'values':{name['id']:'Equipe 01',text['id']:'Observation cryogénique'}}))['row']
+
+        def find(term, kind=''):
+            return self.ok(self.admin.api('workspace_search',query='&'+urllib.parse.urlencode({'q':term,'type':kind})))['results']
+
+        self.assertIn(page['id'],[item['id'] for item in find('documentation','page')])
+        self.assertEqual(find('etoile','image')[0]['file_id'],media['id'])
+        self.assertEqual(find('partenaire','link')[0]['url'],link)
+        self.assertEqual(find('resultats','database')[0]['id'],db['id'])
+        match=find('cryogenique','row')[0]
+        self.assertEqual((match['id'],match['database_id']),(row['id'],db['id']))
+        map_result=find('raisonnement','map')[0]
+        self.assertEqual((map_result['page_id'],map_result['index']),(page['id'],0))
+        map_query='&id='+page['id']+'&index=0&version='+str(page['version'])
+        self.assertEqual(self.ok(self.admin.api('workspace_map_item',query=map_query))['map']['title'],'Plan détaillé')
+        self.ok(self.visitor.api('workspace_search',query='&q=atelier'),401)
+        self.ok(self.visitor.api('workspace_map_item',query=map_query),401)
+
     def test_notebook_tint_and_category_search(self):
         def save_notebook(**values):
             return self.ok(self.admin.api('save_space', values))

@@ -161,7 +161,8 @@ export type EditorRequest =
   | "file"
   | "pageLink"
   | "bookmark"
-  | "buttonLink";
+  | "buttonLink"
+  | "mapLibrary";
 type Props = {
   content: Doc;
   admin: boolean;
@@ -764,6 +765,14 @@ export default function CourseEditor({
       keywords: "carte mentale mindmap idées branches organigramme",
       icon: <LayoutGrid />,
       run: (ed) => insertNode(ed, {type: "mindMap", attrs: {map: makeMap()}}),
+    },
+    {
+      id: "mind-map-library",
+      label: "Carte mentale de la bibliothèque",
+      description: "Insérer une copie d’une carte existante",
+      keywords: "carte mentale mindmap réutiliser insérer bibliothèque",
+      icon: <LayoutGrid />,
+      run: (ed) => onRequest("mapLibrary", ed),
     },
     {
       id: "map",
