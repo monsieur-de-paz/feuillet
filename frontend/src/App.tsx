@@ -1,7 +1,7 @@
 import { PageSearch, type SearchResult } from "./PageSearch";
 import { MindMapLibrary } from "./MindMapLibrary";
-import { SessionClock } from "./SessionClock";
-import { makeMap, type MapData } from "./mind-map-model";
+import { ToolLauncher, mapsToolHref } from "./ToolLauncher";
+import type { MapData } from "./mind-map-model";
 import { LibraryNavigator } from "./LibraryNavigator";
 import { GlobalAppearanceControls } from "./Customization";
 import { SettingsWorkspace } from "./SettingsWorkspace";
@@ -50,9 +50,7 @@ import {
   X,
   FileInput,
   Download,
-  Disc3,
-  Clock3,
-  GitFork,
+  Boxes,
   ArrowLeft,
   Settings,
   Check,
@@ -335,7 +333,6 @@ export default function App() {
   const [zoomedImage, setZoomedImage] = useState<ZoomImage | null>(null);
   const [databaseSearchTarget, setDatabaseSearchTarget] = useState<{ id: string; rowId?: string }>();
   const [searchFileId, setSearchFileId] = useState("");
-  const [mapSearchTarget, setMapSearchTarget] = useState<SearchResult>();
   const mapInsertEditor = useRef<Editor | null>(null);
   const [databaseMode, setDatabaseMode] = useState<
     "manage" | "database" | "form"
@@ -439,7 +436,7 @@ export default function App() {
       setSidebarHidden(false);
     } else setSidebarHidden((v) => !v);
   }
-  const [collapsed, setCollapsed] = useState<string[]>([]);
+  const [expandedBranches, setExpandedBranches] = useState<Set<string>>(() => new Set());
   const [favorites, setFavorites] = useState<string[]>(readFavorites);
   const [searchOpen, setSearchOpen] = useState(false);
   const [notebookDrawerOpen, setNotebookDrawerOpen] = useNavigationPreference("notebook-drawer-open", false);
@@ -1109,7 +1106,7 @@ export default function App() {
   }
   async function createPage(
     parent_id: string | null = null,
-    options: { title?: string; open?: boolean; newTab?: boolean; content?: Doc } = {},
+    options: { title?: string; open?: boolean; newTab?: boolean } = {},
   ): Promise<Page | null> {
     if (
       !document.dispatchEvent(
@@ -1129,7 +1126,6 @@ export default function App() {
         ...defaults(),
         parent_id,
         title: options.title || "Sans titre",
-        ...(options.content ? { content: options.content } : {}),
         space_id: parent ? parent.space_id || null : activeSpace || null,
         category_id:
           categories.find(
@@ -1141,7 +1137,7 @@ export default function App() {
         kind: categories.find((c) => c.id === kind)?.legacy_kind || "page",
       });
       created = page;
-      if (!options.content) focusNewTitle.current = String(page.id);
+      focusNewTitle.current = String(page.id);
       await loadList();
       if (options.open !== false)
         await openPage(String(page.id), false, false, !!options.newTab);
@@ -1240,6 +1236,11 @@ export default function App() {
         location.assign("acces.php");
         return;
       }
+      const returnTool = new URLSearchParams(location.search).get("return_tool");
+      if (returnTool === "clock" || returnTool === "maps") {
+        location.assign(`index.php?tool=${returnTool}`);
+        return;
+      }
       if (new URLSearchParams(location.search).has("share")) {
         location.reload();
         return;
@@ -1291,7 +1292,8 @@ export default function App() {
   }
   async function request(kind: EditorRequest, editor: Editor) {
     if (kind === "mapLibrary") {
-      showMapLibrary(undefined, editor);
+      mapInsertEditor.current = editor;
+      void showModal("mind-map-library");
       return;
     }
     insertEditor.current = editor;
@@ -1304,11 +1306,6 @@ export default function App() {
     imageCallback.current = null;
     await showFiles(kind);
   }
-  function showMapLibrary(item?: SearchResult, editor: Editor | null = null) {
-    setMapSearchTarget(item);
-    mapInsertEditor.current = editor;
-    void showModal("mind-map-library");
-  }
   function insertLibraryMap(map: MapData) {
     const editor = mapInsertEditor.current;
     if (!editor || editor.isDestroyed) return;
@@ -1317,14 +1314,6 @@ export default function App() {
       setModal(null);
       notify("Une copie de la carte mentale a été insérée.");
     }
-  }
-  async function createLibraryMap() {
-    const created = await createPage(null, {
-      title: "Carte mentale",
-      newTab: true,
-      content: { type: "doc", content: [{ type: "mindMap", attrs: { map: makeMap() } }, { type: "paragraph" }] },
-    });
-    if (created) setModal(null);
   }
   function openSearchResult(result: SearchResult) {
     setSearchOpen(false);
@@ -1337,7 +1326,7 @@ export default function App() {
       formCallback.current = null;
       void showModal("databases");
     } else if (result.type === "map") {
-      showMapLibrary(result);
+      window.open(mapsToolHref(activeSpace, result), "_blank", "noopener");
     } else if (result.type === "image" && result.file_id) {
       setZoomedImage({ src: fileUrl(result.file_id), alt: result.title });
     } else if (result.file_id) {
@@ -2096,7 +2085,7 @@ export default function App() {
   ): ReactNode {
     if (ancestors.includes(String(p.id))) return null;
     const children = shownPages.filter((x) => String(x.parent_id) === String(p.id));
-    const closed = collapsed.includes(String(p.id));
+    const closed = !expandedBranches.has(String(p.id));
     return (
       <div key={p.id} className="tree-item">
         <div
@@ -2109,13 +2098,13 @@ export default function App() {
             aria-label={
               closed ? "Déplier les sous-pages" : "Replier les sous-pages"
             }
-            onClick={() =>
-              setCollapsed(
-                closed
-                  ? collapsed.filter((x) => x !== String(p.id))
-                  : [...collapsed, String(p.id)],
-              )
-            }
+            aria-expanded={children.length ? !closed : undefined}
+            onClick={() => setExpandedBranches((previous) => {
+              const next = new Set(previous);
+              if (next.has(String(p.id))) next.delete(String(p.id));
+              else next.add(String(p.id));
+              return next;
+            })}
           >
             {closed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
           </button>
@@ -2420,6 +2409,7 @@ export default function App() {
           {admin && (
             <div className="sidebar-bottom">
               <button onClick={() => void showFiles()}><Folder size={16} /> Bibliothèque</button>
+              <button aria-haspopup="dialog" onClick={() => void showModal("tool-launcher")}><Boxes size={16} /> Outils</button>
               <button onClick={() => {
                 setDatabaseMode("manage");
                 setDatabaseSearchTarget(undefined);
@@ -3074,13 +3064,16 @@ export default function App() {
           </button>
         </div>
       )}
-      {admin && modal === "clock" && <SessionClock onClose={() => setModal(null)} />}
+      {admin && modal === "tool-launcher" && (
+        <Modal title="Outils" onClose={() => setModal(null)} wide>
+          <ToolLauncher space={activeSpace} />
+        </Modal>
+      )}
       {admin && modal === "mind-map-library" && (
         <Modal wide title="Cartes mentales" onClose={() => setModal(null)}>
-          <MindMapLibrary initial={mapSearchTarget}
-            onCreate={!mapInsertEditor.current ? () => void createLibraryMap() : undefined}
+          <MindMapLibrary
             onPage={async (id) => { if (await save()) { setModal(null); void openPage(id); } }}
-            onInsert={mapInsertEditor.current ? insertLibraryMap : undefined} />
+            onInsert={insertLibraryMap} />
           {modalError && <p className="form-error" role="alert">{modalError}</p>}
         </Modal>
       )}
@@ -3715,7 +3708,7 @@ export default function App() {
                   <Spinner /> Chargement des fichiers…
                 </div>
               ) : (
-                <LibraryNavigator files={searchFileId ? files.filter((file) => file.id === searchFileId) : files} query={fileQuery} requested={requested} onOpenMaps={() => showMapLibrary()} onOpenPage={async id=>{if(await save()){setModal(null);void openPage(id);}}}>{visibleFiles=>(<div className="library-list">
+                <LibraryNavigator files={searchFileId ? files.filter((file) => file.id === searchFileId) : files} query={fileQuery} requested={requested} mapsHref={mapsToolHref(activeSpace)} onOpenPage={async id=>{if(await save()){setModal(null);void openPage(id);}}}>{visibleFiles=>(<div className="library-list">
                   {visibleFiles
                     .filter((f) => {
                       if (
@@ -4271,10 +4264,7 @@ export default function App() {
                   <button className="small-button" onClick={() => showModal("categories")}><LayoutGrid size={16} /> Catégories du carnet actif</button>
                 </div>
               </>},
-              {id:"tools",title:"Outils et session",description:"Accès aux roues, à la corbeille et à ta session.",content:<div className="settings-utility-links">
-                <button className="small-button" type="button" onClick={() => showModal("clock")}><Clock3 size={16} /> Horloge plein écran</button>
-                <button className="small-button" type="button" onClick={() => showMapLibrary()}><GitFork size={16} /> Cartes mentales</button>
-                <a className="small-button" href="rouedudestin" target="_blank" rel="noopener"><Disc3 size={16} /> Roues du destin</a>
+              {id:"tools",title:"Session et corbeille",description:"Gérer ta connexion et retrouver les pages supprimées.",content:<div className="settings-utility-links">
                 <button className="small-button" onClick={() => showModal("trash")}><Trash2 size={16} /> Corbeille{trash.length ? ` (${trash.length})` : ""}</button>
                 <button className="small-button" onClick={() => void flushSettings().then((ok) => { if (ok) void logout(); })}><LogOut size={16} /> Se déconnecter</button>
               </div>},

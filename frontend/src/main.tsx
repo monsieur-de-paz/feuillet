@@ -12,6 +12,9 @@ import { PoweredBy } from "./PoweredBy";
 import "../../public/forms.css";
 import "./navigation-workspace.css";
 import { DatabaseProjection } from "./DatabaseProjection";
+import { SessionClock } from "./SessionClock";
+import { MapsWorkspace } from "./MapsWorkspace";
+import "./session-tools.css";
 import { WheelWorkspace } from "./WheelWorkspace";
 import { PublicForm } from "./Database";
 import { FeuilletIcon } from "./IconPicker";
@@ -23,7 +26,7 @@ import {
   storeThemePreference,
   type ThemePreference,
 } from "./ThemeToggle";
-function PublicFormScreen({ children }: { children: React.ReactNode }) {
+function PublicFormScreen({ children, editorTool = false }: { children: React.ReactNode; editorTool?: boolean }) {
   const [base, setBase] = useState(defaultAppearance);
   const [brand, setBrand] = useState({
     title: "Feuillet.",
@@ -79,7 +82,7 @@ function PublicFormScreen({ children }: { children: React.ReactNode }) {
     <>
       <header className="reader-header">
         <nav className="reader-breadcrumbs" aria-label="Site">
-          <a className="reader-brand" href="index.php">
+          <a className="reader-brand" href={editorTool ? "index.php?dashboard=1" : "index.php"}>
             <FeuilletIcon icon={brand.icon} iconId={brand.icon_id} size={24} />
             <span>{brand.title}</span>
           </a>
@@ -92,9 +95,7 @@ function PublicFormScreen({ children }: { children: React.ReactNode }) {
               setPreference(value);
             }}
           />
-          <a className="reader-edit-link" href="index.php?edit=1">
-            Connexion
-          </a>
+          {!editorTool && <a className="reader-edit-link" href="index.php?edit=1">Connexion</a>}
         </div>
       </header>
       {children}
@@ -107,7 +108,13 @@ const target =
 if (target)
   createRoot(target).render(
     <React.StrictMode>
-      {document.body.dataset.wheelWorkspace ? (
+      {document.body.dataset.feuilletTool === "clock" ? (
+        <SessionClock />
+      ) : document.body.dataset.feuilletTool === "maps" ? (
+        <PublicFormScreen editorTool>
+          <MapsWorkspace />
+        </PublicFormScreen>
+      ) : document.body.dataset.wheelWorkspace ? (
         <PublicFormScreen>
           <WheelWorkspace />
         </PublicFormScreen>

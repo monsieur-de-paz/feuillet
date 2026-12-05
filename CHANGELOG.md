@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 0.44.0 — 2026-12-05
+
+- Lanceur « Outils » sous Bibliothèque, avec l’horloge, la roue et les cartes mentales ouvertes dans des onglets du navigateur.
+- Nouveau catalogue de cartes mentales avec recherche et aperçu graphique des branches.
+- Dix styles et dix polices pour l’horloge, avec aperçu et mémorisation des préférences.
+- Miniatures d’images et de vidéos, et aperçu de la première page des PDF dans la recherche.
+- Onglets sur une seule rangée à défilement horizontal. Arborescences du menu latéral repliées au démarrage.
+
 ## 0.43.0 — 2026-12-05
 
 - Recherche par type dans les pages, les fichiers de la bibliothèque, les liens, les bases et leurs lignes, ainsi que dans les cartes mentales.

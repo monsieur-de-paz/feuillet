@@ -22,6 +22,14 @@ function workspace_map_item(): array {
     fail('Carte mentale introuvable.',404);
 }
 
+function workspace_map_preview(array $nodes): array {
+    $preview=[];
+    foreach (array_slice($nodes,0,18) as $node) {
+        $preview[]=['id'=>$node['id'],'parent'=>$node['parent']??'','x'=>$node['x']??0,'y'=>$node['y']??0];
+    }
+    return $preview;
+}
+
 function workspace_search_fold(string $value): string {
     $value=mb_strtolower($value,'UTF-8');
     if (class_exists(Normalizer::class)) $value=Normalizer::normalize($value,Normalizer::FORM_D) ?: $value;
@@ -31,6 +39,15 @@ function workspace_search_fold(string $value): string {
         'ò'=>'o','ó'=>'o','ô'=>'o','ö'=>'o','õ'=>'o','œ'=>'oe','ù'=>'u','ú'=>'u','û'=>'u','ü'=>'u','ÿ'=>'y',
     ]);
     return preg_replace('/\p{Mn}+/u','',$value) ?? $value;
+}
+
+function workspace_video_poster(string $url): ?string {
+    $source=video_embed_source($url);
+    if (!$source) return null;
+    if ($source['label']==='YouTube' && preg_match('~^https://www.youtube-nocookie.com/embed/([A-Za-z0-9_-]{11})(?:\?|$)~D',$source['src'],$match)) {
+        return 'https://i.ytimg.com/vi/'.$match[1].'/mqdefault.jpg';
+    }
+    return null;
 }
 
 function workspace_search(string $queryText, string $type): array {
@@ -59,13 +76,13 @@ function workspace_search(string $queryText, string $type): array {
             $results[$kind]=array_slice($results[$kind],0,50,true);
         }
     };
-    $fileNames=[];
+    $fileNames=[];$posters=[];
     if ($type==='' || in_array($type,['image','audio','video','file','row','database'],true)) {
         foreach (query('SELECT id,name,mime FROM files ORDER BY created_at DESC,id') as $file) {
             $fileNames[$file['id']]=$file['name'];
             $kind=explode('/',$file['mime'],2)[0];
             if (!in_array($kind,['image','audio','video'],true)) $kind='file';
-            $add($kind,$file['id'],$file['name'],$file['mime'],['file_id'=>$file['id']]);
+            $add($kind,$file['id'],$file['name'],$file['mime'],['file_id'=>$file['id'],'mime'=>$file['mime']]);
         }
     }
     if ($type==='' || in_array($type,['page','link','video','map'],true)) {
@@ -82,7 +99,7 @@ function workspace_search(string $queryText, string $type): array {
                     $title=$map['title'] ?: 'Carte mentale';
                     $body='';
                     foreach ($map['nodes'] as $idea) $body.=' '.($idea['text']??'').' '.($idea['note']??'').' '.($idea['content']??'');
-                    $add('map',$page['id'].':'.$index,$title,$page['title'],['page_id'=>$page['id'],'index'=>$index,'page_version'=>(int)$page['version']],$body);
+                    $add('map',$page['id'].':'.$index,$title,$page['title'],['page_id'=>$page['id'],'index'=>$index,'page_version'=>(int)$page['version'],'idea_count'=>count($map['nodes']),'preview'=>workspace_map_preview($map['nodes'])],$body);
                     $index++;
                 }
             }
@@ -90,12 +107,17 @@ function workspace_search(string $queryText, string $type): array {
             $addLink=static function(string $kind,mixed $raw,mixed $label) use ($add,$page): void {
                 $url=safe_url($raw);
                 if (!preg_match('~^https?://~i',$url)) return;
-                $add($kind,hash('sha256',$page['id'].'|'.$url),str_limit($label,300) ?: $url,$page['title'],['url'=>$url,'page_id'=>$page['id']],$url);
+                $extra=['url'=>$url,'page_id'=>$page['id']];
+                if ($kind==='video' && ($poster=workspace_video_poster($url))) $extra['poster_url']=$poster;
+                $add($kind,hash('sha256',$page['id'].'|'.$url),str_limit($label,300) ?: $url,$page['title'],$extra,$url);
             };
             $addLink('link',$page['source_url'],$page['source_name']);
-            $walk=static function(array $node) use (&$walk,$addLink): void {
+            $walk=static function(array $node) use (&$walk,$addLink,&$posters): void {
                 $attrs=$node['attrs']??[];
                 $kind=$node['type']??'';
+                if ($kind==='fileBlock' && !empty($attrs['fileId']) && !empty($attrs['posterId'])) {
+                    $posters[$attrs['fileId']] ??= $attrs['posterId'];
+                }
                 if (in_array($kind,['bookmark','buttonLink','webVideo'],true)) {
                     $addLink($kind==='webVideo'?'video':'link',$attrs['href']??$attrs['url']??'', $attrs['title']??$attrs['label']??'');
                 }
@@ -159,6 +181,9 @@ function workspace_search(string $queryText, string $type): array {
             }
             $add('row',$row['id'],$title ?: 'Ligne sans titre',$row['name'].($matchText?' · '.$matchText:''),['database_id'=>$row['db_id']],$body);
         }
+    }
+    foreach ($results['video']??[] as $key=>$video) {
+        if (isset($video['file_id'],$posters[$video['file_id']])) $results['video'][$key]['poster_id']=$posters[$video['file_id']];
     }
     $list=[];
     foreach ($results as $items) {

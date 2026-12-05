@@ -1,9 +1,31 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Clock3, Maximize, Minimize, Settings2, X } from "lucide-react";
+import { ArrowLeft, Check, Clock3, Maximize, Minimize, Settings2, X } from "lucide-react";
 
-type ClockSettings = { source: "device" | "custom"; time: string; seconds: boolean; date: boolean; format: "24" | "12" };
+const fonts = {
+  system: "Sans système", fraunces: "Fraunces", rounded: "Quicksand", mono: "Mono système",
+  notosans: "Noto Sans", courier: "Courier New", georgia: "Georgia", verdana: "Verdana",
+  impact: "Impact", book: "Palatino",
+} as const;
+type ClockFont = keyof typeof fonts;
+const themes = [
+  ["aurore", "Aurore", "system"], ["papier", "Papier", "fraunces"],
+  ["terminal", "Terminal", "mono"], ["lagon", "Lagon", "rounded"],
+  ["brique", "Brique", "impact"], ["ardoise", "Ardoise", "notosans"],
+  ["lune", "Clair de lune", "georgia"], ["pixel", "Console", "courier"],
+  ["rose", "Rosée", "verdana"], ["soleil", "Soleil bas", "book"],
+] as const;
+type ClockTheme = typeof themes[number][0];
+type ClockSettings = {
+  source: "device" | "custom";
+  time: string;
+  seconds: boolean;
+  date: boolean;
+  format: "24" | "12";
+  theme: ClockTheme;
+  font: ClockFont;
+};
 const storageKey = "feuillet.session-clock";
-const defaults: ClockSettings = { source: "device", time: "08:00", seconds: true, date: true, format: "24" };
+const defaults: ClockSettings = { source: "device", time: "08:00", seconds: true, date: true, format: "24", theme: "aurore", font: "system" };
 
 function readSettings(): ClockSettings {
   try {
@@ -14,6 +36,8 @@ function readSettings(): ClockSettings {
       seconds: value?.seconds !== false,
       date: value?.date !== false,
       format: value?.format === "12" ? "12" : "24",
+      theme: themes.find(([id]) => id === value?.theme)?.[0] ?? defaults.theme,
+      font: typeof value?.font === "string" && Object.hasOwn(fonts, value.font) ? value.font : defaults.font,
     };
   } catch { return defaults; }
 }
@@ -24,8 +48,7 @@ function clockTime(settings: ClockSettings): number {
   return now.setHours(hour, minute, 0, 0);
 }
 
-export function SessionClock({ onClose }: { onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+export function SessionClock() {
   const stage = useRef<HTMLElement>(null);
   const [settings, setSettings] = useState(readSettings);
   const [config, setConfig] = useState(false);
@@ -63,14 +86,11 @@ export function SessionClock({ onClose }: { onClose: () => void }) {
   }, []);
 
   useEffect(() => {
-    const node = dialog.current;
-    const previous = document.activeElement;
-    node?.showModal();
-    return () => {
-      node?.close();
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
-    };
-  }, []);
+    if (!config) return;
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setConfig(false); };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [config]);
 
   function update(patch: Partial<ClockSettings>) {
     const next = { ...settings, ...patch };
@@ -89,15 +109,13 @@ export function SessionClock({ onClose }: { onClose: () => void }) {
     } catch { setError("Le navigateur n’a pas activé le plein écran natif."); }
   }
 
-  return <dialog ref={dialog} className="session-clock-dialog" aria-label="Horloge de session"
-    onCancel={(event) => { event.preventDefault(); if (!fullscreen) onClose(); }}>
-    <section className="session-clock" ref={stage}>
+  return <main className="session-clock" ref={stage} data-clock-style={settings.theme} data-clock-font={settings.font} aria-label="Horloge géante">
     <header>
-      <span><Clock3 size={19} /> Horloge</span>
+      <a className="clock-home" href="index.php?dashboard=1"><ArrowLeft size={17} /> Feuillet</a>
+      <span className="clock-tool-title"><Clock3 size={18} /> Horloge géante</span>
       <div>
-        <button className="icon-button" autoFocus aria-label="Options de l’horloge" aria-expanded={config} onClick={() => setConfig(!config)}><Settings2 size={20} /></button>
+        <button className="icon-button" aria-label="Options de l’horloge" aria-expanded={config} onClick={() => setConfig(!config)}><Settings2 size={20} /></button>
         <button className="icon-button" aria-label={fullscreen ? "Quitter le plein écran" : "Plein écran navigateur"} onClick={() => void toggleFullscreen()}>{fullscreen ? <Minimize size={20} /> : <Maximize size={20} />}</button>
-        <button className="icon-button" aria-label="Fermer l’horloge" onClick={onClose}><X size={21} /></button>
       </div>
     </header>
     <div className="clock-stage">
@@ -112,7 +130,25 @@ export function SessionClock({ onClose }: { onClose: () => void }) {
       </time>
     </div>
     {config && <form className="clock-settings" aria-label="Options d’affichage de l’horloge" onSubmit={(event) => event.preventDefault()}>
-      <h2>Affichage</h2>
+      <div className="clock-settings-heading">
+        <h2>Personnaliser l’horloge</h2>
+        <button type="button" className="icon-button" aria-label="Fermer les options" onClick={() => setConfig(false)}><X size={18} /></button>
+      </div>
+      <fieldset className="clock-style-picker">
+        <legend>Styles</legend>
+        <div>
+          {themes.map(([id, label, font]) => <button type="button" key={id} data-clock-style={id} data-clock-font={font}
+            aria-pressed={settings.theme === id} onClick={() => update({ theme: id, font })}>
+            <span className="clock-style-preview" aria-hidden="true">12:48{settings.theme === id && <Check size={12} />}</span>
+            <span>{label}</span>
+          </button>)}
+        </div>
+      </fieldset>
+      <div className="clock-settings-controls">
+      <label>Police<select value={settings.font} onChange={(event) => update({ font: event.target.value as ClockFont })}>
+        {Object.entries(fonts).map(([id, label]) => <option value={id} key={id}>{label}</option>)}
+      </select></label>
+
       <label>Source de l’heure<select value={settings.source} onChange={(event) => update({ source: event.target.value as ClockSettings["source"] })}>
         <option value="device">Heure de l’appareil</option><option value="custom">Heure de départ personnalisée</option>
       </select></label>
@@ -121,9 +157,8 @@ export function SessionClock({ onClose }: { onClose: () => void }) {
       <label>Format<select value={settings.format} onChange={(event) => update({ format: event.target.value as ClockSettings["format"] })}><option value="24">24 heures</option><option value="12">12 heures · AM/PM</option></select></label>
       <label className="clock-check"><input type="checkbox" checked={settings.date} onChange={(event) => update({ date: event.target.checked })} /> Afficher la date</label>
       <label className="clock-check"><input type="checkbox" checked={settings.seconds} onChange={(event) => update({ seconds: event.target.checked })} /> Afficher les secondes</label>
-      <button type="button" className="small-button" onClick={() => setConfig(false)}>Terminer <ArrowUpRight size={14} /></button>
+      </div>
     </form>}
     {error && <p className="clock-error" role="status">{error}</p>}
-    </section>
-  </dialog>;
+  </main>;
 }

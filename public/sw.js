@@ -1,6 +1,6 @@
 /* Feuillet: public reading copies only. No API, media or administrator document cache. */
 const base = new URL("./", self.location),
-  VERSION = "0.43.0",
+  VERSION = "0.44.0",
   PREFIX = "feuillet-" + encodeURIComponent(base.pathname) + "-",
   SHELL = PREFIX + "shell-" + VERSION,
   PAGES = PREFIX + "public-pages-v2",
@@ -408,6 +408,7 @@ self.addEventListener("fetch", (event) => {
     !url.searchParams.has("project") &&
     relative !== "rouedudestin" &&
     !url.searchParams.has("wheels") &&
+    !url.searchParams.has("tool") &&
     !url.searchParams.has("dashboard")
   ) {
     event.respondWith(

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { AudioLines, ArrowDown, ArrowUp, CornerDownLeft, Database, File, FileText, GitFork, Image, Link, Search, Table2, Video, X } from "lucide-react";
+import { SearchMediaPreview } from "./SearchMediaPreview";
 import { searchLabel } from "./interface-geometry";
 import { api, type Page } from "./types";
 
@@ -21,11 +22,16 @@ export type SearchResult = {
   title: string;
   detail: string;
   file_id?: string;
+  mime?: string;
+  poster_id?: string;
+  poster_url?: string;
   page_id?: string;
   database_id?: string;
   url?: string;
   index?: number;
   page_version?: number;
+  idea_count?: number;
+  preview?: Array<{ id: string; parent: string; x: number; y: number }>;
 };
 
 const aliases: Record<string, SearchKind> = {
@@ -153,10 +159,13 @@ export function PageSearch({ pages, admin, onOpen, onClose }: {
             </button>
           )) : results.map((item, index) => {
             const info = searchKinds[item.type], Icon = info.icon;
+            const hasMedia = item.type === "image" || item.mime === "application/pdf" ||
+              (item.type === "video" && !!(item.file_id || item.poster_url));
             return (
               <button id={`page-search-result-${index}`} role="option" aria-selected={index === selected} key={item.type + item.id}
-                type="button" tabIndex={-1} onClick={() => onOpen(item)}>
-                <span className={`page-search-icon result-${item.type}`}><Icon size={17} /></span>
+                type="button" className={hasMedia ? "search-result-media" : undefined} tabIndex={-1} onClick={() => onOpen(item)}>
+                {hasMedia ? <SearchMediaPreview item={item} fallback={<Icon size={19} />} /> :
+                  <span className={`page-search-icon result-${item.type}`}><Icon size={17} /></span>}
                 <span className="page-search-result-title"><strong>{item.title}</strong><small>{item.detail}</small></span>
                 {index === selected && <CornerDownLeft size={15} aria-hidden="true" />}
               </button>

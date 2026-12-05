@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { PanelLeftOpen, Plus, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, PanelLeftOpen, Plus, X } from "lucide-react";
 import { FeuilletIcon } from "./IconPicker";
 import { visitEditorTab, nextEditorTab, readEditorTabs } from "./editor-tabs";
 import type { Page } from "./types";
@@ -30,6 +30,7 @@ export function EditorTabs({
     }),
     list = useRef<HTMLDivElement>(null),
     previous = useRef<string | null>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
   const tabs = ids
     .map((id) => pages.find((p) => String(p.id) === id))
     .filter((p): p is Page => !!p);
@@ -53,12 +54,38 @@ export function EditorTabs({
       localStorage.setItem(key, JSON.stringify(ids));
     } catch {}
   }, [ids, key]);
+  function updateEdges() {
+    const strip = list.current;
+    if (!strip) return;
+    const left = strip.scrollLeft > 2;
+    const right = strip.scrollLeft < strip.scrollWidth - strip.clientWidth - 2;
+    setEdges((current) => left === current.left && right === current.right ? current : { left, right });
+  }
   useEffect(() => {
-    const active = list.current?.querySelector<HTMLElement>(
-      '[aria-selected="true"]',
-    );
-    active?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [current?.id, ids.length]);
+    const strip = list.current;
+    if (!strip) return;
+    const observer = new ResizeObserver(updateEdges);
+    observer.observe(strip);
+    for (const tab of strip.children) if (tab instanceof HTMLElement) observer.observe(tab);
+    updateEdges();
+    return () => observer.disconnect();
+  }, [tabs.length, current?.id, !!onShowNavigation]);
+  useEffect(() => {
+    const strip = list.current;
+    const active = strip?.querySelector<HTMLElement>(".editor-tab.is-active");
+    if (!strip || !active) return;
+    const bounds = strip.getBoundingClientRect();
+    const tab = active.getBoundingClientRect();
+    if (tab.left < bounds.left) strip.scrollLeft += tab.left - bounds.left;
+    if (tab.right > bounds.right) strip.scrollLeft += tab.right - bounds.right;
+    updateEdges();
+  }, [current?.id, tabs.length]);
+  function scrollTabs(direction: number) {
+    const strip = list.current;
+    if (!strip) return;
+    strip.scrollBy({ left: direction * Math.max(120, strip.clientWidth * .72),
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
   async function close(id: string) {
     if (
       String(current?.id) === id &&
@@ -81,10 +108,13 @@ export function EditorTabs({
           <PanelLeftOpen size={17} />
         </button>
       )}
+      {(edges.left || edges.right) && <button className="editor-tab-scroll" type="button" aria-label="Onglets précédents"
+        disabled={!edges.left} onClick={() => scrollTabs(-1)}><ChevronLeft size={16} /></button>}
       <div
         className="editor-tabs-scroll"
         role="tablist"
         ref={list}
+        onScroll={updateEdges}
         aria-label="Onglets de rédaction"
       >
         {tabs.map((p, i) => {
@@ -110,7 +140,7 @@ export function EditorTabs({
                     const next = (i + direction + tabs.length) % tabs.length;
                     list.current
                       ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
-                      [next]?.focus();
+                      [next]?.focus({ preventScroll: true });
                     onOpen(String(tabs[next].id));
                   }
                 }}
@@ -130,6 +160,8 @@ export function EditorTabs({
           );
         })}
       </div>
+      {(edges.left || edges.right) && <button className="editor-tab-scroll" type="button" aria-label="Onglets suivants"
+        disabled={!edges.right} onClick={() => scrollTabs(1)}><ChevronRight size={16} /></button>}
       <button
         type="button"
         className="editor-tab-new"

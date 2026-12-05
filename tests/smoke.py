@@ -246,12 +246,23 @@ class Integration(unittest.TestCase):
         private=self.page_save(title='Notes personnelles',content=paragraph('CONFIDENTIEL_PRIVE_915'))
         self.assertEqual(self.ok(self.visitor.api('search',query='&q=CONFIDENTIEL_PRIVE_915'))['pages'],[])
         self.assertIn(private['id'],[item['id'] for item in self.ok(self.admin.api('search',query='&q=CONFIDENTIEL_PRIVE_915'))['pages']])
+    def test_standalone_session_tools_require_sign_in(self):
+        for tool in ('clock','maps'):
+            guest_html=self.ok(self.visitor.request('index.php?tool='+tool)).decode()
+            self.assertNotIn('data-feuillet-tool=',guest_html)
+            self.assertIn('assets/app.js',guest_html)
+            response=self.admin.request('index.php?tool='+tool)
+            self.assertIn('data-feuillet-tool="'+tool+'"',self.ok(response).decode())
+            self.assertIn('no-store',response[2]['Cache-Control'])
+
     def test_workspace_search_and_map_library_are_private(self):
         image=b'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="13"/></svg>'
         media=self.ok(self.admin.upload('upload','Étoile Atelier.svg',image,'image/svg+xml'))['file']
+        pdf=self.ok(self.admin.upload('upload','Plan Atelier.pdf',b'%PDF-1.4\n%%EOF','application/pdf'))['file']
         link='https://example.org/ressource-atelier'
         page=self.page_save(title='Atelier documentation',content={'type':'doc','content':[
             {'type':'paragraph','content':[{'type':'text','text':'Page partenaire','marks':[{'type':'link','attrs':{'href':link}}]}]},
+            {'type':'webVideo','attrs':{'url':'https://youtu.be/aqz-KE-bpKQ','title':'Vidéo Atelier'}},
             {'type':'mindMap','attrs':{'map':{'title':'Plan détaillé','nodes':[{'id':'root','text':'Sujet central','note':'Branche raisonnement'}],'links':[]}}}
         ]})
         db=self.ok(self.admin.api('db_save',{'name':'Résultats Atelier'}))['database']
@@ -264,12 +275,17 @@ class Integration(unittest.TestCase):
 
         self.assertIn(page['id'],[item['id'] for item in find('documentation','page')])
         self.assertEqual(find('etoile','image')[0]['file_id'],media['id'])
+        pdf_result=find('plan atelier','file')[0]
+        self.assertEqual((pdf_result['file_id'],pdf_result['mime']),(pdf['id'],'application/pdf'))
+        self.assertEqual(find('video atelier','video')[0]['poster_url'],'https://i.ytimg.com/vi/aqz-KE-bpKQ/mqdefault.jpg')
         self.assertEqual(find('partenaire','link')[0]['url'],link)
         self.assertEqual(find('resultats','database')[0]['id'],db['id'])
         match=find('cryogenique','row')[0]
         self.assertEqual((match['id'],match['database_id']),(row['id'],db['id']))
         map_result=find('raisonnement','map')[0]
         self.assertEqual((map_result['page_id'],map_result['index']),(page['id'],0))
+        self.assertEqual(map_result['idea_count'],1)
+        self.assertEqual(map_result['preview'][0]['id'],'root')
         map_query='&id='+page['id']+'&index=0&version='+str(page['version'])
         self.assertEqual(self.ok(self.admin.api('workspace_map_item',query=map_query))['map']['title'],'Plan détaillé')
         self.ok(self.visitor.api('workspace_search',query='&q=atelier'),401)
