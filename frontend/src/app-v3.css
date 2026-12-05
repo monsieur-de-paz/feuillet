@@ -41,12 +41,6 @@ body,
   font-family: var(--ui-font);
   color: var(--ink);
 }
-.main-panel .page-font-quicksand {
-  font-family: Quicksand, system-ui, sans-serif;
-}
-.main-panel .page-font-fraunces {
-  font-family: Fraunces, Georgia, serif;
-}
 .sidebar,
 .spaces-navigation {
   background: var(--surface-muted);

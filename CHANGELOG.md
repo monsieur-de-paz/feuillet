@@ -1,5 +1,15 @@
 # Historique des versions
 
+## 0.45.0 — 2026-12-05
+
+- L’aperçu élève reproduit la lecture publique sur ordinateur ou téléphone et signale les changements en brouillon.
+- Le gestionnaire des sauvegardes crée et télécharge des ZIP, vérifie leur contenu avant import et indique les éléments récupérables. Les archives incluent les modèles de pages.
+- Les formulaires publics rétablissent les champs saisis après un rechargement dans le même onglet. Les pièces jointes doivent être ajoutées de nouveau.
+- La commande `/modele` ouvre un catalogue sur une page vide. Chaque modèle peut être prévisualisé. Une page et ses sous-pages peuvent devenir un modèle réutilisable avec des bases de réponses indépendantes.
+- La présentation agrandit les contenus et permet de naviguer par section. Les administrateurs peuvent écrire et ajouter des blocs dans le même plein écran, puis revenir à la présentation actualisée.
+- L’historique compare le brouillon à une révision ou à la publication. Le titre et les blocs peuvent être rétablis individuellement.
+- La police système est le choix par défaut. Nunito, Lexend, Lora et Source Serif 4 sont servies localement sous licence SIL OFL. Le sélecteur affiche chaque nom dans sa propre police.
+
 ## 0.44.0 — 2026-12-05
 
 - Lanceur « Outils » sous Bibliothèque, avec l’horloge, la roue et les cartes mentales ouvertes dans des onglets du navigateur.

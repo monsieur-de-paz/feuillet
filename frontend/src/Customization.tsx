@@ -63,6 +63,10 @@ const fonts: Record<string, string> = {
   mono: "ui-monospace,monospace",
   quicksand: "Quicksand,system-ui,sans-serif",
   fraunces: "Fraunces,Georgia,serif",
+  nunito: "Nunito,system-ui,sans-serif",
+  lexend: "Lexend,system-ui,sans-serif",
+  lora: "Lora,Georgia,serif",
+  "source-serif": '"Source Serif 4",Georgia,serif',
 };
 export function themeStyle(a: Appearance): CSSProperties {
   const mode = a.mode || "light";
@@ -811,6 +815,8 @@ export function CoverTools({
 export function GlobalAppearanceControls({value,onChange}:{value:Appearance;onChange:(patch:Partial<Appearance>)=>void}) { return <div className="appearance-form">            <label>
               Police
               <Select
+                aria-label="Police"
+                optionFonts={fonts}
                 value={value.font}
                 onChange={(e) =>
                   void onChange({
@@ -818,13 +824,22 @@ export function GlobalAppearanceControls({value,onChange}:{value:Appearance;onCh
                   })
                 }
               >
-                <option value="sans">Sans empattements</option>
-                <option value="serif">Avec empattements</option>
-                <option value="mono">Monospace</option>
-                <option value="quicksand">Quicksand</option>
-                <option value="fraunces">Fraunces</option>
+                <option value="sans">Système (par défaut)</option>
+                <optgroup label="Rondes et sans empattements">
+                  <option value="nunito">Nunito</option>
+                  <option value="quicksand">Quicksand</option>
+                  <option value="lexend">Lexend</option>
+                </optgroup>
+                <optgroup label="Avec empattements">
+                  <option value="fraunces">Fraunces</option>
+                  <option value="lora">Lora</option>
+                  <option value="source-serif">Source Serif 4</option>
+                  <option value="serif">Serif du système</option>
+                </optgroup>
+                <option value="mono">Monospace du système</option>
               </Select>
             </label>
+            <p className="font-specimen" style={{ fontFamily: fonts[value.font] || fonts.sans }}>Écrire, créer et transmettre.</p>
             <ThemeControls
               value={value}
               onChange={(patch) => void onChange(patch)}

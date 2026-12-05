@@ -1,27 +1,45 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/render.php';
+require_once __DIR__.'/page-template-backup.php';
 
 function export_backup(): never {
-    if(!class_exists(ZipArchive::class))fail('L’extension PHP ZIP est nécessaire.',503);
     $dir=storage().'/temporary';if(!is_dir($dir))mkdir($dir,0700,true);
     $path=$dir.'/'.bin2hex(random_bytes(20)).'.zip';
     register_shutdown_function(fn()=>is_file($path)?unlink($path):null);
+    write_backup($path);
+    send_backup($path,gmdate('Y-m-d-His'));
+}
+function write_backup(string $path): void {
+    if(!class_exists(ZipArchive::class))fail('L’extension PHP ZIP est nécessaire.',503);
     $zip=new ZipArchive();if($zip->open($path,ZipArchive::CREATE|ZipArchive::EXCL)!==true)fail('Impossible de créer la sauvegarde.',500);
     $pages=[];$all=page_rows();
     foreach($all as $row){$p=row_page($row);$p['published_snapshot']=json_decode($row['published']??'null',true);$pages[]=$p;
         $zip->addFromString('html/'.$p['id'].'.html','<!doctype html><html lang="fr"><meta charset="utf-8"><title>'.h($p['title']).'</title><link rel="stylesheet" href="../reader.css"><main class="reader-page"><h1>'.h($p['title']).'</h1>'.str_replace(['media.php?id=','&download=1'],['../files/',''],render_document($p['content'],$p['id'],false)).'</main></html>');
     }
-    $files=[];foreach(query('SELECT * FROM files')->fetchAll() as $f){$filePath=storage().'/files/'.$f['path'];if(!is_file($filePath))continue;$files[]=['id'=>$f['id'],'name'=>$f['name'],'mime'=>$f['mime'],'size'=>(int)$f['size'],'entry'=>'files/'.$f['id'],'attribution'=>json_decode($f['attribution']??'null',true)];$zip->addFile($filePath,'files/'.$f['id']);}
+    $files=[];foreach(query('SELECT * FROM files')->fetchAll() as $f){$filePath=storage().'/files/'.$f['path'];if(!is_file($filePath)||!is_readable($filePath)||filesize($filePath)!==(int)$f['size'])fail('Fichier manquant ou incomplet : '.$f['name'],409,'backup_missing_file');$files[]=['id'=>$f['id'],'name'=>$f['name'],'mime'=>$f['mime'],'size'=>(int)$f['size'],'entry'=>'files/'.$f['id'],'attribution'=>json_decode($f['attribution']??'null',true)];$zip->addFile($filePath,'files/'.$f['id']);}
     $zip->addFile(FEUILLET_ROOT.'/public/reader.css','reader.css');
-    $zip->addFromString('manifest.json',encoded(['format'=>'feuillet-backup','version'=>3,'exported_at'=>now(),'pages'=>$pages,'files'=>$files,'spaces'=>list_spaces(),'settings'=>['public_home_id'=>public_home_status()['page_id'],'appearance'=>global_appearance(),'notebook'=>notebook_settings()],'categories'=>categories_list(false,true),'database_data'=>database_backup()]));
-    $zip->addFromString('LISEZ-MOI.txt',"Sauvegarde Feuillet\nmanifest.json contient les pages et les métadonnées. files/ contient les originaux (nom original dans le manifeste). html/ fournit une lecture de secours ; les liens internes et quiz nécessitent le logiciel. Importer cette archive dans Feuillet crée des copies privées et n'écrase rien. Les catégories, styles, bases, propriétés, relations et réponses privées sont inclus. Les imports restent privés et les formulaires sont fermés avec de nouveaux liens. La configuration de connexion et le mot de passe ne sont pas exportés.\n");
+    $manifest=encoded(['format'=>'feuillet-backup','version'=>3,'exported_at'=>now(),'pages'=>$pages,'files'=>$files,'spaces'=>list_spaces(),'settings'=>['public_home_id'=>public_home_status()['page_id'],'appearance'=>global_appearance(),'notebook'=>notebook_settings()],'categories'=>categories_list(false,true),'database_data'=>database_backup(),'page_templates'=>page_template_backups()]);
+    if(strlen($manifest)>16*1024*1024)fail('Le manifeste de sauvegarde dépasse 16 Mo.',413);
+    $zip->addFromString('manifest.json',$manifest);
+    $zip->addFromString('LISEZ-MOI.txt',"Sauvegarde Feuillet\nmanifest.json contient les pages et les métadonnées. files/ contient les originaux (nom original dans le manifeste). html/ fournit une lecture de secours ; les liens internes et quiz nécessitent le logiciel. Importer cette archive dans Feuillet crée des copies privées et n'écrase rien. Les catégories, styles, modèles de pages, bases, propriétés, relations et réponses privées sont inclus. Les imports restent privés et les formulaires sont fermés avec de nouveaux liens. La configuration de connexion et le mot de passe ne sont pas exportés.\n");
     if(!$zip->close())fail('Sauvegarde impossible. Vérifie l’espace disque disponible.',500);
-    header('Content-Type: application/zip');header('Content-Disposition: attachment; filename="feuillet-'.gmdate('Y-m-d-His').'.zip"');header('Content-Length: '.filesize($path));session_write_close();readfile($path);unlink($path);exit;
+    chmod($path,0600);
 }
-function import_backup(): never {
+function send_backup(string $path,string $id): never {
+    $stream=fopen($path,'rb');if(!$stream)fail('Archive indisponible.',404);
+    $stat=fstat($stream);
+    header('Content-Type: application/zip');
+    header('Cache-Control: private, no-store');
+    header('Content-Disposition: attachment; filename="feuillet-'.$id.'.zip"');
+    header('Content-Length: '.$stat['size']);
+    session_write_close();fpassthru($stream);fclose($stream);exit;
+}
+function uploaded_backup_path(): string {
     if(empty($_FILES['file'])||$_FILES['file']['error']!==UPLOAD_ERR_OK)fail('Archive manquante ou trop volumineuse.',413);
-    $zip=new ZipArchive();if($zip->open($_FILES['file']['tmp_name'])!==true)fail('Archive ZIP invalide.');
+    return $_FILES['file']['tmp_name'];
+}
+function backup_manifest(ZipArchive $zip): array {
     $sizeTotal=0;$entryNames=[];
     for($i=0;$i<$zip->numFiles;$i++){
         $s=$zip->statIndex($i);$name=$s['name'];if(isset($entryNames[$name]))fail('Archive contenant des entrées en double.');$entryNames[$name]=true;
@@ -32,6 +50,12 @@ function import_backup(): never {
     try{$manifestText=$zip->getFromName('manifest.json',$stat['size']+1);if(!is_string($manifestText)||strlen($manifestText)!==$stat['size'])fail('Manifeste incomplet.');$manifest=json_decode($manifestText,true,80,JSON_THROW_ON_ERROR);}catch(Throwable){fail('Manifeste invalide.');}
     if(($manifest['format']??'')!=='feuillet-backup'||!in_array($manifest['version']??null,[1,2,3],true)||!is_array($manifest['pages']??null)||!is_array($manifest['files']??null)||count($manifest['pages'])>3000)fail('Ce ZIP n’est pas une sauvegarde Feuillet compatible.');
     foreach($manifest['pages'] as $page){if(!is_array($page)||!is_array($page['content']??null))fail('Document du manifeste invalide.');backup_document_shape($page['content']);}
+    return $manifest;
+}
+function import_backup(?string $path=null,bool $verify=false,?Closure $afterVerification=null): never {
+    if(!class_exists(ZipArchive::class))fail('L’extension PHP ZIP est nécessaire.',503);
+    $zip=new ZipArchive();if($zip->open($path??uploaded_backup_path(),ZipArchive::RDONLY)!==true)fail('Archive ZIP invalide.');
+    $manifest=backup_manifest($zip);
     $fileMap=[];$pageMap=[];$spaceMap=[];$categoryMap=[];$databaseMaps=['databases'=>[],'forms'=>[]];$createdPaths=[];$pdo=db();$pdo->beginTransaction();
     try{
         $spaces=$manifest['spaces']??[];if(!is_array($spaces)||count($spaces)>500)fail('Espaces du manifeste invalides.');foreach($spaces as $space){if(!is_array($space)||!preg_match('/^[a-f0-9-]{36}$/',$space['id']??'')||isset($spaceMap[$space['id']]))fail('Espace du manifeste invalide.');$newId=uuid();$spaceMap[$space['id']]=$newId;query('INSERT INTO spaces (id,name,icon,sort_order) VALUES (?,?,?,?)',[$newId,str_limit($space['name']??'Espace importé',120),str_limit($space['icon']??'📚',64),(int)($space['sort_order']??0)]);}
@@ -53,9 +77,12 @@ function import_backup(): never {
         foreach($manifest['files'] as $f){
             if(!is_array($f)||!preg_match('/^[a-f0-9-]{36}$/',$f['id']??'')||isset($fileMap[$f['id']]))fail('Fichier du manifeste invalide.');
             $entry='files/'.$f['id'];if(($f['entry']??$entry)!==$entry)fail('Chemin de pièce jointe invalide.');$s=$zip->statName($entry);if(!$s)fail('Une pièce jointe manque dans l’archive.');
+            if(isset($f['size'])&&(int)$f['size']!==(int)$s['size'])fail('Taille de pièce jointe incohérente.');
             $newId=uuid();$disk=bin2hex(random_bytes(24));$dir=storage().'/files';if(!is_dir($dir))mkdir($dir,0700,true);$path=$dir.'/'.$disk;
             $in=$zip->getStream($entry);$out=fopen($path,'xb');if($out)$createdPaths[]=$path;if(!$in||!$out){if(is_resource($in))fclose($in);if(is_resource($out))fclose($out);fail('Impossible de restaurer un fichier.',500);}
-            $written=stream_copy_to_stream($in,$out,$s['size']+1);fclose($in);fclose($out);chmod($path,0600);if($written!==$s['size'])fail('Fichier incomplet.');
+            try{$written=stream_copy_to_stream($in,$out,$s['size']+1);}finally{fclose($in);fclose($out);}
+            chmod($path,0600);
+            if($written!==$s['size']||hash_file('crc32b',$path)!==sprintf('%08x',$s['crc']&0xffffffff))fail('Pièce jointe incomplète ou endommagée.');
             $name=str_limit(basename(str_replace('\\','/',$f['name']??'')),240);$ext=strtolower(pathinfo($name,PATHINFO_EXTENSION));
             $safeMime=stored_file_mime($path,$name);
             query('INSERT INTO files (id,name,mime,size,path,created_at) VALUES (?,?,?,?,?,?)',[$newId,$name,$safeMime,$written,$disk,now()]);if(is_array($f['attribution']??null)){ $a=$f['attribution'];query('UPDATE files SET attribution=? WHERE id=?',[encoded(['source_url'=>safe_url($a['source_url']??''),'author'=>str_limit($a['author']??'',2000),'license'=>str_limit($a['license']??'',300),'license_url'=>safe_url($a['license_url']??'')]),$newId]);}$fileMap[$f['id']]=$newId;
@@ -97,7 +124,14 @@ function import_backup(): never {
 
         foreach($pageMap as $id){$p=row_page(query('SELECT * FROM pages WHERE id=?',[$id])->fetch());check_parent($p['parent_id'],$id);revision_save($p);}
         if(!empty($_POST['apply_settings'])&&array_key_exists('public_home_id',$manifest['settings']??[])){ $home=$manifest['settings']['public_home_id'];if($home!==null&&(!is_string($home)||!isset($pageMap[$home])))fail('Page d’accueil manquante dans l’archive.');public_home_store($home?$pageMap[$home]:null);}
-        $pdo->commit();$zip->close();json_out(['ok'=>true,'pages'=>count($pageMap),'files'=>count($fileMap),'spaces'=>count($spaceMap),'categories'=>count($categoryMap),'databases'=>count($databaseMaps['databases']),'forms'=>count($databaseMaps['forms'])]);
+        $templates=import_page_template_backups($manifest['page_templates']??[],$fileMap,$pageMap);
+        if($verify){
+            $pdo->rollBack();
+            foreach($createdPaths as $file)if(is_file($file))unlink($file);
+        }else $pdo->commit();
+        $zip->close();
+        if($verify&&$afterVerification)$afterVerification();
+        json_out(['ok'=>true,'checked'=>$verify,'exported_at'=>$manifest['exported_at']??null,'rows'=>count($databaseMaps['rows']??[]),'templates'=>$templates,'pages'=>count($pageMap),'files'=>count($fileMap),'spaces'=>count($spaceMap),'categories'=>count($categoryMap),'databases'=>count($databaseMaps['databases']),'forms'=>count($databaseMaps['forms'])]);
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();foreach($createdPaths as $path)if(is_file($path))unlink($path);$zip->close();throw $e;}
 }
 

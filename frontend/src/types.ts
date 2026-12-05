@@ -145,7 +145,7 @@ export async function api<T = any>(
 }
 
 export type Appearance = {
-  font: "sans" | "serif" | "mono" | "quicksand" | "fraunces";
+  font: "sans" | "serif" | "mono" | "quicksand" | "fraunces" | "nunito" | "lexend" | "lora" | "source-serif";
   mode: "light" | "dark" | "oled";
   background: string;
   text: string;

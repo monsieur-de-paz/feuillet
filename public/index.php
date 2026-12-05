@@ -37,13 +37,36 @@ if($shared){
     if(!$editShare)$_GET['read']='1';
     else unset($_GET['read']);
 }
+$studentPreview=isset($_GET['student']) && admin() && !$shared && !$toolRequest && !$wheelsRequest;
+if($studentPreview){
+    $_GET['read']='1';
+    unset($_GET['edit'],$_GET['print'],$_GET['form'],$_GET['project']);
+    header('Cache-Control: private, no-store');
+    header('X-Robots-Tag: noindex');
+}
+if(isset($_GET['present']) && !$shared && !$toolRequest && !$wheelsRequest && !$studentPreview){
+    require_once __DIR__.'/../app/presentation.php';
+    show_page_presentation();
+}
+if(isset($_GET['template_preview']) && !$shared && !$toolRequest && !$wheelsRequest){
+    require_once __DIR__.'/../app/template-preview.php';
+    show_page_template_preview();
+}
+if(isset($_GET['present_edit'])){
+    header('X-Robots-Tag: noindex');
+    if(!admin()){
+        http_response_code(403);
+        echo '<!doctype html><meta charset="utf-8"><p>Reconnecte-toi à Feuillet pour modifier la présentation.</p>';
+        exit;
+    }
+}
 $formRequest=!empty($_GET['form']);$projectionRequest=!empty($_GET['project']);
 if (!empty($_GET['edit']) && !admin() && access_session_account()) {
     header('Location: acces.php',true,303);
     exit;
 }
 $print=!empty($_GET['print']);$read=!empty($_GET['read'])||$print||(!$wheelsRequest&&!admin()&&empty($_GET['edit'])&&empty($_GET['form'])&&empty($_GET['project']));$forcePublic=$read&&!($print&&admin());$selected=null;$error=null;
-if($read){$GLOBALS['feuillet_read_admin']=admin();session_write_close();$GLOBALS['feuillet_readonly']=true;}
+if($read){$GLOBALS['feuillet_read_admin']=!$studentPreview&&admin();$GLOBALS['feuillet_student_preview']=$studentPreview;session_write_close();$GLOBALS['feuillet_readonly']=true;}
 try{
     if($shared&&(!$editShare||admin()))resolve_share_request();
     if($editShare&&admin())redirect_shared_editor();
@@ -58,9 +81,9 @@ try{
     $error=$e->getMessage();if($read)http_response_code($e->status);
 }
 ?>
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title><?=h($wheelsRequest?'Roue du destin — '.notebook_settings()['title']:($toolRequest?($tool==='clock'?'Horloge géante':'Cartes mentales').' — Feuillet':($selected?$selected['title'].' — '.notebook_settings()['title']:notebook_settings()['title'])))?></title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#303030"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="stylesheet" href="pwa.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="icon" href="favicon.svg" type="image/svg+xml"><?php if($read):?><link rel="stylesheet" href="reader.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="stylesheet" href="database-workbench.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="stylesheet" href="gallery.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="stylesheet" href="theme-toggle.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="stylesheet" href="interface.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="stylesheet" href="emoji-font.css?v=<?=h(FEUILLET_VERSION)?>"><?php else:?><link rel="stylesheet" href="assets/app.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="stylesheet" href="emoji-font.css?v=<?=h(FEUILLET_VERSION)?>"><noscript><link rel="stylesheet" href="reader.css?v=<?=h(FEUILLET_VERSION)?>"></noscript><?php endif;?><link rel="stylesheet" href="mind-map.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="stylesheet" href="file-preview.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="stylesheet" href="atelier.css?v=<?=h(FEUILLET_VERSION)?>-<?=filemtime(__DIR__.'/atelier.css')?>"><link rel="stylesheet" href="forms.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="stylesheet" href="rivage.css?v=<?=h(FEUILLET_VERSION)?>-<?=filemtime(__DIR__.'/rivage.css')?>"></head><body<?php if($formRequest||$projectionRequest):?> data-form-screen="1"<?php endif;?><?php if($wheelsRequest):?> data-wheel-workspace="1"<?php endif;?><?php if($toolRequest):?> data-feuillet-tool="<?=h($tool)?>"<?php endif;?> data-base-mode="<?=h(($selected?page_appearance($selected):global_appearance())['mode'])?>"<?=($read||$formRequest||$projectionRequest)?' style="'.h(appearance_css($selected?page_appearance($selected):global_appearance(),global_appearance()['width'])).'"':''?>>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><link rel="stylesheet" href="typefaces.css?v=<?=h(FEUILLET_VERSION)?>"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title><?=h($wheelsRequest?'Roue du destin — '.notebook_settings()['title']:($toolRequest?($tool==='clock'?'Horloge géante':'Cartes mentales').' — Feuillet':($selected?$selected['title'].' — '.notebook_settings()['title']:notebook_settings()['title'])))?></title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#303030"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="stylesheet" href="pwa.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="icon" href="favicon.svg" type="image/svg+xml"><?php if($read):?><link rel="stylesheet" href="reader.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="stylesheet" href="database-workbench.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="stylesheet" href="gallery.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="stylesheet" href="theme-toggle.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="stylesheet" href="interface.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="stylesheet" href="emoji-font.css?v=<?=h(FEUILLET_VERSION)?>"><?php else:?><link rel="stylesheet" href="assets/app.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="stylesheet" href="emoji-font.css?v=<?=h(FEUILLET_VERSION)?>"><noscript><link rel="stylesheet" href="reader.css?v=<?=h(FEUILLET_VERSION)?>"></noscript><?php endif;?><link rel="stylesheet" href="mind-map.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="stylesheet" href="file-preview.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="stylesheet" href="atelier.css?v=<?=h(FEUILLET_VERSION)?>-<?=filemtime(__DIR__.'/atelier.css')?>"><link rel="stylesheet" href="forms.css?v=<?=h(FEUILLET_VERSION)?>"><link rel="stylesheet" href="rivage.css?v=<?=h(FEUILLET_VERSION)?>-<?=filemtime(__DIR__.'/rivage.css')?>"></head><body<?php if($formRequest||$projectionRequest):?> data-form-screen="1"<?php endif;?><?php if($wheelsRequest):?> data-wheel-workspace="1"<?php endif;?><?php if($toolRequest):?> data-feuillet-tool="<?=h($tool)?>"<?php endif;?> data-base-mode="<?=h(($selected?page_appearance($selected):global_appearance())['mode'])?>"<?=($read||$formRequest||$projectionRequest)?' style="'.h(appearance_css($selected?page_appearance($selected):global_appearance(),global_appearance()['width'])).'"':''?>>
 <?php if($read):?><header class="reader-header"><?=render_reader_header_contents($selected)?></header><?php endif;?>
-<div id="root"<?php if($read&&!$print&&(!$shared||$validShare)):?>
+<div id="root"<?php if($read&&!$print&&!$studentPreview&&(!$shared||$validShare)):?>
  data-reader-page="<?=h($shared?'':str_limit($_GET['page']??'',190))?>"
  data-reader-root="<?=h(reader_is_home()?'':(reader_root_id()??''))?>"
  data-reader-token="<?=h(reader_token($selected))?>"<?php if($validShare):?>

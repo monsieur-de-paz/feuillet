@@ -79,6 +79,7 @@ import {
   Redo2,
   Database as DatabaseIcon,
   ClipboardList,
+  LayoutTemplate,
 } from "lucide-react";
 import {
   Callout,
@@ -169,6 +170,7 @@ type Props = {
   onChange: (doc: Doc) => void;
   onRequest: (kind: EditorRequest, editor: Editor) => void;
   onReady?: (editor: Editor) => void;
+  onTemplates?: () => void;
 };
 export default function CourseEditor({
   content,
@@ -176,6 +178,7 @@ export default function CourseEditor({
   onChange,
   onRequest,
   onReady,
+  onTemplates,
 }: Props) {
   const app = useApp();
   const [formatMenu, setFormatMenu] = useState<"transform" | "colors" | null>(
@@ -452,6 +455,16 @@ export default function CourseEditor({
       .insertContent([node, { type: "paragraph" }])
       .run();
   const commands: Command[] = [
+    ...(onTemplates && (editor?.state.doc.childCount ?? 0) <= 1 &&
+        editor?.state.doc.firstChild?.type.name === "paragraph" &&
+        /^\/[^\n]*$|^$/.test(editor.state.doc.textContent) ? [{
+      id: "page-template",
+      label: "Modèle de page",
+      description: "Préremplir cette page",
+      keywords: "modele template cours tp",
+      icon: <LayoutTemplate />,
+      run: onTemplates,
+    }] : []),
     {
       id: "text",
       label: "Texte",

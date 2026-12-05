@@ -6,8 +6,15 @@ require_once __DIR__."/notebooks.php";
 require_once __DIR__."/accounts.php";
 if(is_file(__DIR__."/databases.php"))require_once __DIR__."/databases.php";
 
+function page_templates_schema(PDO $pdo): void {
+    try{$pdo->query('SELECT id FROM page_templates WHERE 1=0');return;}catch(PDOException){}
+    $mysql=$pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql';
+    $type=$mysql?'LONGTEXT':'TEXT';$suffix=$mysql?' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4':'';
+    $pdo->exec("CREATE TABLE IF NOT EXISTS page_templates (id VARCHAR(36) PRIMARY KEY,name VARCHAR(90) NOT NULL,blueprint $type NOT NULL)$suffix");
+}
+
 function migrate_schema(PDO $pdo): void {
-    try { if($pdo->query("SELECT value FROM app_settings WHERE name='schema_version'")->fetchColumn()==='3'){if(function_exists('databases_schema'))databases_schema($pdo);access_accounts_schema($pdo);migrate_notebooks($pdo);return;} } catch(PDOException) {}
+    try { if($pdo->query("SELECT value FROM app_settings WHERE name='schema_version'")->fetchColumn()==='3'){if(function_exists('databases_schema'))databases_schema($pdo);access_accounts_schema($pdo);page_templates_schema($pdo);migrate_notebooks($pdo);return;} } catch(PDOException) {}
     $mysql=$pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql';$suffix=$mysql?' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4':'';
     $pdo->exec("CREATE TABLE IF NOT EXISTS spaces (id VARCHAR(36) PRIMARY KEY,name VARCHAR(120) NOT NULL,icon VARCHAR(64) NOT NULL,sort_order INTEGER NOT NULL DEFAULT 0)$suffix");
     $pdo->exec("CREATE TABLE IF NOT EXISTS app_settings (name VARCHAR(80) PRIMARY KEY,value TEXT NOT NULL)$suffix");
@@ -25,7 +32,7 @@ function migrate_schema(PDO $pdo): void {
         $published=$page['published']?json_decode($page['published'],true):null;if($published){$published['category_id']=$category;}
         $pdo->prepare('UPDATE pages SET category_id=?,published=? WHERE id=?')->execute([$category,$published?encoded($published):null,$page['id']]);
     }
-    if(function_exists('databases_schema'))databases_schema($pdo);access_accounts_schema($pdo);
+    if(function_exists('databases_schema'))databases_schema($pdo);access_accounts_schema($pdo);page_templates_schema($pdo);
     migrate_notebooks($pdo);
     $pdo->exec($mysql?"INSERT INTO app_settings (name,value) VALUES ('schema_version','3') ON DUPLICATE KEY UPDATE value='3'":"INSERT INTO app_settings (name,value) VALUES ('schema_version','3') ON CONFLICT(name) DO UPDATE SET value='3'");
 }
@@ -51,14 +58,14 @@ function validate_appearance(mixed $value,bool $partial=false): array {
     if(!is_array($value))fail('Style de page invalide.');$out=$partial?[]:appearance_defaults();
     foreach(['background','text','accent'] as $key)if(array_key_exists($key,$value)){if(!css_color($value[$key]))fail('Couleur invalide.');$out[$key]=css_color($value[$key]);}
     foreach(['accentDark','accentOled'] as $key)if(array_key_exists($key,$value)){if($value[$key]!==''&&!css_color($value[$key]))fail('Couleur invalide.');$out[$key]=$value[$key]===''?'':css_color($value[$key]);}
-    foreach(['accentMode'=>['auto','monochrome','custom'],'font'=>['sans','serif','mono','quicksand','fraunces'],'width'=>['normal','wide'],'mode'=>['light','dark','oled']] as $key=>$allowed)if(array_key_exists($key,$value)){if(!in_array($value[$key],$allowed,true))fail('Style invalide.');$out[$key]=$value[$key];}
+    foreach(['accentMode'=>['auto','monochrome','custom'],'font'=>['sans','serif','mono','quicksand','fraunces','nunito','lexend','lora','source-serif'],'width'=>['normal','wide'],'mode'=>['light','dark','oled']] as $key=>$allowed)if(array_key_exists($key,$value)){if(!in_array($value[$key],$allowed,true))fail('Style invalide.');$out[$key]=$value[$key];}
     if(array_key_exists('focus',$value)){if(!is_bool($value['focus']))fail('Mode de lecture invalide.');$out['focus']=$value['focus'];}
     return $out;
 }
 function global_appearance(): array { if(!empty($GLOBALS['feuillet_readonly'])&&isset($GLOBALS['feuillet_global_appearance']))return $GLOBALS['feuillet_global_appearance'];$json=query("SELECT value FROM app_settings WHERE name='appearance'")->fetchColumn();$result=array_replace(appearance_defaults(),$json?json_decode($json,true):[]);if(!empty($GLOBALS['feuillet_readonly']))$GLOBALS['feuillet_global_appearance']=$result;return $result; }
 function page_appearance(array $page): array { return array_replace(global_appearance(),$page['appearance']??[]); }
 function appearance_css(array $appearance,?string $headerWidth=null): string {
-    $a=validate_appearance($appearance);$font=match($a['font']){'serif'=>'Georgia,serif','mono'=>'monospace','quicksand'=>'Quicksand,system-ui,sans-serif','fraunces'=>'Fraunces,Georgia,serif',default=>'system-ui,sans-serif'};
+    $a=validate_appearance($appearance);$font=match($a['font']){'serif'=>'Georgia,serif','mono'=>'monospace','quicksand'=>'Quicksand,system-ui,sans-serif','fraunces'=>'Fraunces,Georgia,serif','nunito'=>'Nunito,system-ui,sans-serif','lexend'=>'Lexend,system-ui,sans-serif','lora'=>'Lora,Georgia,serif','source-serif'=>'"Source Serif 4",Georgia,serif',default=>'system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif'};
     $dark=$a['mode']!=='light';$surface=$a['mode']==='oled'?'#000000':($dark?'#17191D':$a['background']);
     $accent=resolve_accent($a,$a['mode'],$a['background']);
     $variables='--heading-ink:'.($dark?'#F3F4F6':'#272727').';--accent-mode:'.$a['accentMode'].';--accent-dark:'.$a['accentDark'].';--accent-oled:'.$a['accentOled'].';--accent-base:'.$a['accent'].';--accent-contrast:'.accent_foreground($accent).';--accent-hover:'.accent_hover($accent).';--surface-soft:'.($a['mode']==='oled'?'#121212':($dark?'#2A2E35':'#EEEFED')).';--surface:'.$surface.';--surface-muted:'.($a['mode']==='oled'?'#080808':($dark?'#202329':'#F7F7F5')).';--ink:'.$a['text'].';--muted:'.($dark?'#AFB3BD':'#6f716d').';--line:'.($dark?'#373A42':'#E4E5E2').';--accent:'.$accent.';--green:'.$accent.';color-scheme:'.($dark?'dark':'light').';';

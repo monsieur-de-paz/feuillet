@@ -41,13 +41,13 @@ L’installateur vérifie les extensions PHP et l’écriture dans le dossier d�
 
 ## Fonctionnalités
 
-- **Édition par blocs.** Titres dépliables, tableaux, colonnes, encadrés, galeries et intégrations web. Carnets, sous-pages, onglets de rédaction et historique.
+- **Édition par blocs.** Titres dépliables, tableaux, colonnes, encadrés, galeries et intégrations web. Carnets, sous-pages, modèles de pages, historique comparé et présentation plein écran modifiable.
 - **Bibliothèque et recherche.** Fichiers, SVG, audio, vidéos et liens enregistrés. La loupe ou **Ctrl/Cmd + K** recherche aussi dans les pages, les bases et leurs lignes, ainsi que dans les cartes mentales. Aperçus des images, des vidéos compatibles et de la première page des PDF.
-- **Bases et formulaires.** Modifiez les tableaux et leurs vues directement dans les pages. Triez, filtrez et regroupez les données. Recueillez des réponses privées avec dépôt de fichiers et reçu, puis suivez-les depuis une projection actualisée. [Bases et formulaires](docs/BASES-ET-FORMULAIRES.md)
+- **Bases et formulaires.** Modifiez les tableaux et leurs vues directement dans les pages. Triez, filtrez et regroupez les données. Recueillez des réponses privées avec dépôt de fichiers et reçu, puis suivez-les depuis une projection actualisée. Les champs saisis restent disponibles après un rechargement dans le même onglet. [Bases et formulaires](docs/BASES-ET-FORMULAIRES.md)
 - **Cartes mentales et outils de session.** Créez, recherchez et réutilisez vos cartes, avec import Markdown/TeX et export PDF. Le lanceur **Outils** ouvre le catalogue, la roue du destin et l’horloge plein écran dans des onglets du navigateur. Les roues acceptent une liste manuelle ou une colonne de base de données.
-- **Partage et accès.** Publiez des pages avec leurs liens personnalisés et configurez l’accueil public. Les visiteurs peuvent consulter les pages publiées et répondre aux formulaires publics sans compte. Gérez les comptes délégués et les droits des agents IA, via le navigateur ou MCP. [Comptes et agents](docs/COMPTES-ET-AGENTS.md)
-- **Apparence et mobilité.** Thèmes clair, sombre et OLED, teintes par carnet, icônes et couvertures personnalisables. Feuillet s’installe comme application web et peut conserver des pages publiques pour la lecture hors connexion.
-- **Import et sauvegarde.** Importez TXT, Markdown, RTF et les exports HTML/ZIP de Notion. Exportez en Markdown, PDF ou ZIP. [Maintenance et sauvegardes](docs/MAINTENANCE.md)
+- **Partage et accès.** Publiez des pages avec leurs liens personnalisés et configurez l’accueil public. Vérifiez le rendu avec l’aperçu élève sur ordinateur ou téléphone. Les visiteurs peuvent consulter les pages publiées et répondre aux formulaires publics sans compte. Gérez les comptes délégués et les droits des agents IA, via le navigateur ou MCP. [Comptes et agents](docs/COMPTES-ET-AGENTS.md)
+- **Apparence et mobilité.** Thèmes clair, sombre et OLED, teintes par carnet, polices locales avec aperçus, icônes et couvertures personnalisables. Feuillet s’installe comme application web et peut conserver des pages publiques pour la lecture hors connexion.
+- **Import et sauvegarde.** Importez TXT, Markdown, RTF et les exports HTML/ZIP de Notion. Exportez en Markdown ou PDF. Créez et vérifiez des sauvegardes ZIP dans les réglages. [Maintenance et sauvegardes](docs/MAINTENANCE.md)
 
 ## Mises à jour
 

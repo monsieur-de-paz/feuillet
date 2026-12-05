@@ -211,3 +211,5 @@ body[style] .embedded-form.form-invitation,.embedded-form.form-invitation { disp
   .form-studio-controls .form-template-option { padding:8px; }
   .form-studio-controls .template-mini { height:85px;padding:10px;gap:3px; }
 }
+
+.form-draft-notice { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; border-radius:14px; padding:.8rem 1rem; margin-bottom:1rem; background:var(--surface-muted, #f1f5f2); color:var(--text, #29332d); font-size:.875rem; }

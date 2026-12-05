@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode, type KeyboardEvent } from "react";
 import { NotebookPen, Palette, Globe2, Archive, RefreshCw, ShieldCheck, PanelLeft, Wrench } from "lucide-react";
 const icons: Record<string, typeof NotebookPen> = {
   notebook: NotebookPen, navigation: PanelLeft, tools: Wrench, accounts: ShieldCheck,
-  appearance: Palette, public: Globe2, backup: Archive, updates: RefreshCw,
+  appearance: Palette, public: Globe2, backup: Archive, backups: Archive, updates: RefreshCw,
 };
 type Panel = {
   id: string;

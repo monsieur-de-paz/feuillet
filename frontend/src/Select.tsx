@@ -58,9 +58,11 @@ export function Select({
   defaultValue,
   id,
   optionColors,
+  optionFonts,
   ...props
 }: SelectHTMLAttributes<HTMLSelectElement> & {
   optionColors?: Record<string, string>;
+  optionFonts?: Record<string, string>;
 }) {
   const uid = useId();
   const native = useRef<HTMLSelectElement>(null);
@@ -214,7 +216,7 @@ export function Select({
         onKeyDown={keys}
         onClick={() => (open ? close() : show())}
       >
-        <span>
+        <span style={{ fontFamily: selected && optionFonts?.[selected.value] }}>
           {optionColors?.[selected?.value || ""] && (
             <i
               className="feuillet-option-color"
@@ -283,7 +285,7 @@ export function Select({
                   choose(option);
                 }}
               >
-                <span>
+                <span style={{ fontFamily: optionFonts?.[option.value] }}>
                   {optionColors?.[option.value] && (
                     <i
                       className="feuillet-option-color"

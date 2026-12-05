@@ -1,3 +1,8 @@
+import { focusPresentationSection, presentationEditorRequest } from "./presentation-edit";
+import { BackupManager } from "./BackupManager";
+import { PageTemplatePicker, SavePageTemplate, StudentPreview } from "./PageTools";
+import { PageComparison, type Revision } from "./PageComparison";
+import "./page-tools.css";
 import { PageSearch, type SearchResult } from "./PageSearch";
 import { MindMapLibrary } from "./MindMapLibrary";
 import { ToolLauncher, mapsToolHref } from "./ToolLauncher";
@@ -73,6 +78,9 @@ import {
   Maximize,
   Minimize,
   Pencil,
+  Eye,
+  LayoutTemplate,
+  Presentation,
 } from "lucide-react";
 import { SidebarResizer } from "./SidebarResizer";
 import { InternetImagePicker, type InternetImage } from "./InternetImagePicker";
@@ -182,7 +190,7 @@ function Modal({
         requestClose();
       if (e.key === "Tab") {
         const nodes = ref.current?.querySelectorAll<HTMLElement>(
-          'button:not(:disabled),input:not(:disabled),select:not(:disabled):not([aria-hidden="true"]),textarea:not(:disabled),a[href],[tabindex="0"]',
+          'button:not(:disabled),input:not(:disabled),select:not(:disabled):not([aria-hidden="true"]),textarea:not(:disabled),a[href],iframe[title],[tabindex="0"]',
         );
         if (!nodes?.length) return;
         const first = nodes[0],
@@ -313,6 +321,8 @@ function titleOf(p: Page) {
 }
 
 export default function App() {
+  const [presentEdit] = useState(presentationEditorRequest);
+  const framedSlideFocused = useRef(false);
   const [editorEpoch, setEditorEpoch] = useState(0);
   const [spaces, setSpaces] = useState<Space[]>([]);
   const [dashboard, setDashboard] = useState(false);
@@ -376,7 +386,7 @@ export default function App() {
   const [appearanceScope, setAppearanceScope] = useState<"global" | "page">(
     "global",
   );
-  const [focus, setFocus] = useState(false);
+  const [focus, setFocus] = useState(!!presentEdit);
   const [iconSpaceId, setIconSpaceId] = useState("");
   const spaceSave = useRef<Promise<void>>(Promise.resolve());
   const [spaceForm, setSpaceForm] = useState({ id: "", name: "", icon: "lucide:library", sidebar_color: "" });
@@ -466,7 +476,7 @@ export default function App() {
     EditorRequest | "cover" | "icon" | null
   >(null);
   const [fileLoading, setFileLoading] = useState(false);
-  const [history, setHistory] = useState<any[]>([]);
+  const [history, setHistory] = useState<Revision[]>([]);
   const [health, setHealth] = useState<any>(null);
   const [pageContext, setPageContext] = useState<{
     id: string;
@@ -864,6 +874,10 @@ export default function App() {
     skipSave = false,
     newTab = false,
   ) {
+    if (presentEdit && draftRef.current && id !== draftRef.current.id && id !== draftRef.current.slug) {
+      window.open(pageUrl(id), "_blank", "noopener,noreferrer");
+      return;
+    }
     if (
       !document.dispatchEvent(
         new Event("feuillet:before-page-change", { cancelable: true }),
@@ -893,10 +907,12 @@ export default function App() {
       dirtyRef.current = false;
       setDraft(page);
       setActiveSpace(String(page.space_id || ""));
-      setFocus(page.appearance?.focus ?? appearanceRef.current.focus);
+      setFocus(!!presentEdit || (page.appearance?.focus ?? appearanceRef.current.focus));
       setEditorEpoch((n) => n + 1);
       setSaveStatus("saved");
-      const url = pageUrl(page.slug || page.id);
+      const url = presentEdit
+        ? `${pageUrl(page.id)}&edit=1&present_edit=${presentEdit.slide}`
+        : pageUrl(page.slug || page.id);
       if (replace) window.history.replaceState({}, "", url);
       else window.history.pushState({}, "", url);
       if (changedPage)
@@ -1004,6 +1020,23 @@ export default function App() {
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
   }, []);
+  useEffect(() => {
+    if (!presentEdit || !admin || loading || pageLoading || draft?.id !== presentEdit.page) return;
+    async function onMessage(event: MessageEvent) {
+      if (event.origin !== location.origin || event.source !== window.parent ||
+          event.data?.type !== "feuillet:presentation-save" || draftRef.current?.id !== presentEdit?.page) return;
+      const ready = document.dispatchEvent(new Event("feuillet:before-page-change", { cancelable: true }));
+      const ok = ready && await save();
+      window.parent.postMessage({
+        type: "feuillet:presentation-saved",
+        ok,
+        error: ready ? "L’enregistrement a échoué. Vérifie le message dans l’éditeur." : "Termine les modifications en cours dans le bloc.",
+      }, location.origin);
+    }
+    window.addEventListener("message", onMessage);
+    window.parent.postMessage({ type: "feuillet:presentation-ready" }, location.origin);
+    return () => window.removeEventListener("message", onMessage);
+  }, [admin, draft?.id, loading, pageLoading, presentEdit]);
   async function perform(fn: () => Promise<void>) {
     setBusy(true);
     setModalError("");
@@ -1730,37 +1763,46 @@ export default function App() {
     return () => document.removeEventListener("paste", paste);
   }, [modal, requested]);
 
+  function applyServerDraft(page: Page) {
+    draftRef.current = page;
+    setDraft(page);
+    setEditorEpoch(n => n + 1);
+    dirtyRef.current = false;
+    setSaveStatus("saved");
+    updateList(page);
+  }
   async function showHistory() {
-    if (!(await save())) return;
-    showModal("history");
+    if (!(await save()) || !draftRef.current) return;
+    await showModal("history");
+    setHistory([]);
     setFileLoading(true);
     try {
-      const data = await api("history", undefined, {
-        id: String(draftRef.current!.id),
-      });
-      setHistory(data.history || []);
+      const data = await api<{ history: Revision[] }>("history", undefined, { id: draftRef.current.id });
+      setHistory(data.history);
     } catch (e) {
       setModalError((e as Error).message);
     } finally {
       setFileLoading(false);
     }
   }
-  async function restoreRevision(revision_id: string) {
-    await perform(async () => {
-      const p = draftRef.current!;
-      const { page } = await api("restore_revision", {
-        id: p.id,
-        revision_id,
-        version: p.version,
-      });
-      draftRef.current = { ...p, ...page };
-      setDraft(draftRef.current);
-      setEditorEpoch((n) => n + 1);
-      dirtyRef.current = false;
-      updateList(page);
-      setModal(null);
-      notify("Cette version a été restaurée dans le brouillon.");
+  async function startPresentation() {
+    if (!(await save()) || !draftRef.current) return;
+    location.assign(`index.php?present=1&page=${encodeURIComponent(draftRef.current.slug)}`);
+  }
+  async function showStudentPreview() {
+    if (await save()) await showModal("student-preview");
+  }
+  async function applyPageTemplate(template_id: string) {
+    if (!await save()) throw new Error("Enregistre la page avant d’appliquer un modèle.");
+    const current = draftRef.current;
+    if (!current) return;
+    const { page } = await api<{ page: Page }>("apply_page_template", {
+      page_id: current.id, version: current.version, template_id,
     });
+    applyServerDraft(page);
+    await loadList();
+    setModal(null);
+    notify("Le modèle a été appliqué à la page.");
   }
   async function editPublicHome() {
     if (!(await save())) return;
@@ -2064,6 +2106,24 @@ export default function App() {
         group: "export",
       },
       {
+        label: "Aperçu élève",
+        icon: <Eye />,
+        run: action(showStudentPreview),
+        group: "view",
+      },
+      {
+        label: "Présenter la page",
+        icon: <Presentation />,
+        run: action(startPresentation),
+        group: "view",
+      },
+      {
+        label: "Enregistrer comme modèle",
+        icon: <LayoutTemplate />,
+        run: action(async () => { if (await save()) await showModal("save-page-template"); }),
+        group: "organize",
+      },
+      {
         label: "Plein écran",
         icon: <Maximize />,
         run: action(() => setFocus(true)),
@@ -2275,7 +2335,7 @@ export default function App() {
         }}
         style={themeStyle(displayAppearance)}
         data-theme={displayAppearance.mode || "light"}
-        className={`app-shell ${focus ? "focus-mode" : ""} ${sidebarHidden ? "sidebar-collapsed" : ""} ${sidebar ? "sidebar-open" : ""} ${admin ? "admin-mode" : "public-mode"}`}
+        className={`app-shell ${presentEdit ? "presentation-editor" : ""} ${focus ? "focus-mode" : ""} ${sidebarHidden ? "sidebar-collapsed" : ""} ${sidebar ? "sidebar-open" : ""} ${admin ? "admin-mode" : "public-mode"}`}
       >
         {sidebar && (
           <button
@@ -2470,7 +2530,7 @@ export default function App() {
           )}
           <div className="page-navigation">
             {admin && (
-              <EditorTabs
+              !presentEdit && <EditorTabs
                 pages={pages}
                 current={draft}
                 navigation={tabNavigation}
@@ -2622,6 +2682,8 @@ export default function App() {
                         : "Partager"}
                     </span>
                   </button>
+                  <button className="icon-button student-preview-button" title="Aperçu élève" aria-label="Aperçu élève"
+                    onClick={() => void showStudentPreview()}><Eye size={18} /></button>
                   <button
                     className="icon-button"
                     title="Actions sur la page"
@@ -2980,9 +3042,14 @@ export default function App() {
                   content={draft.content || emptyDoc}
                   admin={admin}
                   onChange={(content) => updateDraft({ content })}
+                  onTemplates={() => void showModal("page-templates")}
                   onRequest={(kind, editor) => void request(kind, editor)}
                   onReady={(editor) => {
                     editorRef.current = editor;
+                    if (presentEdit && !framedSlideFocused.current) {
+                      framedSlideFocused.current = true;
+                      requestAnimationFrame(() => { if (!editor.isDestroyed) focusPresentationSection(editor, presentEdit.slide); });
+                    }
                   }}
                 />
                 {pages.some(
@@ -4142,48 +4209,30 @@ export default function App() {
           </div>
         </Modal>
       )}
-      {modal === "history" && (
-        <Modal title="Historique de cette page" onClose={() => setModal(null)}>
-          <div className="modal-list">
-            {fileLoading ? (
-              <Spinner />
-            ) : (
-              history.map((rev) => (
-                <div key={rev.id}>
-                  <History size={19} />
-                  <span className="history-info">
-                    <strong>{rev.title}</strong>
-                    <small>
-                      {new Date(
-                        rev.created_at.includes("T")
-                          ? rev.created_at
-                          : rev.created_at.replace(" ", "T"),
-                      ).toLocaleString("fr-FR")}{" "}
-                      · version {rev.version}
-                    </small>
-                  </span>
-                  <button
-                    className="small-button"
-                    disabled={busy}
-                    onClick={() => void restoreRevision(String(rev.id))}
-                  >
-                    Restaurer
-                  </button>
-                </div>
-              ))
-            )}
-            {!fileLoading && !history.length && (
-              <p className="empty-list">
-                Les versions enregistrées apparaîtront ici.
-              </p>
-            )}
-            {modalError && <p className="form-error">{modalError}</p>}
-            <p className="muted">
-              {notebook.auto_publish !== false
-                ? "Sur une page publique, la restauration sera immédiatement visible aux visiteurs."
-                : "La restauration modifie le brouillon. Elle ne remplace pas la version publique."}
-            </p>
-          </div>
+      {modal === "student-preview" && draft && (
+        <Modal wide title="Aperçu élève" onClose={() => setModal(null)}>
+          <StudentPreview page={draft} />
+        </Modal>
+      )}
+      {modal === "page-templates" && draft && (
+        <Modal wide title="Choisir un modèle de page" onClose={() => setModal(null)}>
+          <PageTemplatePicker onApply={applyPageTemplate} />
+        </Modal>
+      )}
+      {modal === "save-page-template" && draft && (
+        <Modal title="Enregistrer comme modèle" onClose={() => setModal(null)}>
+          <SavePageTemplate page={draft} onSaved={() => {
+            setModal(null); notify("Modèle enregistré. Retrouve-le avec /modele sur une page vide.");
+          }} />
+        </Modal>
+      )}
+      {modal === "history" && draft && (
+        <Modal wide title="Historique et comparaison" onClose={() => setModal(null)}>
+          {modalError && <p className="form-error">{modalError}</p>}
+          {fileLoading ? <Spinner /> :
+            <PageComparison key={draft.id} page={draft} revisions={history} onRestore={page => {
+              applyServerDraft(page); notify("Modification enregistrée dans le brouillon.");
+            }} />}
         </Modal>
       )}
       {modal === "import-document" && (
@@ -4276,7 +4325,7 @@ export default function App() {
               onEdit={() => void flushSettings().then(ok=>{if(ok)void editPublicHome();})}
             />
 </>},
-              {id:"backup",title:"Vos données",description:"Importer, sauvegarder et emporter votre travail.",content:<>            <div className="settings-card">
+              {id:"backup",title:"Import",description:"Importer des documents dans le carnet actif.",content:<>            <div className="settings-card">
               <FileText size={25} />
               <div>
                 <h3>Importer un document</h3>
@@ -4299,52 +4348,11 @@ export default function App() {
                 </label>
               </div>
             </div>
-            <div className="settings-card">
-              <Download size={25} />
-              <div>
-                <h3>Emporter mon carnet</h3>
-                <p>
-                  Une archive avec tes pages, leur version HTML et les pièces
-                  jointes.
-                </p>
-                <a className="primary-button" href="api.php?action=export">
-                  Télécharger la sauvegarde
-                </a>
-              </div>
-            </div>
-            <div className="settings-card">
-              <FileInput size={25} />
-              <div>
-                <h3>Restaurer une sauvegarde</h3>
-                <p>
-                  Les pages de l’archive sont importées en privé. Conserve une
-                  sauvegarde de tes carnets avant l’import.
-                </p>
-                <label className="small-button import-button">
-                  {busy ? "Import en cours…" : "Choisir une archive ZIP"}
-                  <input
-                    type="file"
-                    accept=".zip,application/zip"
-                    disabled={busy}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file)
-                        void perform(async () => {
-                          const fd = new FormData();
-                          fd.append("file", file);
-                          const result = await api("import", fd);
-                          await loadList();
-                          notify(
-                            result.message || "La sauvegarde a été importée.",
-                          );
-                        });
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-              </div>
-            </div>
 </>},
+              ...(session?.owner ? [{
+                id:"backups", title:"Sauvegardes", description:"Créer une archive, vérifier son contenu ou importer des copies privées.",
+                content:<BackupManager onImport={async () => { await loadList(); }} />,
+              }] : []),
               {id:"updates",title:"Mises à jour",description:"Version de Feuillet et état de l’hébergement.",content:<>            <UpdatePanel updates={updates} />
             {health && (
               <div className="health-grid">

@@ -1,3 +1,4 @@
+import { forgetFormDraft, readFormDraft, saveFormDraft } from "./form-local-draft";
 import { verifiedFormReceipt, type FormReceipt } from "./form-delivery";
 import { queueCellPatch, CellEditConflict } from "./database-editing";
 import { DatabasePopover, DatabaseSheet } from "./DatabaseSurface";
@@ -3612,9 +3613,11 @@ function PublicFormFields({
 }) {
   const design = formDesign(form.config);
   const properties = originalProperties.map((p) => formQuestion(p, design));
-  const [values, setValues] = useState<Record<string, CellValue>>(() =>
-    emptyValues(properties),
-  );
+  const [initial] = useState(() => preview
+    ? { values: emptyValues(properties), restored: false }
+    : readFormDraft(form.id, properties));
+  const [values, setValues] = useState(initial.values);
+  const [restored, setRestored] = useState(initial.restored);
   const valuesRef = useRef(values);
   valuesRef.current = values;
   const [files, setFiles] = useState<Record<string, FileRecord>>({});
@@ -3635,6 +3638,8 @@ function PublicFormFields({
     const next = { ...valuesRef.current, [id]: value };
     valuesRef.current = next;
     setValues(next);
+    if (!preview && properties.find(property => property.id === id)?.type !== "files")
+      saveFormDraft(form.id, properties, next);
     setFieldErrors((previous) => ({ ...previous, [id]: "" }));
   }
   async function upload(property: Property, incoming: File[]) {
@@ -3716,6 +3721,7 @@ function PublicFormFields({
       setReceipt(confirmed);
       setSubmittedFiles(fileIds.map((id) => files[id]?.name || "Pièce jointe"));
       deliveryAttempt.current = null;
+      forgetFormDraft(form.id);
       setSubmitted(true);
       setValues(emptyValues(properties));
       setFiles({});
@@ -3827,6 +3833,22 @@ function PublicFormFields({
         }
         <div className="form-sheet">
           <ErrorBox message={error} />
+          {restored && !preview && (
+            <div className="form-draft-notice" role="status">
+              <span>Champs récupérés. Ajoute de nouveau les pièces jointes.</span>
+              <button type="button" className="small-button" disabled={busy} onClick={() => {
+                const reset = { ...valuesRef.current };
+                const empty = emptyValues(properties);
+                for (const property of properties)
+                  if (property.type !== "files") reset[property.id] = empty[property.id];
+                forgetFormDraft(form.id);
+                valuesRef.current = reset;
+                setValues(reset);
+                setRestored(false);
+                setFieldErrors({});
+              }}>Effacer les champs</button>
+            </div>
+          )}
           {properties.map((property, index) => (
             <section className="form-question" key={property.id}>
               {design.showNumbers && (

@@ -1,6 +1,6 @@
 /* Feuillet: public reading copies only. No API, media or administrator document cache. */
 const base = new URL("./", self.location),
-  VERSION = "0.44.0",
+  VERSION = "0.45.0",
   PREFIX = "feuillet-" + encodeURIComponent(base.pathname) + "-",
   SHELL = PREFIX + "shell-" + VERSION,
   PAGES = PREFIX + "public-pages-v2",
@@ -17,6 +17,7 @@ const assets = [
   "pwa.js",
   "pwa.css",
   "reader.css",
+  "typefaces.css",
   "gallery.css",
   "database-workbench.css",
   "interface.css",
@@ -403,6 +404,9 @@ self.addEventListener("fetch", (event) => {
       relative === "" ||
       /^[a-z0-9][a-z0-9-]{0,63}$/.test(relative)) &&
     !url.searchParams.has("reader-direct") &&
+    !url.searchParams.has("student") &&
+    !url.searchParams.has("present") &&
+    !url.searchParams.has("template_preview") &&
     !url.searchParams.has("edit") &&
     !url.searchParams.has("form") &&
     !url.searchParams.has("project") &&

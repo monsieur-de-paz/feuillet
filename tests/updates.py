@@ -58,7 +58,7 @@ class Updates(unittest.TestCase):
   self.assertFalse((self.install/'storage/update-journal.json').exists())
   for path,digest in self.manifest['files'].items():self.assertEqual(hashlib.sha256((self.install/path).read_bytes()).hexdigest(),digest,path)
  def test_01_access_and_preferences(self):
-  self.ok(self.visitor.api('update_status'),401);self.ok(self.admin.api('update_step'),405)
+  self.assertEqual(self.ok(self.visitor.api('update_status'),403)['code'],'owner_required');self.ok(self.admin.api('update_step'),405)
   self.ok(self.admin.api('update_preferences',{'choice':'mute'},authenticated=False),403)
   id,_=self.seed();state=self.ok(self.admin.api('update_status'));self.assertTrue(state['ready']);self.assertTrue(state['show_notification']);self.assertNotIn('error',state);self.assertIn('check_error',state)
   for choice in ['later','next','ignore','mute']:
@@ -76,7 +76,7 @@ class Updates(unittest.TestCase):
  def test_04_runtime_failure_rolls_back_code(self):
   id,folder=self.seed('runtime');self.ok(self.step(id));self.ok(self.step(id));self.ok(self.visitor.request('index.php?read=1'),503)
   self.ok(self.visitor.request('update-health.php',{'id':id}),401);self.ok(self.admin.request('update-health.php',{'id':id},{'X-CSRF-Token':'wrong'}),403);result=self.ok(self.health(id),503);self.assertTrue(result['restored']);self.original();self.assertEqual(json.loads((folder/'job.json').read_text())['phase'],'rolled_back')
-  self.ok(self.admin.api('update_backup',query='&id='+id));self.ok(self.visitor.api('update_backup',query='&id='+id),401)
+  self.ok(self.admin.api('update_backup',query='&id='+id));self.assertEqual(self.ok(self.visitor.api('update_backup',query='&id='+id),403)['code'],'owner_required')
  def test_05_failed_migration_restores_exact_database(self):
   p=self.ok(self.admin.api('save',{'title':'Keep my title','content':{'type':'doc','content':[{'type':'paragraph','content':[{'type':'text','text':'Private course'}]}]}}))['page']
   id,folder=self.seed('migration');self.ok(self.step(id));self.ok(self.step(id));result=self.ok(self.health(id),503);self.assertTrue(result['restored']);self.original();restored=self.ok(self.admin.api('page',query='&id='+p['id']))['page'];self.assertEqual(restored['title'],p['title']);self.assertEqual(restored['content'],p['content'])

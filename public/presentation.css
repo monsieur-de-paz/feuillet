@@ -1,0 +1,39 @@
+body:has(.presentation-stage) { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--page-background,#fff); }
+.presentation-toolbar, .presentation-controls { display: flex; align-items: center; gap: 1rem; padding: .8rem clamp(1rem, 4vw, 3rem); color: var(--muted); font: 600 .85rem system-ui; }
+.presentation-toolbar { justify-content: space-between; border-bottom: 1px solid var(--line); }
+.presentation-toolbar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.presentation-toolbar a, .presentation-toolbar button, .presentation-controls button { border: 1px solid var(--line); border-radius: 12px; color: var(--page-text,#37352f); background: transparent; padding: .55rem .85rem; text-decoration: none; white-space: nowrap; }
+.presentation-controls { border-top: 1px solid var(--line); justify-content: center; }
+.presentation-controls button { font-size: 1.2rem; }
+.presentation-controls button:disabled { opacity: .35; }
+.presentation-stage { min-height: 0; }
+.presentation-slide { height: 100%; overflow: auto; overscroll-behavior: contain; }
+.presentation-slide .reader-page { max-width: 1000px; padding: clamp(2rem, 7vh, 6rem) clamp(1.25rem, 5vw, 4rem); font-size: clamp(1.1rem, 2.2vw, 1.6rem); outline: none; animation: present-slide .28s ease-out both; }
+.presentation-slide .reader-page > h1 { font-size: clamp(2.5rem, 6vw, 5.5rem); line-height: 1.05; }
+.presentation-icon { font-size: 3rem; }
+.presentation-icon :is(svg,img) { width: 1em; height: 1em; }
+@keyframes present-slide { from { opacity: .55; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .presentation-slide .reader-page { animation: none; } }
+.template-preview-page .reader-page { max-width:42rem; padding:2rem clamp(1.25rem, 5vw, 3rem); }
+.template-preview-page .page-cover { height:clamp(7rem, 24vh, 12rem); }
+.template-preview-page .reader-page > h1 { margin-top:.4em; }
+
+.presentation-toolbar [hidden], .presentation-controls[hidden], .presentation-edit-frame[hidden] { display:none; }
+.presentation-edit-actions { display:flex; gap:.6rem; align-items:center; }
+.presentation-toolbar .presentation-edit-toggle { color:var(--accent); background:var(--surface-muted); }
+.presentation-edit-toggle:disabled { opacity:.62; }
+.presentation-edit-frame { display:flex; flex-direction:column; min-height:0; grid-row:2 / -1; }
+.presentation-edit-frame iframe { flex:1; min-height:0; width:100%; border:0; background:var(--surface); }
+.presentation-edit-frame p { padding:.55rem 1rem; margin:0; color:var(--muted); font-size:.9rem; }
+.presentation-slide .reader-page { max-width:min(1350px,100%); font-size:clamp(1.28rem, 3.25vw, 2.45rem); line-height:1.55; }
+.presentation-slide .reader-page :is(h1,h2,h3,h4) { line-height:1.13; }
+.presentation-slide .reader-page h1 { font-size:clamp(2.7rem, 7.5vw, 6.85rem); }
+.presentation-slide .reader-page h2 { font-size:1.65em; }
+.presentation-slide .reader-page h3 { font-size:1.3em; }
+.presentation-slide .reader-page :is(table,.callout,.subpage-link,.card-title) { font-size:.9em; }
+@media (max-width:560px) {
+  .presentation-toolbar { padding:.55rem .65rem; gap:.5rem; }
+  .presentation-edit-actions { gap:.35rem; }
+  .presentation-toolbar span { display:none; }
+  .presentation-toolbar a, .presentation-toolbar button { padding:.45rem .55rem; }
+}

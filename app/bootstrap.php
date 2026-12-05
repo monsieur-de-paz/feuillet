@@ -3,7 +3,7 @@ declare(strict_types=1);
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 
-const FEUILLET_VERSION = '0.44.0';
+const FEUILLET_VERSION = '0.45.0';
 const FEUILLET_ROOT = __DIR__ . '/..';
 
 function cfg(): array {
@@ -281,7 +281,7 @@ function revision_save(array $page): void {
     $old=query('SELECT id FROM revisions WHERE page_id=? ORDER BY created_at DESC, version DESC',[$page['id']])->fetchAll();
     foreach(array_slice($old,30) as $r)query('DELETE FROM revisions WHERE id=?',[$r['id']]);
 }
-function save_page(array $input): array {
+function save_page(array $input,bool $synchronizePublication=true): array {
     $id=isset($input['id'])?str_limit($input['id'],36):uuid();
     $existing=isset($input['id'])?get_page($id):null;
     if($existing && (int)($input['version']??-1)!==$existing['version'])fail('Cette page a été modifiée ailleurs. Recharge-la avant de continuer.',409,'conflict');
@@ -305,8 +305,8 @@ function save_page(array $input): array {
     try{
         if($existing){$q=query('UPDATE pages SET parent_id=?,title=?,icon=?,cover_id=?,kind=?,description=?,tags=?,source_url=?,source_name=?,content=?,updated_at=?,space_id=?,icon_id=?,appearance=?,category_id=?,cover_position=?,version=version+1 WHERE id=? AND version=?',array_merge($args,[$id,$existing['version']]));if($q->rowCount()!==1)fail('Conflit de modification.',409,'conflict');}
         else { $slug=substr(trim(preg_replace('/[^a-z0-9]+/','-',mb_strtolower(iconv('UTF-8','ASCII//TRANSLIT//IGNORE',$title)?:$title)),'-'),0,120)?:'page';$slug.='-'.substr($id,0,8);query('INSERT INTO pages (parent_id,title,icon,cover_id,kind,description,tags,source_url,source_name,content,updated_at,space_id,icon_id,appearance,category_id,cover_position,id,slug,visibility,sort_order,version,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',array_merge($args,[$id,$slug,'private',(int)($input['sort_order']??0),1,now()]));}
-        if($parent)publish_inherited_children($parent);
-        if($existing)auto_publish_page($id);
+        if($synchronizePublication&&$parent)publish_inherited_children($parent);
+        if($synchronizePublication&&$existing)auto_publish_page($id);
         $p=row_page(query('SELECT * FROM pages WHERE id=?',[$id])->fetch());revision_save($p);if($ownsTransaction)$pdo->commit();return $p;
     } catch(Throwable $e){if($ownsTransaction&&$pdo->inTransaction())$pdo->rollBack();throw $e;}
 }
