@@ -2,9 +2,7 @@
 
 Ce guide prépare une installation sur un hébergement mutualisé OVHcloud. Remplacer **`notes.exemple.fr`** par votre domaine ou sous-domaine. Une base SQL et un dossier suffisent ; la compatibilité de l’offre exacte et les limites PHP se vérifient dans l’installateur. Ce guide ne constitue pas une validation sur votre compte OVH réel.
 
-Pour la version **0.31.1**, utiliser l’archive compilée **Feuillet-0.31.1.zip** disponible dans les releases GitHub. Elle inclut les fichiers compilés de l’interface et le style partagé `public/forms.css` des formulaires et boutons. Sur une installation existante, utiliser les mises à jour de Feuillet ou remplacer le code en conservant `config.php` et tout `storage/` ; ne pas relancer l’installateur. [Nouveautés et parcours de mise à jour 0.31.1](NOUVEAUTES-0.31.1.md).
-
-La version 0.29 ajoute automatiquement une colonne de configuration aux formulaires existants. Leurs liens, questions et réponses sont conservés. Pour une installation existante, utiliser la mise à jour intégrée avec sa sauvegarde ; conserver une copie de `config.php` et de `storage/`.
+Télécharger l’archive installable **`Feuillet-x.y.z.zip`** dans les fichiers de la [dernière version GitHub](https://github.com/monsieur-de-paz/feuillet/releases/latest). Sur une installation existante, passer par **Réglages → Mises à jour** ou suivre la [procédure FTP](MISES-A-JOUR.md) en conservant `config.php` et tout `storage/`.
 
 ## 1. Préparer le dossier et la base
 
@@ -44,7 +42,7 @@ Les adresses personnalisées de Feuillet 0.22 utilisent `mod_rewrite` et le fich
 
 ## 3. Vérifier PHP
 
-Choisir PHP **8.3 ou plus récent** parmi les versions proposées pour l'offre. L'installation vérifie les extensions nécessaires : `PDO`, `pdo_mysql`, `mbstring`, `fileinfo`, `zip`, ainsi que le stockage et les sessions. SQLite nécessite `pdo_sqlite` uniquement si ce mode est choisi ; MySQL/MariaDB est recommandé pour cette installation OVH.
+Choisir PHP **8.3 ou plus récent** parmi les versions proposées pour l'offre. L’installateur vérifie `PDO`, `mbstring`, `fileinfo`, `dom`, `zip` et les droits d’écriture. Choisir le pilote `pdo_mysql` pour MySQL/MariaDB, recommandé sur OVH, ou `pdo_sqlite` pour SQLite. Les mises à jour intégrées nécessitent aussi `curl` et `tokenizer`.
 
 La version PHP et l'environnement peuvent se régler dans l'espace client ou par `.ovhconfig`, selon la configuration existante. Si une modification globale affecte d'autres sites, utiliser la configuration propre au sous-domaine prévue par OVH. Ne pas écraser aveuglément le fichier de l'hébergement.
 
@@ -52,7 +50,7 @@ La version PHP et l'environnement peuvent se régler dans l'espace client ou par
 
 ## 4. Terminer dans le navigateur
 
-Ouvrir `https://notes.exemple.fr/setup.php`. Compléter les paramètres de la base et choisir son nom et un mot de passe personnel robuste. L'installation prépare les tables et la configuration. Une fois installée, elle doit refuser une seconde installation.
+Ouvrir `https://notes.exemple.fr/setup.php`. À la première ouverture, Feuillet crée la clé privée `storage/installation-key.txt`. La lire par FTP/SFTP et la saisir dans l’installateur, puis renseigner le nom du carnet, le mot de passe administrateur et les paramètres de la base. Feuillet crée la configuration et les tables, puis retire la clé d’installation.
 
 Se connecter, créer une page privée, envoyer un petit PDF, puis publier la page. Dans un navigateur privé, vérifier la lecture et le téléchargement. Repasser la page en privé et vérifier que **le lien direct du PDF** n'est plus accessible, sauf si le même fichier est également utilisé dans une autre page publique.
 

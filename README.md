@@ -23,60 +23,38 @@
   &nbsp; · &nbsp;
   <a href="#fonctionnalités">Fonctionnalités</a>
   &nbsp; · &nbsp;
-  <a href="docs/NOUVEAUTES-0.31.1.md#aperçu">Voir les aperçus</a>
+  <a href="CHANGELOG.md">Nouveautés</a>
 </p>
 
 <br>
 
-| Écrire librement | Tout rassembler | Partager simplement |
-| :--- | :--- | :--- |
-| Composez vos pages avec des blocs, des tableaux, des images et des médias. | Retrouvez vos notes, fichiers et bases de données dans vos carnets. | Publiez une page, partagez son lien ou recueillez des réponses par formulaire. |
-
-Feuillet fonctionne sur un hébergement mutualisé compatible, **sans VPS ni abonnement**. Un seul compte administrateur rédige ; les lecteurs consultent les pages publiées et répondent aux formulaires sans créer de compte.
-
-Les formulaires confirment chaque nouveau dépôt avec un reçu à conserver. [Contrôle et récupération des pièces jointes](docs/FORMULAIRES-FIABILITE.md).
-
 ## Installation
 
-Un hébergement **PHP 8.3+**, une base **MySQL/MariaDB** et **HTTPS** suffisent, y compris sur un mutualisé compatible. Aucun VPS, abonnement, Composer ou Node.js n’est nécessaire pour installer la distribution. SQLite est également disponible sur les hébergements compatibles.
+Feuillet s’installe sur un hébergement compatible avec **PHP 8.3+** et **HTTPS**, y compris en mutualisé. Utilisez **MySQL/MariaDB** ou **SQLite** avec le pilote PHP correspondant. L’archive inclut l’interface compilée. Composer et Node.js sont inutiles pour l’installation.
 
-1. Téléchargez l’archive **`Feuillet-x.y.z.zip`** dans la [dernière release](https://github.com/monsieur-de-paz/feuillet/releases/latest), plutôt que le ZIP « Source code ». L’interface est déjà compilée.
-2. Décompressez-la et envoyez **tout le dossier `feuillet/`** par FTP/SFTP, y compris les fichiers cachés `.htaccess`.
-3. Faites pointer votre domaine ou sous-domaine vers **`feuillet/public`**, puis activez HTTPS. Les dossiers `app/`, `storage/` et le fichier `config.php` doivent rester hors de la racine web.
-4. Créez une base SQL dédiée et conservez son serveur, son nom, son utilisateur et son mot de passe.
-5. Ouvrez **`https://votre-domaine.fr/setup.php`**. À cette première ouverture, Feuillet crée une clé dans **`storage/installation-key.txt`** : lisez-la par FTP, saisissez-la dans l’installateur, puis configurez votre carnet, le compte administrateur et la base.
+1. Téléchargez **`Feuillet-x.y.z.zip`** dans la section **Assets** de la [dernière version](https://github.com/monsieur-de-paz/feuillet/releases/latest).
+2. Décompressez l’archive et transférez tout le dossier **`feuillet/`** par FTP/SFTP, fichiers cachés `.htaccess` compris.
+3. Faites pointer votre domaine ou sous-domaine vers **`feuillet/public`** et activez HTTPS. La configuration et le stockage restent hors de la racine web.
+4. Si vous choisissez MySQL/MariaDB, préparez une base et ses identifiants. Ouvrez ensuite **`/setup.php`**. Lisez par FTP/SFTP la clé créée dans **`storage/installation-key.txt`**, puis complétez l’installateur.
 
-L’installateur vérifie les extensions PHP, les sessions et les droits d’écriture nécessaires. Le compte d’hébergement doit pouvoir créer `config.php` et écrire dans `storage/`.
-
-**Besoin d’aide ?** Le [guide OVH pas à pas](docs/INSTALLATION-OVH.md) détaille les prérequis, le sous-domaine, la base SQL et les vérifications après installation.
+L’installateur vérifie les extensions PHP et l’écriture dans le dossier d’installation et dans `storage/`. [Guide OVH pas à pas](docs/INSTALLATION-OVH.md)
 
 ## Fonctionnalités
 
-- **Écrire par blocs** : commandes `/`, titres dépliables, listes, tableaux, colonnes, encadrés, boutons et déplacement de plusieurs blocs.
-- **Organiser ses notes** : carnets, catégories, pages et sous-pages, recherche, onglets de rédaction et historique.
-- **Rassembler ses médias** : images dont SVG, fichiers de toute extension, PDF, audio, vidéos, bibliothèque filtrable par extension et vidéos en ligne, aperçus de liens et intégrations web.
-- **Relier ses idées** : cartes mentales, modèles, sous-idées, recherche, import Markdown/TEX, contenus multimédias et export PDF.
-- **Créer des bases** : tableaux éditables et réglages directement dans les pages, champs typés, vues en tableau ou galerie, tri, filtres, regroupements, relations, formules et agrégations.
-- **Recueillir des réponses** : formulaires avec dépôt de fichiers, cinq modèles, textes personnalisables, aperçu en direct et animations. Réponses privées et projection administrateur avec groupes repliables, états modifiables, couleurs conditionnelles et roue du destin par groupe, actualisée toutes les dix secondes.
-- **Tirer au sort** : roues privées à `/rouedudestin`, classement par dossiers, entrées manuelles ou liées à une base, saisie en cartes ou en texte et présentation plein écran. Les résultats et exclusions sont sauvegardés.
-- **Partager à son rythme** : pages privées ou publiques, liens personnalisés, partage des sous-pages et accueil public configurable.
-- **Personnaliser son espace** : interface Rivage et animations respectant la réduction des mouvements, thèmes clair, sombre et OLED, couleurs, polices, icônes et couvertures repositionnables.
-- **Utiliser Feuillet sur mobile** : interface adaptée, installation comme application web et cache facultatif des pages publiques pour la lecture hors connexion.
-- **Déléguer des accès** : comptes utilisateurs et agents IA, avec droits par page. [Configuration](docs/COMPTES-ET-AGENTS.md)
-- **Conserver ses données** : import TXT, Markdown, RTF et exports HTML/ZIP de Notion ; export Markdown et PDF ; sauvegarde et restauration ZIP.
+- **Édition par blocs.** Titres dépliables, tableaux, colonnes, encadrés, galeries et intégrations web. Carnets, sous-pages, onglets de rédaction et historique.
+- **Bibliothèque et recherche.** Fichiers, SVG, audio, vidéos et liens enregistrés. La loupe ou **Ctrl/Cmd + K** recherche aussi dans les pages, les bases et leurs lignes, ainsi que dans les cartes mentales. Aperçus des images, des vidéos compatibles et de la première page des PDF.
+- **Bases et formulaires.** Modifiez les tableaux et leurs vues directement dans les pages. Triez, filtrez et regroupez les données. Recueillez des réponses privées avec dépôt de fichiers et reçu, puis suivez-les depuis une projection actualisée. [Bases et formulaires](docs/BASES-ET-FORMULAIRES.md)
+- **Cartes mentales et outils de session.** Créez, recherchez et réutilisez vos cartes, avec import Markdown/TeX et export PDF. Le lanceur **Outils** ouvre le catalogue, la roue du destin et l’horloge plein écran dans des onglets du navigateur. Les roues acceptent une liste manuelle ou une colonne de base de données.
+- **Partage et accès.** Publiez des pages avec leurs liens personnalisés et configurez l’accueil public. Les visiteurs peuvent consulter les pages publiées et répondre aux formulaires publics sans compte. Gérez les comptes délégués et les droits des agents IA, via le navigateur ou MCP. [Comptes et agents](docs/COMPTES-ET-AGENTS.md)
+- **Apparence et mobilité.** Thèmes clair, sombre et OLED, teintes par carnet, icônes et couvertures personnalisables. Feuillet s’installe comme application web et peut conserver des pages publiques pour la lecture hors connexion.
+- **Import et sauvegarde.** Importez TXT, Markdown, RTF et les exports HTML/ZIP de Notion. Exportez en Markdown, PDF ou ZIP. [Maintenance et sauvegardes](docs/MAINTENANCE.md)
 
-## Mises à jour et documentation
+## Mises à jour
 
-Les mises à jour s’installent depuis Feuillet, à partir des releases GitHub, avec sauvegarde et récupération en cas d’échec. Pour une mise à jour manuelle, **conservez `config.php` et tout le dossier `storage/`**. [Procédure et restauration](docs/MISES-A-JOUR.md).
-
-- [Bases de données et formulaires](docs/BASES-ET-FORMULAIRES.md)
-- [Édition et présentation des blocs](docs/BLOCS-0.4.md)
-- [Maintenance et sauvegardes](docs/MAINTENANCE.md)
-- [Nouveautés de la version 0.37](docs/NOUVEAUTES-0.37.md)
-- [Historique des versions](CHANGELOG.md)
+Depuis **Réglages → Mises à jour**, Feuillet installe les versions publiées sur GitHub avec une sauvegarde et une procédure de récupération. Pour une mise à jour manuelle, **conservez `config.php` et tout le dossier `storage/`**. [Procédure et restauration](docs/MISES-A-JOUR.md) · [Historique des versions](CHANGELOG.md)
 
 ## Contribuer
 
 Une idée ou un problème ? Ouvrez une [issue](https://github.com/monsieur-de-paz/feuillet/issues) ou proposez une pull request. Le projet utilise **PHP, React, TypeScript et le cœur libre de Tiptap**. Voir l’[architecture](docs/ARCHITECTURE.md) et les [tests](docs/TESTS.md). Pour une faille de sécurité, suivez la [procédure de signalement](.github/SECURITY.md).
 
-Créé par **Monsieur de PAZ, enseignant en France**. Distribué sous [licence MIT](LICENSE) ; les dépendances conservent leurs [licences respectives](THIRD-PARTY-NOTICES.md).
+Créé par **Monsieur de PAZ, enseignant en France**. Distribué sous [licence MIT](LICENSE). Les dépendances conservent leurs [licences respectives](THIRD-PARTY-NOTICES.md).
