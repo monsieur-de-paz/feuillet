@@ -1,3 +1,4 @@
+import { PageSearch } from "./PageSearch";
 import { LibraryNavigator } from "./LibraryNavigator";
 import { GlobalAppearanceControls } from "./Customization";
 import { SettingsWorkspace } from "./SettingsWorkspace";
@@ -26,7 +27,6 @@ import { navigationShortcutMatches } from "./navigation";
 import { MediaUsage } from "./MediaUsage";
 import type { Editor } from "@tiptap/core";
 import {
-  Home,
   Table as TableIcon,
   Menu,
   Search,
@@ -47,6 +47,7 @@ import {
   X,
   FileInput,
   Download,
+  Disc3,
   ArrowLeft,
   Settings,
   Check,
@@ -121,6 +122,18 @@ import {
 } from "./types";
 
 import "./app-v2.css";
+
+function useNavigationPreference(key: string, fallback: boolean) {
+  const storageKey = `feuillet.${key}`;
+  const [value, setValue] = useState(() => {
+    try { return (localStorage.getItem(storageKey) ?? String(fallback)) === "true"; }
+    catch { return fallback; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(storageKey, String(value)); } catch {}
+  }, [storageKey, value]);
+  return [value, setValue] as const;
+}
 
 function Modal({
   title,
@@ -361,7 +374,7 @@ export default function App() {
   const [focus, setFocus] = useState(false);
   const [iconSpaceId, setIconSpaceId] = useState("");
   const spaceSave = useRef<Promise<void>>(Promise.resolve());
-  const [spaceForm, setSpaceForm] = useState({ id: "", name: "", icon: "lucide:library" });
+  const [spaceForm, setSpaceForm] = useState({ id: "", name: "", icon: "lucide:library", sidebar_color: "" });
   const [moveSpace, setMoveSpace] = useState("");
   const [imageTab, setImageTab] = useState<"files" | "internet">("files");
   const [renaming, setRenaming] = useState<FileRecord | null>(null);
@@ -420,9 +433,9 @@ export default function App() {
   }
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [favorites, setFavorites] = useState<string[]>(readFavorites);
-  const [search, setSearch] = useState("");
-  const [searchResults, setSearchResults] = useState<Page[] | null>(null);
-  const [searching, setSearching] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [notebookDrawerOpen, setNotebookDrawerOpen] = useNavigationPreference("notebook-drawer-open", false);
+  const [hideSingleNotebook, setHideSingleNotebook] = useNavigationPreference("hide-single-notebook", true);
   const [kind, setKind] = useState("");
   const [modal, setModal] = useState<string | null>(null);
   const [toast, setToast] = useState("");
@@ -450,9 +463,6 @@ export default function App() {
   const [fileLoading, setFileLoading] = useState(false);
   const [history, setHistory] = useState<any[]>([]);
   const [health, setHealth] = useState<any>(null);
-  const [utilityAnchor, setUtilityAnchor] = useState<HTMLButtonElement | null>(
-    null,
-  );
   const [pageContext, setPageContext] = useState<{
     id: string;
     point?: { x: number; y: number };
@@ -914,7 +924,6 @@ export default function App() {
     setDashboardSpace(space?.id || "");
     if (space) {
       setActiveSpace(String(space.id));
-      setSearch("");
       setKind("");
       setSidebar(false);
     }
@@ -1569,8 +1578,6 @@ export default function App() {
           : {}),
       });
       await loadList();
-      if (result.id || result.space?.id)
-        setActiveSpace(String(result.id || result.space.id));
       setModal(null);
       if (!spaceForm.id)
         await openDashboard(false, String(result.id || result.space?.id || ""));
@@ -1801,44 +1808,41 @@ export default function App() {
     return () => document.removeEventListener("keydown", shortcut);
   }, [admin]);
   useEffect(() => {
-    const query = search.trim();
-    if (!query) {
-      setSearchResults(null);
-      setSearching(false);
-      return;
-    }
-    let cancelled = false;
-    setSearchResults(null);
-    setSearching(true);
-    const timeout = setTimeout(async () => {
-      try {
-        const response = await api("search", undefined, { q: query });
-        if (!cancelled) setSearchResults(response.pages || []);
-      } catch (e) {
-        if (!cancelled) {
-          setSearchResults(null);
-          notify((e as Error).message);
-        }
-      } finally {
-        if (!cancelled) setSearching(false);
+    const shortcut = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.repeat || modal ||
+          document.querySelector("dialog[open], [role='dialog'][aria-modal='true']")) return;
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen(true);
       }
-    }, 250);
-    return () => {
-      cancelled = true;
-      clearTimeout(timeout);
     };
-  }, [search]);
-  const shownPages = (
-    search.trim() && searchResults !== null ? searchResults : pages
-  ).filter(
-    (p) =>
-      (search.trim() || String(p.space_id || "") === activeSpace) &&
-      (!kind || p.category_id === kind) &&
-      (!search.trim() ||
-        searchResults !== null ||
-        (titleOf(p) + " " + p.description + " " + (p.tags || []).join(" "))
-          .toLocaleLowerCase("fr")
-          .includes(search.toLocaleLowerCase("fr"))),
+    document.addEventListener("keydown", shortcut);
+    return () => document.removeEventListener("keydown", shortcut);
+  }, [modal]);
+  const activeNotebook = spaces.find((space) => space.id === activeSpace);
+  const sidebarTint = /^#[0-9a-f]{6}$/i.test(activeNotebook?.sidebar_color || "")
+    ? activeNotebook?.sidebar_color : undefined;
+  const shownPages = pages.filter((page) => String(page.space_id || "") === activeSpace);
+
+  function editNotebook(space?: Space) {
+    setSpaceForm({
+      id: space?.id || "",
+      name: space?.name || "",
+      icon: space?.icon || "lucide:library",
+      sidebar_color: space?.sidebar_color || "",
+    });
+    void showModal("space");
+  }
+  const searchButton = (
+    <button className="icon-button navigation-search-button" aria-label="Rechercher une page" title="Rechercher une page (Ctrl ou ⌘ K)"
+      aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k" onClick={() => setSearchOpen(true)}>
+      <Search size={17} />
+    </button>
+  );
+  const settingsButton = (
+    <button className="icon-button" aria-label="Réglages de Feuillet" title="Réglages de Feuillet" onClick={() => void showSettings()}>
+      <Settings size={19} />
+    </button>
   );
   function contextActions(target: Page): MenuAction[] {
     const action = (run: () => void | Promise<void>) => () => {
@@ -2032,12 +2036,9 @@ export default function App() {
     p: Page,
     depth = 0,
     ancestors: string[] = [],
-    flat = false,
   ): ReactNode {
     if (ancestors.includes(String(p.id))) return null;
-    const children = flat
-      ? []
-      : pages.filter((x) => String(x.parent_id) === String(p.id));
+    const children = shownPages.filter((x) => String(x.parent_id) === String(p.id));
     const closed = collapsed.includes(String(p.id));
     return (
       <div key={p.id} className="tree-item">
@@ -2238,7 +2239,8 @@ export default function App() {
           />
         )}
         <aside
-          className="sidebar"
+          className="sidebar compact-sidebar"
+          style={{ "--notebook-tint": sidebarTint } as CSSProperties}
           aria-label="Navigation des pages"
           inert={mobile ? !sidebar : sidebarHidden || focus}
         >
@@ -2290,129 +2292,36 @@ export default function App() {
                 <PanelLeftClose size={18} />
               </button>
             )}
+            {searchButton}
           </div>
-          <div className="sidebar-search">
-            <Search size={16} />
-            <input
-              aria-label="Rechercher une page"
-              placeholder="Rechercher…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            {searching && <LoaderCircle className="spin" size={13} />}{" "}
-            {search && (
-              <button
-                aria-label="Effacer la recherche"
-                onClick={() => setSearch("")}
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
-          <div className="spaces-navigation">
-            <div className="nav-label">
-              <span>Carnets</span>
-              {admin && (
-                <button
-                  title="Créer un carnet"
-                  onClick={() => {
-                    setSpaceForm({ id: "", name: "", icon: "lucide:library" });
-                    showModal("space");
-                  }}
-                >
-                  <Plus size={15} />
-                </button>
-              )}
-            </div>
-            {spaces.map((space) => (
-              <div
-                className={`space-row ${activeSpace === String(space.id) ? "active" : ""}`}
-                key={space.id}
-              >
-                <button
-                  aria-pressed={activeSpace === String(space.id)}
-                  onClick={() => {
-                    if (admin) void openDashboard(false, String(space.id));
-                    else {
-                      setActiveSpace(String(space.id));
-                      setSearch("");
-                    }
-                  }}
-                >
-                  <FeuilletIcon
-                    icon={space.icon}
-                    iconId={space.icon_id}
-                    size={18}
-                  />
-                  <span className="space-name">{space.name}</span>
-                </button>
-                {admin && (
-                  <button
-                    className="space-edit"
-                    title={`Modifier ${space.name}`}
-                    onClick={() => {
-                      setSpaceForm({
-                        id: String(space.id),
-                        name: space.name,
-                        icon: space.icon,
-                      });
-                      showModal("space");
-                    }}
-                  >
-                    <MoreHorizontal size={14} />
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="category-filters-wrap">
-            <div
-              className="sidebar-filters"
-              aria-label="Catégories de ce carnet"
-            >
-              <button
-                className={!kind ? "selected" : ""}
-                aria-pressed={!kind}
-                onClick={() => setKind("")}
-              >
-                Tout
-              </button>
-              {categories
-                .filter(
-                  (c) =>
-                    !c.deleted_at && String(c.space_id || "") === activeSpace,
-                )
-                .map((c) => (
-                  <button
-                    key={c.id}
-                    className={kind === c.id ? "selected" : ""}
-                    aria-pressed={kind === c.id}
-                    onClick={() => setKind(c.id)}
-                  >
-                    {c.name}
-                  </button>
+          {spaces.length > 0 && (spaces.length !== 1 || !hideSingleNotebook) && (
+            <details className="spaces-navigation notebook-drawer" open={notebookDrawerOpen}
+              onToggle={(event) => setNotebookDrawerOpen(event.currentTarget.open)}>
+              <summary title={activeNotebook?.name}>
+                {activeNotebook && <FeuilletIcon icon={activeNotebook.icon} iconId={activeNotebook.icon_id} size={16} />}
+                <span>{activeNotebook?.name || "Carnets"}</span><ChevronDown size={15} aria-hidden="true" />
+              </summary>
+              <div className="notebook-drawer-list" aria-label="Carnets">
+                {spaces.map((space) => (
+                  <div className={`space-row ${activeSpace === space.id ? "active" : ""}`} key={space.id}>
+                    <button aria-pressed={activeSpace === space.id} onClick={() => {
+                      if (admin) void openDashboard(false, space.id);
+                      else setActiveSpace(space.id);
+                    }}>
+                      <FeuilletIcon icon={space.icon} iconId={space.icon_id} size={16} /><span>{space.name}</span>
+                    </button>
+                    {admin && <button className="space-edit" aria-label={`Modifier ${space.name}`} onClick={() => editNotebook(space)}><MoreHorizontal size={15} /></button>}
+                  </div>
                 ))}
-              {admin && (
-                <button
-                  className="category-settings-button"
-                  aria-label="Personnaliser les catégories de ce carnet"
-                  title="Personnaliser les catégories de ce carnet"
-                  onClick={() => showModal("categories")}
-                >
-                  <Settings size={14} />
-                </button>
-              )}
-            </div>
-          </div>
+                {admin && <button className="notebook-drawer-add" type="button" onClick={() => editNotebook()}><Plus size={15} /> Nouveau carnet</button>}
+              </div>
+            </details>
+          )}
           <nav className="sidebar-navigation">
             {admin &&
-              favorites.some((id) => pages.some((p) => String(p.id) === id)) &&
-              !search &&
-              !kind && (
+              favorites.some((id) => pages.some((p) => String(p.id) === id)) && (
                 <div className="nav-section">
-                  <div className="nav-label">
-                    <Star size={12} /> Favoris
-                  </div>
+                  <div className="nav-label">Favoris</div>
                   {pages
                     .filter((p) => favorites.includes(String(p.id)))
                     .map((p) => (
@@ -2428,22 +2337,14 @@ export default function App() {
                             size={18}
                           />
                         </span>
-                        {titleOf(p)}
+                        <span className="favorite-title">{titleOf(p)}</span>
                       </button>
                     ))}
                 </div>
               )}
             <div className="nav-section">
               <div className="nav-label">
-                <span>
-                  {search
-                    ? "Résultats"
-                    : kind
-                      ? categories.find((c) => c.id === kind)?.name || "Pages"
-                      : admin
-                        ? "Pages de ce carnet"
-                        : "Ressources disponibles"}
-                </span>
+                <span>{admin ? "Pages de ce carnet" : "Ressources disponibles"}</span>
                 {admin && (
                   <button
                     title="Nouvelle page"
@@ -2453,100 +2354,28 @@ export default function App() {
                   </button>
                 )}
               </div>
-              {search || kind
-                ? shownPages.map((p) => renderPageRow(p, 0, [], true))
-                : shownPages
-                    .filter(
-                      (p) =>
-                        !p.parent_id ||
-                        !pages.some(
-                          (x) => String(x.id) === String(p.parent_id),
-                        ),
-                    )
-                    .map((p) => renderPageRow(p))}
-              {!shownPages.length && (
-                <div className="empty-nav">
-                  {search
-                    ? searching
-                      ? "Recherche…"
-                      : "Aucune page trouvée."
-                    : "Aucune page pour le moment."}
-                </div>
-              )}
-              {admin && (
-                <button
-                  className="new-page-button"
-                  disabled={busy}
-                  onClick={() => void createPage()}
-                >
-                  <Plus size={16} /> Nouvelle page
-                </button>
-              )}
+              {shownPages
+                .filter((page) => !page.parent_id || !shownPages.some((parent) => parent.id === page.parent_id))
+                .map((page) => renderPageRow(page))}
+              {!shownPages.length && <div className="empty-nav">Aucune page pour le moment.</div>}
             </div>
           </nav>
-          <div className="sidebar-bottom">
-            {admin ? (
-              <>
-                <button onClick={() => void editPublicHome()}>
-                  <Home size={16} /> Accueil public
-                </button>
-                <button onClick={() => void showFiles()}>
-                  <Folder size={16} /> Bibliothèque
-                </button>
-                <button
-                  onClick={() => {
-                    setDatabaseMode("manage");
-                    dbCallback.current = null;
-                    formCallback.current = null;
-                    showModal("databases");
-                  }}
-                >
-                  <TableIcon size={16} /> Bases de données
-                </button>
-                <button onClick={() => { window.open("rouedudestin", "_blank", "noopener"); }}>
-                  <span aria-hidden="true">✦</span> Roues du destin
-                </button>
-                <button onClick={() => void showSettings()}>
-                  <Settings size={16} /> Réglages & sauvegardes
-                </button>
-                <button
-                  aria-label="Plus d’outils"
-                  aria-haspopup="menu"
-                  aria-expanded={!!utilityAnchor}
-                  onClick={(e) =>
-                    setUtilityAnchor(utilityAnchor ? null : e.currentTarget)
-                  }
-                >
-                  <MoreHorizontal size={16} /> Plus d’outils
-                </button>
-                {utilityAnchor && (
-                  <ContextMenu
-                    anchor={utilityAnchor}
-                    title="Outils du carnet"
-                    onClose={() => setUtilityAnchor(null)}
-                    actions={[
-                      {
-                        label: `Corbeille${trash.length ? ` (${trash.length})` : ""}`,
-                        icon: <Trash2 />,
-                        run: () => showModal("trash"),
-                        group: "tools",
-                      },
-                      {
-                        label: "Se déconnecter",
-                        icon: <LogOut />,
-                        run: () => void logout(),
-                        group: "session",
-                      },
-                    ]}
-                  />
-                )}
-              </>
-            ) : null}
-            <div className="sidebar-footer">
-              Feuillet <span>·</span> Un carnet ouvert
+          {admin && (
+            <div className="sidebar-bottom">
+              <button onClick={() => void showFiles()}><Folder size={16} /> Bibliothèque</button>
+              <button onClick={() => {
+                setDatabaseMode("manage");
+                dbCallback.current = null;
+                formCallback.current = null;
+                showModal("databases");
+              }}><TableIcon size={16} /> Bases de données</button>
+              <button onClick={() => void showSettings()}><Settings size={16} /> Réglages</button>
             </div>
-          </div>
+          )}
         </aside>
+        {searchOpen && <PageSearch pages={pages} spaces={spaces} categories={categories}
+          onOpen={(id) => { setSearchOpen(false); void openPage(id); }}
+          onClose={() => setSearchOpen(false)} />}
         {admin && !mobile && !sidebarHidden && !focus && <SidebarResizer />}
         {admin &&
           pageContext &&
@@ -2690,6 +2519,7 @@ export default function App() {
               </nav>
               {admin && hasPage && (
                 <div className="topbar-actions">
+                  {(sidebarHidden || focus || mobile) && searchButton}
                   <ThemeToggle
                     mode={effectiveAppearance.mode}
                     onChange={changeTheme}
@@ -2770,10 +2600,12 @@ export default function App() {
                   >
                     <MoreHorizontal size={20} />
                   </button>
+                  {!mobile && (sidebarHidden || focus) && settingsButton}
                 </div>
               )}
               {admin && dashboard && (
                 <div className="topbar-actions">
+                  {(sidebarHidden || focus || mobile) && searchButton}
                   <ThemeToggle
                     mode={displayAppearance.mode}
                     onChange={changeTheme}
@@ -2787,17 +2619,12 @@ export default function App() {
                   >
                     <FileInput size={19} />
                   </button>
-                  <button
-                    className="icon-button"
-                    aria-label="Réglages généraux"
-                    onClick={() => void showSettings()}
-                  >
-                    <Settings size={19} />
-                  </button>
+                  {!mobile && (sidebarHidden || focus) && settingsButton}
                 </div>
               )}
               {!admin && (
                 <div className="reader-header-actions">
+                  {mobile && searchButton}
                   <ThemeToggle
                     mode={effectiveAppearance.mode}
                     onChange={changeTheme}
@@ -3216,6 +3043,14 @@ export default function App() {
                 }
               />
             </label>
+            <div className="notebook-color-control">
+              <label>Couleur du menu latéral
+                <input type="color" value={spaceForm.sidebar_color || "#38795d"}
+                  onChange={(event) => setSpaceForm({ ...spaceForm, sidebar_color: event.target.value })} />
+              </label>
+              <button className="small-button" type="button" disabled={!spaceForm.sidebar_color}
+                onClick={() => setSpaceForm({ ...spaceForm, sidebar_color: "" })}>Couleur du thème</button>
+            </div>
             <details
               className="notebook-emoji-chooser"
               onKeyDown={(event) => {
@@ -4356,6 +4191,28 @@ export default function App() {
               saveRef={notebookFlush}
             />
 </>},
+              {id:"navigation",title:"Navigation",description:"Carnets, catégories et affichage du menu latéral.",content:<>
+                <label className="appearance-checkbox"><input type="checkbox" checked={hideSingleNotebook}
+                  onChange={(event) => setHideSingleNotebook(event.target.checked)} /> Masquer le sélecteur quand il n’y a qu’un carnet</label>
+                <div className="settings-notebook-list">
+                  {spaces.map((space) => (
+                    <button className="small-button" key={space.id} onClick={() => editNotebook(space)}>
+                      <FeuilletIcon icon={space.icon} iconId={space.icon_id} size={17} /> {space.name}
+                      {space.sidebar_color && <span className="notebook-tint-swatch" style={{ backgroundColor: space.sidebar_color }} />}
+                      <Pencil size={14} />
+                    </button>
+                  ))}
+                </div>
+                <div className="settings-utility-links">
+                  <button className="small-button" onClick={() => editNotebook()}><Plus size={16} /> Nouveau carnet</button>
+                  <button className="small-button" onClick={() => showModal("categories")}><LayoutGrid size={16} /> Catégories du carnet actif</button>
+                </div>
+              </>},
+              {id:"tools",title:"Outils et session",description:"Accès aux roues, à la corbeille et à ta session.",content:<div className="settings-utility-links">
+                <a className="small-button" href="rouedudestin" target="_blank" rel="noopener"><Disc3 size={16} /> Roues du destin</a>
+                <button className="small-button" onClick={() => showModal("trash")}><Trash2 size={16} /> Corbeille{trash.length ? ` (${trash.length})` : ""}</button>
+                <button className="small-button" onClick={() => void flushSettings().then((ok) => { if (ok) void logout(); })}><LogOut size={16} /> Se déconnecter</button>
+              </div>},
               {id:"accounts",title:"Comptes et accès",description:"Attribuer des droits aux utilisateurs et aux agents IA.",content:<a className="primary-button" href="comptes.php">Gérer les comptes</a>},
               {id:"appearance",title:"Apparence",description:"Couleurs, polices et présentation de vos pages.",content:<GlobalAppearanceControls value={appearance} onChange={patch=>void setAppearanceValues(patch,"global")} />},
               {id:"public",title:"Accueil public",description:"Choisissez ce que découvrent vos visiteurs.",content:<>            <PublicHomePanel

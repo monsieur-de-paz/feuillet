@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /** Administrative decoration only; never grants public access to a file. */
-function space_visual_defaults(): array { return ['icon_id'=>null,'cover_id'=>null,'cover_position'=>['x'=>50,'y'=>50]]; }
+function space_visual_defaults(): array { return ['sidebar_color'=>'','icon_id'=>null,'cover_id'=>null,'cover_position'=>['x'=>50,'y'=>50]]; }
 function space_visual(string $id): array {
     $raw=query('SELECT value FROM app_settings WHERE name=?',['space_visual_'.$id])->fetchColumn();
     $value=$raw?json_decode($raw,true):[];
@@ -17,6 +17,11 @@ function space_visual_store(string $id,array $input): void {
         $file=query('SELECT mime FROM files WHERE id=?',[$value])->fetch();
         if(!$file||!str_starts_with($file['mime'],'image/'))fail('Choisis une image existante pour le carnet.');
         $out[$key]=$value;
+    }
+    if(array_key_exists('sidebar_color',$input)){
+        $color=css_color($input['sidebar_color']);
+        if($input['sidebar_color']!==''&&$color==='')fail('Couleur du menu latéral invalide.');
+        $out['sidebar_color']=$color;
     }
     if(array_key_exists('cover_position',$input)){
         $position=$input['cover_position'];if(!is_array($position))fail('Position de couverture invalide.');

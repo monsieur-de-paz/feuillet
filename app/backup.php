@@ -66,7 +66,7 @@ function import_backup(): never {
             $notebook=notebook_validate($notebook);query("DELETE FROM app_settings WHERE name='notebook'");query('INSERT INTO app_settings (name,value) VALUES (?,?)',['notebook',encoded($notebook)]);
         }
         foreach($spaces as $space){
-            $visual=['cover_position'=>$space['cover_position']??['x'=>50,'y'=>50]];
+            $visual=['cover_position'=>$space['cover_position']??['x'=>50,'y'=>50],'sidebar_color'=>$space['sidebar_color']??''];
             foreach(['icon_id','cover_id'] as $key){$old=$space[$key]??null;if($old!==null&&(!is_string($old)||!isset($fileMap[$old])))fail('Image de carnet manquante dans l’archive.');$visual[$key]=$old?$fileMap[$old]:null;}
             space_visual_store($spaceMap[$space['id']],$visual);
         }

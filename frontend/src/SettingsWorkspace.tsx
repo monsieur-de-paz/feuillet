@@ -1,6 +1,9 @@
 import { useId, useState, type ReactNode, type KeyboardEvent } from "react";
-import { NotebookPen, Palette, Globe2, Archive, RefreshCw } from "lucide-react";
-const icons = [NotebookPen, Palette, Globe2, Archive, RefreshCw];
+import { NotebookPen, Palette, Globe2, Archive, RefreshCw, ShieldCheck, PanelLeft, Wrench } from "lucide-react";
+const icons: Record<string, typeof NotebookPen> = {
+  notebook: NotebookPen, navigation: PanelLeft, tools: Wrench, accounts: ShieldCheck,
+  appearance: Palette, public: Globe2, backup: Archive, updates: RefreshCw,
+};
 type Panel = {
   id: string;
   title: string;
@@ -32,7 +35,7 @@ export function SettingsWorkspace({ panels }: { panels: Panel[] }) {
         aria-orientation="vertical"
       >
         {panels.map((panel, index) => {
-          const Icon = icons[index] || NotebookPen;
+          const Icon = icons[panel.id] || NotebookPen;
           return (
             <button
               key={panel.id}

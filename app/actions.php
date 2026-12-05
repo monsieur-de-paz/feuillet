@@ -30,9 +30,10 @@ function api_dispatch(string $action): never {
     if($action==='spaces'&&$method==='GET')json_out(['spaces'=>list_spaces(!admin())]);
     if($action==='settings'&&$method==='GET')json_out(['appearance'=>global_appearance(),'notebook'=>notebook_settings(),'server_upload_limit'=>server_upload_limit()]);
     if($action==='search'){
-        $search=search_normalize(str_limit($_GET['q']??'',120));$found=[];
+        $search=search_normalize(str_limit($_GET['q']??'',120));$category=str_limit($_GET['category_id']??'',36);$found=[];
         foreach(list_pages()['pages'] as $metadata){
             if(!empty($_GET['space_id'])&&($metadata['space_id']??null)!==$_GET['space_id'])continue;
+            if($category!==''&&($metadata['category_id']??null)!==$category)continue;
             $p=get_page($metadata['id']);$haystack=$p['title'].' '.$p['description'].' '.implode(' ',$p['tags']).' '.$p['source_name'].' '.document_text($p['content']);
             foreach(files_in($p['content']) as $fid){$name=query('SELECT name FROM files WHERE id=?',[$fid])->fetchColumn();if($name)$haystack.=' '.$name;}
             if($search===''||str_contains(search_normalize($haystack),$search))$found[]=$metadata;

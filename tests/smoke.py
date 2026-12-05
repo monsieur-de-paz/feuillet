@@ -246,6 +246,26 @@ class Integration(unittest.TestCase):
         private=self.page_save(title='Notes personnelles',content=paragraph('CONFIDENTIEL_PRIVE_915'))
         self.assertEqual(self.ok(self.visitor.api('search',query='&q=CONFIDENTIEL_PRIVE_915'))['pages'],[])
         self.assertIn(private['id'],[item['id'] for item in self.ok(self.admin.api('search',query='&q=CONFIDENTIEL_PRIVE_915'))['pages']])
+    def test_notebook_tint_and_category_search(self):
+        def save_notebook(**values):
+            return self.ok(self.admin.api('save_space', values))
+        notebook = save_notebook(name='Carnet violet', sidebar_color='#7c3aed')['id']
+        other = save_notebook(name='Carnet sans couleur')['id']
+        save_notebook(id=notebook, name='Carnet renommé')
+        tints = {space['id']: space['sidebar_color'] for space in self.ok(self.admin.api('spaces'))['spaces']}
+        self.assertEqual(tints[notebook], '#7C3AED')
+        self.assertEqual(tints[other], '')
+        self.rejected(self.admin.api('save_space', {'id':notebook,'sidebar_color':'invalid'}))
+        reset = save_notebook(id=notebook, sidebar_color='')
+        self.assertEqual(next(space for space in reset['spaces'] if space['id']==notebook)['sidebar_color'], '')
+
+        category = self.ok(self.admin.api('save_category', {'name':'Expériences','space_id':notebook}))['id']
+        selected = self.page_save(title='Observations', space_id=notebook, category_id=category)
+        self.page_save(title='Observations', space_id=other)
+        query = '&q=observations&category_id='+category
+        self.assertEqual([page['id'] for page in self.ok(self.admin.api('search', query=query))['pages']], [selected['id']])
+        self.assertEqual(self.ok(self.visitor.api('search', query=query))['pages'], [])
+
     def test_10_private_page_links_and_quiz_search(self):
         private=self.page_save(title='Référence privée')
         quiz={'type':'quiz','attrs':{'quizId':'private-solutions','title':'Questions publiques','questions':[{'id':'a','type':'short','prompt':'QUESTION_VISIBLE_917','options':[],'correct':[],'answers':['SOLUTION_RESERVEE_918'],'explanation':'EXPLICATION_RESERVEE_919'}]}}

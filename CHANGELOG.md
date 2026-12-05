@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 0.42.0 — 2026-12-05
+
+- Navigation latérale compacte avec tiroir de carnets, masquage du sélecteur pour un seul carnet et teinte personnalisable par carnet.
+- Recherche centrée avec raccourci Ctrl/Cmd + K, navigation au clavier et filtre de catégories.
+- Roues du destin, corbeille et session accessibles depuis les réglages.
+
 ## 0.41.0 — 2026-12-03
 
 - Profil Agent IA avec accès complet au contenu via le navigateur, identifiants propres et révocation immédiate des sessions.

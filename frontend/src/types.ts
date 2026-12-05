@@ -157,6 +157,7 @@ export type Appearance = {
   focus: boolean;
 };
 export type Space = {
+  sidebar_color?: string;
   icon_id?: string | null;
   cover_id?: string | null;
   cover_position?: { x: number; y: number; zoom?: number };

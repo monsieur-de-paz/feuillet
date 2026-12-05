@@ -10,6 +10,7 @@ import "../../public/atelier.css";
 import "../../public/atelier.js";
 import { PoweredBy } from "./PoweredBy";
 import "../../public/forms.css";
+import "./navigation-workspace.css";
 import { DatabaseProjection } from "./DatabaseProjection";
 import { WheelWorkspace } from "./WheelWorkspace";
 import { PublicForm } from "./Database";
