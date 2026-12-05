@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 0.42.1 — 2026-12-05
+
+- Quand la barre latérale est repliée, sa commande de réouverture se place à gauche des onglets de rédaction.
+
 ## 0.42.0 — 2026-12-05
 
 - Navigation latérale compacte avec tiroir de carnets, masquage du sélecteur pour un seul carnet et teinte personnalisable par carnet.

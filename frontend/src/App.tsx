@@ -62,7 +62,6 @@ import {
   RefreshCw,
   Cloud,
   PanelLeftClose,
-  PanelLeftOpen,
   Move,
   File,
   Music,
@@ -2428,6 +2427,7 @@ export default function App() {
                 current={draft}
                 navigation={tabNavigation}
                 onOpen={(id) => void openPage(id)}
+                onShowNavigation={!mobile && (sidebarHidden || focus) ? toggleNavigation : undefined}
                 onNew={() => void createPage(null, { newTab: true })}
                 onClose={async (next) => {
                   if (next) {
@@ -2441,16 +2441,6 @@ export default function App() {
             )}
             <header className="topbar">
               <nav className="breadcrumbs" aria-label="Fil d’Ariane">
-                {admin && (sidebarHidden || focus) && !mobile && (
-                  <button
-                    className="icon-button"
-                    aria-label="Afficher la navigation"
-                    title="Afficher la navigation"
-                    onClick={toggleNavigation}
-                  >
-                    <PanelLeftOpen size={19} />
-                  </button>
-                )}
                 <button
                   className="mobile-menu icon-button"
                   aria-label="Ouvrir la navigation"

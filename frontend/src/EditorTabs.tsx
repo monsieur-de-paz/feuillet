@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Plus, X } from "lucide-react";
+import { PanelLeftOpen, Plus, X } from "lucide-react";
 import { FeuilletIcon } from "./IconPicker";
 import { visitEditorTab, nextEditorTab, readEditorTabs } from "./editor-tabs";
 import type { Page } from "./types";
@@ -10,6 +10,7 @@ export function EditorTabs({
   onOpen,
   onClose,
   onNew,
+  onShowNavigation,
 }: {
   pages: Page[];
   current: Page | null;
@@ -17,6 +18,7 @@ export function EditorTabs({
   onOpen: (id: string) => void;
   onClose: (next: string | null) => Promise<boolean>;
   onNew: () => void;
+  onShowNavigation?: () => void;
 }) {
   const key = "feuillet.editor-tabs:" + new URL(".", location.href).pathname;
   const [ids, setIds] = useState<string[]>(() => {
@@ -70,9 +72,15 @@ export function EditorTabs({
       return;
     setIds((prev) => prev.filter((p) => p !== id));
   }
-  if (!tabs.length && !current) return null;
+  if (!tabs.length && !current && !onShowNavigation) return null;
   return (
     <nav className="editor-tabs" aria-label="Pages ouvertes">
+      {onShowNavigation && (
+        <button type="button" className="icon-button editor-tabs-navigation"
+          aria-label="Afficher la navigation" title="Afficher la navigation" onClick={onShowNavigation}>
+          <PanelLeftOpen size={17} />
+        </button>
+      )}
       <div
         className="editor-tabs-scroll"
         role="tablist"

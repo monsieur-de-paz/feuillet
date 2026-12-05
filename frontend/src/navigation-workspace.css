@@ -23,6 +23,16 @@
   overflow: hidden;
   max-height: none;
 }
+.app-shell .editor-tabs-navigation {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+@media (min-width:901px) {
+  .app-shell.sidebar-collapsed .editor-tabs {
+    padding-block: 2px 10px;
+  }
+}
 .notebook-drawer > summary {
   display: flex;
   align-items: center;
