@@ -41,7 +41,7 @@ L’installateur vérifie les extensions PHP et l’écriture dans le dossier d�
 
 ## Fonctionnalités
 
-- **Édition par blocs.** Titres dépliables, tableaux, colonnes, encadrés, galeries et intégrations web. Carnets, sous-pages, modèles de pages, historique comparé et présentation plein écran modifiable.
+- **Édition par blocs.** Titres dépliables, tableaux, colonnes, encadrés, galeries et intégrations web. Carnets, sous-pages, modèles de pages, historique comparé et présentation plein écran modifiable. Raccourcis personnalisés pour ouvrir une page, créer un élément ou lancer un outil.
 - **Bibliothèque et recherche.** Fichiers, SVG, audio, vidéos et liens enregistrés. La loupe ou **Ctrl/Cmd + K** recherche aussi dans les pages, les bases et leurs lignes, ainsi que dans les cartes mentales. Aperçus des images, des vidéos compatibles et de la première page des PDF.
 - **Bases et formulaires.** Modifiez les tableaux et leurs vues directement dans les pages. Triez, filtrez et regroupez les données. Recueillez des réponses privées avec dépôt de fichiers et reçu, puis suivez-les depuis une projection actualisée. Les champs saisis restent disponibles après un rechargement dans le même onglet. [Bases et formulaires](docs/BASES-ET-FORMULAIRES.md)
 - **Cartes mentales et outils de session.** Créez, recherchez et réutilisez vos cartes, avec import Markdown/TeX et export PDF. Le lanceur **Outils** ouvre le catalogue, la roue du destin et l’horloge plein écran dans des onglets du navigateur. Les roues acceptent une liste manuelle ou une colonne de base de données.

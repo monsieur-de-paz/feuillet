@@ -56,3 +56,46 @@
 .presentation-editor.app-shell .main-panel { margin:0; width:100%; height:100dvh; }
 .presentation-editor .main-panel .course-page .page-body { max-width:min(1400px,100%); }
 .presentation-editor .page-body .tiptap { font-size:clamp(1.22rem,2.8vw,2rem); }
+
+.quick-sidebar-header .quick-sidebar-toggle { width:100%; min-height:28px; min-width:0; justify-content:start; gap:5px; padding:0 2px; color:inherit; font:inherit; }
+.quick-sidebar-toggle svg { transition:transform 150ms ease; }
+.quick-sidebar-toggle[aria-expanded="false"] svg { transform:rotate(-90deg); }
+.quick-sidebar-item .feuillet-icon { flex:0 0 16px; }
+.quick-sidebar-item[aria-busy="true"] { color:var(--accent); }
+.quick-manager { display:grid; gap:12px; container-type:inline-size; }
+.quick-manager-heading,.quick-form-heading,.quick-form-actions,.quick-row-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.quick-manager-heading { justify-content:flex-start; }
+.quick-save-status:empty { display:none; }
+.quick-save-status,.quick-empty { color:var(--muted); font-size:.88rem; text-wrap:pretty; }
+.quick-empty { margin:2px 0; }
+.quick-manager-list { display:grid; gap:5px; }
+.quick-manager-row { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:9px; align-items:center; padding:4px 8px; border:1px solid var(--line); border-radius:14px; }
+.quick-manager-row small { display:block; color:var(--muted); }
+.quick-row-actions { gap:2px; }
+.quick-row-actions button { min-width:40px; min-height:40px; }
+.quick-form button:not(.feuillet-select-trigger),.quick-row-actions button { transition:background-color 130ms ease-out, scale 130ms ease-out; }
+.quick-form button:not(.feuillet-select-trigger):active:not(:disabled),.quick-row-actions button:active:not(:disabled) { scale:.96; }
+.quick-manager button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.quick-form .feuillet-select-trigger,.quick-form input,.quick-form-actions button { min-height:40px; }
+.quick-form { display:grid; gap:13px; padding:14px; border-radius:14px; border:1px solid var(--line); background:var(--surface-muted); }
+.quick-form-heading h3 { margin:0; }
+.quick-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.quick-form-grid label { display:grid; gap:5px; align-content:start; font-size:.88rem; font-weight:550; }
+.quick-form-grid input { width:100%; min-width:0; }
+.quick-form-actions > span { flex:1; }
+.shortcut-page-panel { position:fixed; inset:0 0 0 auto; margin:0; width:min(680px,100%); max-width:100%; height:100dvh; max-height:100dvh; padding:0; border:0; border-inline-start:1px solid var(--line); background:var(--surface); color:var(--ink); box-shadow:-16px 0 45px #0002; }
+.shortcut-page-panel[open] { display:flex; flex-direction:column; animation:shortcut-slide-in .24s cubic-bezier(.2,.8,.2,1) both; }
+.shortcut-page-panel::backdrop { background:#15182065; backdrop-filter:blur(4px); }
+.shortcut-page-panel > header { display:flex; gap:10px; align-items:center; justify-content:space-between; padding:12px 15px; border-block-end:1px solid var(--line); }
+.shortcut-page-panel strong { margin-inline-end:auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.shortcut-page-panel iframe { width:100%; flex:1; min-height:0; border:0; }
+.shortcut-page-panel > .form-error { margin:8px 14px; }
+.shortcut-embedded-editor .page-body .tiptap { font-size:inherit; }
+@keyframes shortcut-slide-in { from { transform:translateX(36px); opacity:.5; } }
+@container (max-width:450px) { .quick-form-grid { grid-template-columns:1fr; } }
+@container (max-width:350px) { .quick-row-actions { grid-column:2/-1; } }
+@media (pointer:coarse) {
+  .quick-row-actions button,.quick-form .feuillet-select-trigger,.quick-form input,.quick-form-actions button { min-height:44px; }
+  .quick-row-actions button { min-width:44px; }
+}
+@media (prefers-reduced-motion:reduce) { .shortcut-page-panel[open] { animation:none; } .quick-sidebar-toggle svg,.quick-form button,.quick-row-actions button { transition:none; } .quick-form button:active,.quick-row-actions button:active { scale:1; } }

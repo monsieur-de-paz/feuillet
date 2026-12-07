@@ -42,6 +42,7 @@ function show_page_presentation(): never {
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?=h($page['title'])?> · Présentation</title>
+<link rel="icon" data-feuillet-favicon href="<?=h(page_favicon($page))?>">
 <link rel="stylesheet" href="reader.css?v=<?=$version?>">
 <link rel="stylesheet" href="typefaces.css?v=<?=$version?>">
 <link rel="stylesheet" href="file-preview.css?v=<?=$version?>">

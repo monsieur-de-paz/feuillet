@@ -1,3 +1,5 @@
+import { SidebarShortcutNav, SidebarShortcutManager, ShortcutPagePanel, emptyShortcuts, type SidebarShortcut, type ShortcutList } from "./SidebarShortcuts";
+import { updatePageFavicon } from "./page-favicon";
 import { focusPresentationSection, presentationEditorRequest } from "./presentation-edit";
 import { BackupManager } from "./BackupManager";
 import { PageTemplatePicker, SavePageTemplate, StudentPreview } from "./PageTools";
@@ -341,7 +343,7 @@ export default function App() {
   });
   const [serverLimit, setServerLimit] = useState(104857600);
   const [zoomedImage, setZoomedImage] = useState<ZoomImage | null>(null);
-  const [databaseSearchTarget, setDatabaseSearchTarget] = useState<{ id: string; rowId?: string }>();
+  const [databaseSearchTarget, setDatabaseSearchTarget] = useState<{ id: string; rowId?: string; action?: {kind:"newRecord"|"newForm";title:string} }>();
   const [searchFileId, setSearchFileId] = useState("");
   const mapInsertEditor = useRef<Editor | null>(null);
   const [databaseMode, setDatabaseMode] = useState<
@@ -448,6 +450,13 @@ export default function App() {
   }
   const [expandedBranches, setExpandedBranches] = useState<Set<string>>(() => new Set());
   const [favorites, setFavorites] = useState<string[]>(readFavorites);
+  const [shortcuts,setShortcuts]=useState<ShortcutList>(emptyShortcuts);
+  const [shortcutsOpen,setShortcutsOpen]=useNavigationPreference("sidebarShortcutsOpen",true);
+  const [shortcutBusy,setShortcutBusy]=useState("");
+  const [shortcutPanel,setShortcutPanel]=useState<Page|null>(null);
+  const [shortcutDatabaseName,setShortcutDatabaseName]=useState("");
+  const quickActionPending = useRef(false);
+
   const [searchOpen, setSearchOpen] = useState(false);
   const [notebookDrawerOpen, setNotebookDrawerOpen] = useNavigationPreference("notebook-drawer-open", false);
   const [hideSingleNotebook, setHideSingleNotebook] = useNavigationPreference("hide-single-notebook", true);
@@ -911,7 +920,7 @@ export default function App() {
       setEditorEpoch((n) => n + 1);
       setSaveStatus("saved");
       const url = presentEdit
-        ? `${pageUrl(page.id)}&edit=1&present_edit=${presentEdit.slide}`
+        ? `${pageUrl(page.id)}&edit=1&${presentEdit.kind === "quick" ? "quick_edit=1" : `present_edit=${presentEdit.slide}`}`
         : pageUrl(page.slug || page.id);
       if (replace) window.history.replaceState({}, "", url);
       else window.history.pushState({}, "", url);
@@ -1024,17 +1033,17 @@ export default function App() {
     if (!presentEdit || !admin || loading || pageLoading || draft?.id !== presentEdit.page) return;
     async function onMessage(event: MessageEvent) {
       if (event.origin !== location.origin || event.source !== window.parent ||
-          event.data?.type !== "feuillet:presentation-save" || draftRef.current?.id !== presentEdit?.page) return;
+          event.data?.type !== "feuillet:embedded-save" || draftRef.current?.id !== presentEdit?.page) return;
       const ready = document.dispatchEvent(new Event("feuillet:before-page-change", { cancelable: true }));
       const ok = ready && await save();
       window.parent.postMessage({
-        type: "feuillet:presentation-saved",
+        type: "feuillet:embedded-saved",
         ok,
         error: ready ? "L’enregistrement a échoué. Vérifie le message dans l’éditeur." : "Termine les modifications en cours dans le bloc.",
       }, location.origin);
     }
     window.addEventListener("message", onMessage);
-    window.parent.postMessage({ type: "feuillet:presentation-ready" }, location.origin);
+    window.parent.postMessage({ type: "feuillet:embedded-ready" }, location.origin);
     return () => window.removeEventListener("message", onMessage);
   }, [admin, draft?.id, loading, pageLoading, presentEdit]);
   async function perform(fn: () => Promise<void>) {
@@ -1139,7 +1148,7 @@ export default function App() {
   }
   async function createPage(
     parent_id: string | null = null,
-    options: { title?: string; open?: boolean; newTab?: boolean } = {},
+    options: { title?: string; open?: boolean; newTab?: boolean; space?: string; template?: string; shortcut?: boolean } = {},
   ): Promise<Page | null> {
     if (
       !document.dispatchEvent(
@@ -1153,28 +1162,34 @@ export default function App() {
     }
     if (!(await save())) return null;
     let created: Page | null = null;
-    await perform(async () => {
+    const create = async () => {
       const parent = pages.find((p) => String(p.id) === String(parent_id));
-      const { page } = await api("save", {
+      const space = parent ? parent.space_id || "" : options.space || activeSpace;
+      const metadata = {
         ...defaults(),
         parent_id,
         title: options.title || "Sans titre",
-        space_id: parent ? parent.space_id || null : activeSpace || null,
+        space_id: space || null,
         category_id:
           categories.find(
             (c) =>
               c.id === kind &&
               String(c.space_id || "") ===
-                String(parent ? parent.space_id || "" : activeSpace),
+                String(space),
           )?.id || null,
         kind: categories.find((c) => c.id === kind)?.legacy_kind || "page",
-      });
+      };
+      const {page} = options.template
+        ? await api("create_from_template", { page:metadata,template_id:options.template })
+        : await api("save", metadata);
       created = page;
-      focusNewTitle.current = String(page.id);
+      if(options.open!==false)focusNewTitle.current = String(page.id);
       await loadList();
       if (options.open !== false)
         await openPage(String(page.id), false, false, !!options.newTab);
-    });
+    };
+    if(options.shortcut)await create();
+    else await perform(create);
     return created;
   }
   async function publish() {
@@ -1819,6 +1834,61 @@ export default function App() {
       );
     });
   }
+  async function reloadShortcuts() {
+    setShortcuts(await api<ShortcutList>("sidebar_shortcuts"));
+  }
+  useEffect(()=>{
+    if(!session?.authenticated){setShortcuts(emptyShortcuts);return;}
+    const controller=new AbortController();
+    void api<ShortcutList>("sidebar_shortcuts",undefined,{},controller.signal).then(result=>{
+      if(!controller.signal.aborted)setShortcuts(result);
+    }).catch(()=>{});
+    return ()=>controller.abort();
+  },[session?.authenticated,session?.csrf]);
+  async function saveShortcuts(items:SidebarShortcut[]) {
+    setShortcuts(await api<ShortcutList>("sidebar_shortcuts",{version:shortcuts.version,items}));
+    setShortcutsOpen(true);
+  }
+  async function showShortcutPage(page:Page, mode:SidebarShortcut["open"]) {
+    if(mode==="side"){
+      if(!document.dispatchEvent(new Event("feuillet:before-page-change",{cancelable:true}))||!await save()){
+        notify("Enregistre les modifications en cours avant d’ouvrir cette page.");return;
+      }
+      setSidebar(false);setShortcutPanel(page);
+    }else await openPage(page.id,false,false,mode==="tab");
+  }
+  async function openShortcutDatabase(id:string, action?:{kind:"newRecord"|"newForm";title:string}){
+    setSidebar(false);setDatabaseMode("manage");setDatabaseSearchTarget({id,action});
+    dbCallback.current=null;formCallback.current=null;
+    await showModal("databases");
+  }
+  async function runSidebarShortcut(item:SidebarShortcut) {
+    if(quickActionPending.current)return;
+    if(item.kind==="tool"){
+      const url=item.target==="clock"?"index.php?tool=clock":item.target==="wheel"?"index.php?wheels=1":mapsToolHref(activeSpace);
+      window.open(url,"_blank","noopener,noreferrer");return;
+    }
+    quickActionPending.current=true;setShortcutBusy(item.id);
+    try{
+      if(item.kind==="openPage"||item.kind==="newPage"){
+        const target=pages.find(page=>page.id===item.target);
+        if(item.target&&!target)throw new Error("La page de destination de ce raccourci est indisponible.");
+        if(item.kind==="openPage"&&target)await showShortcutPage(target,item.open);
+        if(item.kind==="newPage"){
+          if(item.space&&!spaces.some(space=>space.id===item.space))throw new Error("Le carnet de destination de ce raccourci est indisponible.");
+          const page=await createPage(target?.id||null,{title:item.title,space:item.space,
+            template:item.template,open:false,shortcut:true});
+          if(page){
+            if(item.open!=="side")focusNewTitle.current=page.id;
+            await showShortcutPage(page,item.open);
+          }
+        }
+      }else if(item.kind==="newDatabase"){
+        setSidebar(false);setShortcutDatabaseName(item.title);await showModal("shortcut-new-database");
+      }else await openShortcutDatabase(item.target,item.kind==="openDatabase"?undefined:{kind:item.kind,title:item.title});
+    }catch(e){notify((e as Error).message);}
+    finally{quickActionPending.current=false;setShortcutBusy("");}
+  }
   async function showSettings() {
     if (!(await save())) return;
     showModal("settings");
@@ -1828,6 +1898,7 @@ export default function App() {
       setModalError((e as Error).message);
     }
   }
+  useEffect(() => { updatePageFavicon(draft); }, [draft?.id, draft?.icon, draft?.icon_id]);
   useEffect(() => {
     const home = dashboard
       ? spaces.find((space) => String(space.id) === dashboardSpace)
@@ -2335,7 +2406,7 @@ export default function App() {
         }}
         style={themeStyle(displayAppearance)}
         data-theme={displayAppearance.mode || "light"}
-        className={`app-shell ${presentEdit ? "presentation-editor" : ""} ${focus ? "focus-mode" : ""} ${sidebarHidden ? "sidebar-collapsed" : ""} ${sidebar ? "sidebar-open" : ""} ${admin ? "admin-mode" : "public-mode"}`}
+        className={`app-shell ${presentEdit ? `presentation-editor ${presentEdit.kind==="quick"?"shortcut-embedded-editor":""}` : ""} ${focus ? "focus-mode" : ""} ${sidebarHidden ? "sidebar-collapsed" : ""} ${sidebar ? "sidebar-open" : ""} ${admin ? "admin-mode" : "public-mode"}`}
       >
         {sidebar && (
           <button
@@ -2424,6 +2495,9 @@ export default function App() {
             </details>
           )}
           <nav className="sidebar-navigation">
+            {admin && <SidebarShortcutNav items={shortcuts.items} scope={activeSpace} open={shortcutsOpen}
+              running={shortcutBusy} onToggle={()=>setShortcutsOpen(!shortcutsOpen)}
+              onRun={item=>void runSidebarShortcut(item)} />}
             {admin &&
               favorites.some((id) => pages.some((p) => String(p.id) === id)) && (
                 <div className="nav-section">
@@ -3409,6 +3483,7 @@ export default function App() {
               mode={databaseMode}
               initialDatabaseId={databaseMode === "manage" ? databaseSearchTarget?.id : undefined}
               initialRowId={databaseMode === "manage" ? databaseSearchTarget?.rowId : undefined}
+              initialAction={databaseMode === "manage" ? databaseSearchTarget?.action : undefined}
               onClose={() => setModal(null)}
               onChooseDatabase={(id) => {
                 dbCallback.current?.(id);
@@ -3422,6 +3497,27 @@ export default function App() {
           </div>
         </div>
       )}
+      {admin && shortcutPanel && <ShortcutPagePanel key={shortcutPanel.id} page={shortcutPanel} onClose={()=>{
+        const current=shortcutPanel;
+        setShortcutPanel(null);
+        void loadList();
+        if(draftRef.current?.id===current.id)void openPage(current.id,true,true);
+      }}/>}
+      {admin && modal === "shortcut-new-database" && <Modal title="Créer une base de données" onClose={()=>setModal(null)} closeDisabled={busy}>
+        <form className="modal-form" onSubmit={event=>{
+          event.preventDefault();
+          if(!shortcutDatabaseName.trim()||busy)return;
+          void perform(async()=>{
+            const {database}=await api<{database:{id:string}}>("db_create",{name:shortcutDatabaseName.trim()});
+            await openShortcutDatabase(database.id);
+          });
+        }}>
+          <label>Nom de la base<input value={shortcutDatabaseName} maxLength={160} required autoFocus
+            onChange={event=>setShortcutDatabaseName(event.target.value)} /></label>
+          {modalError&&<p className="form-error" role="alert">{modalError}</p>}
+          <button type="submit" className="primary-button" disabled={busy||!shortcutDatabaseName.trim()}>Créer la base</button>
+        </form>
+      </Modal>}
       {modal === "login" && (
         <Modal title="Connexion" onClose={() => setModal(null)}>
           <form className="modal-form" onSubmit={login}>
@@ -4313,6 +4409,8 @@ export default function App() {
                   <button className="small-button" onClick={() => showModal("categories")}><LayoutGrid size={16} /> Catégories du carnet actif</button>
                 </div>
               </>},
+              {id:"shortcuts",title:"Raccourcis",description:"Personnalise les actions qui apparaissent dans la barre latérale.",deferred:true,
+                content:<SidebarShortcutManager list={shortcuts} pages={pages} spaces={spaces} onSave={saveShortcuts} onReload={reloadShortcuts}/>},
               {id:"tools",title:"Session et corbeille",description:"Gérer ta connexion et retrouver les pages supprimées.",content:<div className="settings-utility-links">
                 <button className="small-button" onClick={() => showModal("trash")}><Trash2 size={16} /> Corbeille{trash.length ? ` (${trash.length})` : ""}</button>
                 <button className="small-button" onClick={() => void flushSettings().then((ok) => { if (ok) void logout(); })}><LogOut size={16} /> Se déconnecter</button>

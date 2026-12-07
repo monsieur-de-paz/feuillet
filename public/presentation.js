@@ -88,6 +88,7 @@
     slides = [...stage.querySelectorAll("[data-slide]")];
     index = active;
     document.title = view.title;
+    document.querySelector("link[data-feuillet-favicon]").href = view.querySelector("link[data-feuillet-favicon]").getAttribute("href");
     document.querySelector("[data-presentation-title]").textContent = view.querySelector("[data-presentation-title]").textContent;
     window.FeuilletReaderTheme?.setBase(view.body.getAttribute("style"), view.body.dataset.baseMode);
     toggleEditor(false);
@@ -111,7 +112,7 @@
       } else {
         edit.disabled = true;
         status("Enregistrement…");
-        editorFrame.contentWindow.postMessage({ type: "feuillet:presentation-save" }, location.origin);
+        editorFrame.contentWindow.postMessage({ type: "feuillet:embedded-save" }, location.origin);
         saveTimeout = setTimeout(() => {
           edit.disabled = false;
           status("L’enregistrement prend du temps. Réessaie.");
@@ -120,11 +121,11 @@
     };
     window.addEventListener("message", async event => {
       if (!editing || event.origin !== location.origin || event.source !== editorFrame.contentWindow) return;
-      if (event.data?.type === "feuillet:presentation-ready") {
+      if (event.data?.type === "feuillet:embedded-ready") {
         clearTimeout(saveTimeout);
         edit.disabled = false;
         status();
-      } else if (event.data?.type === "feuillet:presentation-saved") {
+      } else if (event.data?.type === "feuillet:embedded-saved") {
         clearTimeout(saveTimeout);
         if (!event.data.ok) {
           status(event.data.error);

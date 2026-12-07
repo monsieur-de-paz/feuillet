@@ -6,8 +6,10 @@ export function presentationEditorRequest() {
   const params = new URLSearchParams(location.search);
   const slide = params.get("present_edit");
   const page = params.get("page");
-  return window.parent !== window && page && slide !== null && /^\d{1,5}$/.test(slide)
-    ? { page, slide: Number(slide) }
+  if (window.parent === window || !page) return null;
+  if (params.get("quick_edit") === "1") return { page, slide: 0, kind: "quick" as const };
+  return slide !== null && /^\d{1,5}$/.test(slide)
+    ? { page, slide: Number(slide), kind: "presentation" as const }
     : null;
 }
 

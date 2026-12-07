@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 0.46.0 — 2026-12-08
+
+- Le favicon suit l’icône de la page dans l’éditeur et en lecture publique, y compris pendant la navigation. Les pages sans icône personnalisée affichent le logo de Feuillet.
+- Réglages → Raccourcis permet de configurer et de réorganiser les raccourcis qui apparaissent dans la barre latérale de chaque compte. Ils permettent d’ouvrir des pages ou des bases, de créer des pages à partir d’un modèle, des bases, des fiches et des formulaires, ou de lancer les outils de session.
+- Chaque raccourci peut avoir une icône, un nom et un carnet d’affichage. Les actions de création acceptent un titre initial. Les pages s’ouvrent dans l’onglet actif, un nouvel onglet de Feuillet ou un panneau latéral éditable.
+
 ## 0.45.0 — 2026-12-05
 
 - L’aperçu élève reproduit la lecture publique sur ordinateur ou téléphone et signale les changements en brouillon.

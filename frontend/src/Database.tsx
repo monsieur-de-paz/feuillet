@@ -3272,14 +3272,16 @@ function FormBuilder({
   onSaved,
   onClose,
   onDirtyChange,
+  initialName = "",
 }: {
   bundle: DatabaseBundle;
   form: DatabaseForm | null;
   onSaved: () => Promise<void>;
   onClose: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  initialName?: string;
 }) {
-  const [name, setName] = useState(form?.name || "");
+  const [name, setName] = useState(form?.name || initialName);
   const [fields, setFields] = useState<string[]>(form?.fields || []);
   const [published, setPublished] = useState(!!form?.public);
   const [dirty, setDirty] = useState(false);
@@ -3999,6 +4001,7 @@ export type DatabaseManagerProps = {
   initialDatabaseId?: string;
   initialFormId?: string;
   initialRowId?: string;
+  initialAction?: { kind: "newRecord" | "newForm"; title: string };
   onClose?: () => void;
   onChooseDatabase?: (id: string) => void;
   onChooseForm?: (id: string) => void;
@@ -4008,6 +4011,7 @@ export function DatabaseManager({
   initialDatabaseId,
   initialFormId,
   initialRowId,
+  initialAction,
   onClose,
   onChooseDatabase,
   onChooseForm,
@@ -4016,7 +4020,7 @@ export function DatabaseManager({
   const [selectedId, setSelectedId] = useState(initialDatabaseId || "");
   const [bundle, setBundle] = useState<DatabaseBundle | null>(null);
   const [tab, setTab] = useState<"records" | "properties" | "forms">(
-    initialFormId || mode === "form" ? "forms" : "records",
+    initialFormId || initialAction?.kind === "newForm" || mode === "form" ? "forms" : "records",
   );
   const [managerView, setManagerView] = useState<DatabaseViewConfiguration>({
     ...defaultDatabaseView,
@@ -4044,6 +4048,8 @@ export function DatabaseManager({
   );
   const initialFormOpened = useRef(false);
   const initialRowOpened = useRef(false);
+  const initialActionOpened = useRef(false);
+  const [formInitialName,setFormInitialName]=useState("");
   const managerRef = useRef<HTMLDivElement>(null);
   const [editorDirty, setEditorDirty] = useState(false);
   const [newRowValues, setNewRowValues] = useState<Record<string, CellValue>>(
@@ -4130,6 +4136,19 @@ export function DatabaseManager({
           properties: data.properties || [],
         };
         setBundle(normal);
+        if (initialAction && selectedId === initialDatabaseId && !initialActionOpened.current) {
+          initialActionOpened.current = true;
+          if (initialAction.kind === "newForm") {
+            setFormInitialName(initialAction.title);
+            setFormEditor(null);
+            setTab("forms");
+          } else {
+            const title = normal.properties.find(property => property.type === "title");
+            setNewRowValues(title ? { [title.id]: initialAction.title } : {});
+            setRowEditor(null);
+            setTab("records");
+          }
+        }
         if (initialRowId && !initialRowOpened.current) {
           const row = normal.rows.find((row) => row.id === initialRowId);
           if (row) {
@@ -4405,6 +4424,7 @@ export function DatabaseManager({
       !confirm("Remplacer l’éditeur en cours sans enregistrer ?")
     )
       return;
+    setFormInitialName("");
     setFormEditor(form);
     setEditorDirty(false);
   }
@@ -4848,6 +4868,7 @@ export function DatabaseManager({
                       key={formEditor?.id || "new"}
                       bundle={bundle}
                       form={formEditor}
+                      initialName={formInitialName}
                       onSaved={refreshChanged}
                       onDirtyChange={setEditorDirty}
                       onClose={() => setFormEditor(undefined)}

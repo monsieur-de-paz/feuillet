@@ -75,8 +75,18 @@ function page_template_action(string $action): never {
     $id=str_limit($input['page_id']??'',36);
     $pdo=db();$pdo->beginTransaction();$copy=null;
     try{
-        $page=get_page($id);
-        if($page['version']!==($input['version']??null))fail('La page a changé. Recharge-la avant d’appliquer le modèle.',409,'conflict');
+        $creating=$action==='create_from_template';
+        if($creating){
+            $draft=is_array($input['page']??null)?$input['page']:[];
+            $draft=array_intersect_key($draft,array_flip(['parent_id','space_id','category_id','title','kind']));
+            foreach(['parent_id','space_id','category_id'] as $key){
+                if(isset($draft[$key])&&(!is_string($draft[$key])||!preg_match('/\A[a-f0-9-]{36}\z/',$draft[$key])))
+                    fail('Destination de modèle invalide.');
+            }
+            $page=save_page($draft,false);
+            $id=$page['id'];
+        }else $page=get_page($id);
+        if(!$creating&&$page['version']!==($input['version']??null))fail('La page a changé. Recharge-la avant d’appliquer le modèle.',409,'conflict');
         foreach($page['content']['content']??[] as $node)
             if(($node['type']??'')!=='paragraph'||!empty($node['content']))fail('Un modèle s’applique à une page dont le contenu est vide.',409);
         $source=$model['page'];
@@ -92,6 +102,10 @@ function page_template_action(string $action): never {
             $patch['cover_position']=$source['cover_position'];
         }
         $result=save_page(array_replace($page,$patch),false);
+        if($creating&&$result['parent_id']){
+            publish_inherited_children($result['parent_id']);
+            $result=get_page($id);
+        }
         $pdo->commit();
         json_out(['page'=>$result]);
     }catch(Throwable $error){

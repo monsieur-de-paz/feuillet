@@ -104,6 +104,7 @@
               token: root.dataset.readerToken,
               root: root.dataset.readerRoot || "",
               title: parsed.title,
+              favicon: parsed.querySelector("link[data-feuillet-favicon]")?.getAttribute("href"),
               appearance: parsed.body.getAttribute("style") || "",
               mode: parsed.body.dataset.baseMode || "system",
               unavailable: response.status === 404,
@@ -167,6 +168,9 @@
       }
     }
     document.title = result.title;
+    document.querySelector("link[data-feuillet-favicon]")?.setAttribute(
+      "href", /^(?:favicon[.]svg$|page-icon[.]php[?]icon=|media[.]php[?]id=)/.test(result.favicon || "") ? result.favicon : "favicon.svg",
+    );
     window.FeuilletReaderTheme?.setBase(result.appearance, result.mode);
     window.scrollTo({
       top: Math.min(
