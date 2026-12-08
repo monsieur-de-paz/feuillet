@@ -10,6 +10,13 @@ import { ColoredTableCell, ColoredTableHeader } from "./table-formatting";
 import { TableControls } from "./TableControls";
 import { HtmlEmbed, WebVideo } from "./ExternalEmbed";
 import { MindMapBlock } from "./MindMapBlock";
+import {
+  COMPETENCY_BLOCK_TITLE,
+  insertCompetencies,
+  PageCompetenciesContext,
+  PedagogyCompetencies,
+  usePageCompetencies,
+} from "./PedagogyCompetencies";
 import { makeMap } from "./MindMap";
 import { MapBlock } from "./MapBlock";
 import { BlockMover, blockAtElement } from "./BlockMover";
@@ -80,6 +87,7 @@ import {
   Database as DatabaseIcon,
   ClipboardList,
   LayoutTemplate,
+  GraduationCap,
 } from "lucide-react";
 import {
   Callout,
@@ -171,6 +179,7 @@ type Props = {
   onRequest: (kind: EditorRequest, editor: Editor) => void;
   onReady?: (editor: Editor) => void;
   onTemplates?: () => void;
+  pedagogyEnabled?: boolean;
 };
 export default function CourseEditor({
   content,
@@ -179,8 +188,10 @@ export default function CourseEditor({
   onRequest,
   onReady,
   onTemplates,
+  pedagogyEnabled = false,
 }: Props) {
   const app = useApp();
+  const pageCompetencies = usePageCompetencies(admin && pedagogyEnabled, app.currentId);
   const [formatMenu, setFormatMenu] = useState<"transform" | "colors" | null>(
     null,
   );
@@ -248,6 +259,7 @@ export default function CourseEditor({
       ColoredTableCell,
       Highlight.configure({ multicolor: true }),
       Callout,
+      PedagogyCompetencies,
       Columns,
       Column,
       Details,
@@ -539,6 +551,14 @@ export default function CourseEditor({
           content: [{ type: "paragraph" }],
         }),
     },
+    ...(pageCompetencies.enabled ? [{
+      id: "pedagogy-competencies",
+      label: COMPETENCY_BLOCK_TITLE,
+      description: "Afficher les compétences reliées à cette page",
+      keywords: "competences competences-travaillees encadre programme scolaire pedagogie",
+      icon: <GraduationCap />,
+      run: (ed: Editor) => void insertCompetencies(ed, pageCompetencies.reload),
+    }] : []),
     {
       id: "quote",
       label: "Citation",
@@ -1641,7 +1661,9 @@ export default function CourseEditor({
             onRestoreFocus={() => editor?.view.focus()}
           />
         )}
-        <EditorContent editor={editor} />
+        <PageCompetenciesContext.Provider value={pageCompetencies}>
+          <EditorContent editor={editor} />
+        </PageCompetenciesContext.Provider>
         {admin && editor && <TableControls editor={editor} />}
       </div>
       {admin &&

@@ -5,6 +5,14 @@ require_once __DIR__.'/emoji-icons.php';
 function h(mixed $s): string { return htmlspecialchars(is_scalar($s)?(string)$s:'',ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); }
 function render_document(array $node,string $pageId='',bool $public=true): string {
     $t=$node['type']??'';$a=$node['attrs']??[];$children='';
+    if($t==='pedagogyCompetencies') {
+        $labels = pedagogy_block_attributes($a)['labels'];
+        if(!$labels) return '';
+        $icon = '<span class="pedagogy-competencies-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10 12 4 2 10l10 6 10-6v7M6 12.5V17c3 3 9 3 12 0v-4.5"/></svg></span>';
+        $chevron = '<svg class="pedagogy-competencies-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+        $items = implode('', array_map(fn($label)=>'<li>'.h($label).'</li>', $labels));
+        return '<details class="pedagogy-competencies" data-feuillet-competencies open><summary>'.$icon.'<strong>Compétences travaillées</strong>'.$chevron.'</summary><div class="pedagogy-competencies-body"><ul>'.$items.'</ul></div></details>';
+    }
     if($t==='toggleHeading'){
         $parts=$node['content']??[];$title=array_shift($parts);
         $indicator='<span class="toggle-heading-indicator" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m9 6 6 6-6 6"/></svg></span>';

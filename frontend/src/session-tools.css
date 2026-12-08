@@ -169,7 +169,7 @@
 .tool-opening { display:grid; min-height:100svh; place-items:center; font-size:14px; color:var(--muted); }
 .tool-launcher {
   display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr));
+  grid-template-columns:repeat(4,minmax(0,1fr));
   gap:clamp(10px,2.4vw,25px);
   padding:clamp(14px,4vw,36px);
   border-radius:19px;
@@ -192,6 +192,7 @@
 .tool-tile:hover,.tool-tile:focus-visible { background:var(--surface); border-color:var(--line); }
 .tool-tile:nth-child(2) { --tile-delay:40ms; }
 .tool-tile:nth-child(3) { --tile-delay:80ms; }
+.tool-tile:nth-child(4) { --tile-delay:120ms; }
 .tool-tile-icon {
   position:relative;
   display:grid;
@@ -212,6 +213,7 @@
 .tool-tile-icon > svg:last-child { position:absolute; top:10%; right:10%; width:14%; height:14%; opacity:.73; }
 .tool-tile-clock { --tile-a:#376bb1; --tile-b:#634092; --tile-shadow:#313f8b42; }
 .tool-tile-wheel { --tile-a:#bc5436; --tile-b:#912d64; --tile-shadow:#a5414842; }
+.tool-tile-pedagogy { --tile-a:#5a599d; --tile-b:#344c79; --tile-shadow:#454b8a42; }
 .tool-tile-maps { --tile-a:#24856a; --tile-b:#285799; --tile-shadow:#21676542; }
 .tool-tile strong { font-size:clamp(12px,2vw,16px); line-height:1.28; }
 .tool-tile small { color:var(--muted); font-size:12px; }
@@ -301,7 +303,7 @@
 .map-empty p { margin:0; }
 .map-library-picker .map-library-grid { max-height:min(53dvh,520px); overflow:auto; padding:2px; }
 @media(max-width:480px) {
-  .tool-launcher { gap:3px; padding-inline:7px; }
+  .tool-launcher { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; padding-inline:10px; }
   .tool-tile small { display:none; }
   .map-library-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
   .map-tile-body { padding:8px; }

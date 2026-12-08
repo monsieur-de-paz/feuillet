@@ -19,10 +19,10 @@ function write_backup(string $path): void {
     }
     $files=[];foreach(query('SELECT * FROM files')->fetchAll() as $f){$filePath=storage().'/files/'.$f['path'];if(!is_file($filePath)||!is_readable($filePath)||filesize($filePath)!==(int)$f['size'])fail('Fichier manquant ou incomplet : '.$f['name'],409,'backup_missing_file');$files[]=['id'=>$f['id'],'name'=>$f['name'],'mime'=>$f['mime'],'size'=>(int)$f['size'],'entry'=>'files/'.$f['id'],'attribution'=>json_decode($f['attribution']??'null',true)];$zip->addFile($filePath,'files/'.$f['id']);}
     $zip->addFile(FEUILLET_ROOT.'/public/reader.css','reader.css');
-    $manifest=encoded(['format'=>'feuillet-backup','version'=>3,'exported_at'=>now(),'pages'=>$pages,'files'=>$files,'spaces'=>list_spaces(),'settings'=>['public_home_id'=>public_home_status()['page_id'],'appearance'=>global_appearance(),'notebook'=>notebook_settings()],'categories'=>categories_list(false,true),'database_data'=>database_backup(),'page_templates'=>page_template_backups()]);
+    $manifest=encoded(['format'=>'feuillet-backup','version'=>3,'exported_at'=>now(),'pages'=>$pages,'files'=>$files,'spaces'=>list_spaces(),'settings'=>['public_home_id'=>public_home_status()['page_id'],'appearance'=>global_appearance(),'notebook'=>notebook_settings()],'categories'=>categories_list(false,true),'database_data'=>database_backup(),'page_templates'=>page_template_backups(),'pedagogy'=>pedagogy_backup()]);
     if(strlen($manifest)>16*1024*1024)fail('Le manifeste de sauvegarde dépasse 16 Mo.',413);
     $zip->addFromString('manifest.json',$manifest);
-    $zip->addFromString('LISEZ-MOI.txt',"Sauvegarde Feuillet\nmanifest.json contient les pages et les métadonnées. files/ contient les originaux (nom original dans le manifeste). html/ fournit une lecture de secours ; les liens internes et quiz nécessitent le logiciel. Importer cette archive dans Feuillet crée des copies privées et n'écrase rien. Les catégories, styles, modèles de pages, bases, propriétés, relations et réponses privées sont inclus. Les imports restent privés et les formulaires sont fermés avec de nouveaux liens. La configuration de connexion et le mot de passe ne sont pas exportés.\n");
+    $zip->addFromString('LISEZ-MOI.txt',"Sauvegarde Feuillet\nmanifest.json contient les pages et les métadonnées. files/ contient les originaux (nom original dans le manifeste). html/ fournit une lecture de secours ; les liens internes et quiz nécessitent le logiciel. Importer cette archive dans Feuillet crée des copies privées et n'écrase rien. Les catégories, styles, modèles de pages, bases, propriétés, relations, réponses privées et progressions pédagogiques sont inclus. Les imports restent privés et les formulaires sont fermés avec de nouveaux liens. La configuration de connexion et le mot de passe ne sont pas exportés.\n");
     if(!$zip->close())fail('Sauvegarde impossible. Vérifie l’espace disque disponible.',500);
     chmod($path,0600);
 }
@@ -125,13 +125,14 @@ function import_backup(?string $path=null,bool $verify=false,?Closure $afterVeri
         foreach($pageMap as $id){$p=row_page(query('SELECT * FROM pages WHERE id=?',[$id])->fetch());check_parent($p['parent_id'],$id);revision_save($p);}
         if(!empty($_POST['apply_settings'])&&array_key_exists('public_home_id',$manifest['settings']??[])){ $home=$manifest['settings']['public_home_id'];if($home!==null&&(!is_string($home)||!isset($pageMap[$home])))fail('Page d’accueil manquante dans l’archive.');public_home_store($home?$pageMap[$home]:null);}
         $templates=import_page_template_backups($manifest['page_templates']??[],$fileMap,$pageMap);
+        $pedagogyClasses=pedagogy_restore($manifest['pedagogy']??null,$pageMap,in_array($_POST['apply_settings']??false,[true,1,'1','true'],true));
         if($verify){
             $pdo->rollBack();
             foreach($createdPaths as $file)if(is_file($file))unlink($file);
         }else $pdo->commit();
         $zip->close();
         if($verify&&$afterVerification)$afterVerification();
-        json_out(['ok'=>true,'checked'=>$verify,'exported_at'=>$manifest['exported_at']??null,'rows'=>count($databaseMaps['rows']??[]),'templates'=>$templates,'pages'=>count($pageMap),'files'=>count($fileMap),'spaces'=>count($spaceMap),'categories'=>count($categoryMap),'databases'=>count($databaseMaps['databases']),'forms'=>count($databaseMaps['forms'])]);
+        json_out(['ok'=>true,'checked'=>$verify,'exported_at'=>$manifest['exported_at']??null,'rows'=>count($databaseMaps['rows']??[]),'templates'=>$templates,'pages'=>count($pageMap),'files'=>count($fileMap),'spaces'=>count($spaceMap),'categories'=>count($categoryMap),'databases'=>count($databaseMaps['databases']),'forms'=>count($databaseMaps['forms']),'pedagogy_classes'=>$pedagogyClasses]);
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();foreach($createdPaths as $path)if(is_file($path))unlink($path);$zip->close();throw $e;}
 }
 

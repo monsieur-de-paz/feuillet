@@ -1,0 +1,158 @@
+export type Status = "planned" | "completed" | "revisit";
+export type View = "progression" | "frise" | "programme" | "bilan";
+
+export type Competency = { id: string; label: string; description?: string };
+export type Section = { id: string; label: string; items: Competency[] };
+export type SectionDraft = {
+  id?: string;
+  label: string;
+  items: (Competency | { label: string })[];
+};
+export type ProgramSummary = {
+  id: string;
+  label: string;
+  track: string;
+  level: string;
+  subject: string;
+  source_url: string;
+  source_label: string;
+  resource_url?: string;
+  effective_from?: number | null;
+  effective_to?: number | null;
+  coverage?: "structured" | "reference";
+  detail_level?: "competencies" | "domains";
+  notes?: string;
+};
+export type Program = ProgramSummary & { sections: Section[] };
+export type Lesson = {
+  id: string;
+  title: string;
+  date: string | null;
+  notes: string;
+  status: Status;
+  page_ids: string[];
+  competency_ids: string[];
+  completed_at: string | null;
+};
+export type LessonDraft = Omit<Lesson, "id" | "completed_at"> & { id?: string };
+export type Classroom = {
+  id: string;
+  revision: number;
+  label: string;
+  school: string;
+  school_year: number;
+  program_id: string;
+  sessions: Lesson[];
+  custom_sections: Section[];
+};
+export type Resource = {
+  id: string;
+  title: string;
+  slug: string;
+  space_id: string;
+  location?: string;
+};
+export type Workspace = {
+  enabled: boolean;
+  classes: Classroom[];
+  programs: ProgramSummary[];
+  pages: Resource[];
+};
+
+export const statusLabel: Record<Status, string> = {
+  planned: "Prévue",
+  completed: "Faite",
+  revisit: "À reprendre",
+};
+export const coverageLabel = {
+  completed: "Travaillé",
+  revisit: "À reprendre",
+  planned: "Prévu",
+  uncovered: "À inscrire",
+};
+export const trackLabels: Record<string, string> = {
+  college: "Collège",
+  "lycee-general": "Lycée général",
+  sti2d: "STI2D",
+  stmg: "STMG",
+  but: "BUT",
+  bts: "BTS",
+};
+
+export function currentSchoolYear(now = new Date()) {
+  return now.getFullYear() - Number(now.getMonth() < 8);
+}
+
+export function schoolYearLabel(year: number) {
+  return `${year}–${year + 1}`;
+}
+
+export function dateLabel(date: string, short = false) {
+  const calendarOnly = date.length === 10;
+  return new Intl.DateTimeFormat("fr-FR", {
+    ...(short ? { day: "numeric", month: "short" } : { dateStyle: "long" }),
+    timeZone: calendarOnly ? "UTC" : "Europe/Paris",
+  }).format(new Date(calendarOnly ? `${date}T12:00:00Z` : date));
+}
+
+export function normalized(value: string) {
+  return value
+    .toLocaleLowerCase("fr-FR")
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "");
+}
+
+export function applicable(program: ProgramSummary, year: number) {
+  return (
+    (program.effective_from == null || year >= program.effective_from) &&
+    (program.effective_to == null || year <= program.effective_to)
+  );
+}
+
+export function sortedLessons(lessons: Lesson[]) {
+  return [...lessons].sort((a, b) => {
+    if (a.date === b.date) return 0;
+    if (!a.date) return 1;
+    if (!b.date) return -1;
+    return a.date.localeCompare(b.date);
+  });
+}
+
+export function lessonCoverage(sections: Section[], lessons: Lesson[]) {
+  const states = new Map<string, Status>();
+  const rank: Record<Status, number> = { planned: 1, completed: 2, revisit: 3 };
+  for (const lesson of lessons) {
+    for (const id of lesson.competency_ids) {
+      const previous = states.get(id);
+      if (!previous || rank[lesson.status] > rank[previous])
+        states.set(id, lesson.status);
+    }
+  }
+  const counts = {
+    completed: 0,
+    revisit: 0,
+    planned: 0,
+    uncovered: 0,
+    total: 0,
+  };
+  for (const item of sections.flatMap((section) => section.items)) {
+    counts[states.get(item.id) ?? "uncovered"] += 1;
+    counts.total += 1;
+  }
+  return { states, counts };
+}
+
+export function emptyLesson(): LessonDraft {
+  return {
+    title: "",
+    date: null,
+    notes: "",
+    status: "planned",
+    page_ids: [],
+    competency_ids: [],
+  };
+}
+
+export function resourceTitle(resource: Resource | undefined) {
+  return resource?.title.trim() || "Sans titre";
+}

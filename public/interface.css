@@ -3632,3 +3632,125 @@ body[style] .reader-page table :is(td,th)[data-cell-tone][data-cell-shade="stron
 @media print {
   [data-cell-tone] { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+
+.pedagogy-competencies {
+  --competencies-tone: var(--accent, #39795e);
+  margin: 18px 0;
+  padding: 0;
+  border: 1px solid var(--line, #dce5df);
+  border-color: color-mix(in srgb, currentColor 14%, transparent);
+  border-radius: 16px;
+  background: var(--surface, #fff);
+  background: color-mix(in srgb, var(--competencies-tone) 7%, var(--surface, #fff));
+  color: inherit;
+}
+
+.pedagogy-competencies > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 15px;
+  border-radius: inherit;
+  list-style: none;
+  cursor: pointer;
+  transition: background-color 200ms var(--ease-interface);
+}
+
+.pedagogy-competencies > summary::-webkit-details-marker { display: none; }
+.pedagogy-competencies > summary:hover {
+  background: color-mix(in srgb, var(--competencies-tone) 8%, transparent);
+}
+.pedagogy-competencies > summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+.pedagogy-competencies > summary strong {
+  font-size: .99em;
+  font-weight: 650;
+  letter-spacing: -.015em;
+  overflow-wrap: anywhere;
+}
+
+.pedagogy-competencies-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--competencies-tone);
+  background: color-mix(in srgb, var(--competencies-tone) 13%, transparent);
+}
+.pedagogy-competencies-chevron {
+  transform: rotate(0);
+  transition: transform 230ms var(--ease-interface);
+}
+.pedagogy-competencies[open] .pedagogy-competencies-chevron { transform: rotate(90deg); }
+
+.pedagogy-competencies .pedagogy-competencies-body {
+  padding: 0 16px 14px;
+  padding-inline-start: clamp(26px, 5vw, 58px);
+  font-size: .94em;
+}
+.pedagogy-competencies .pedagogy-competencies-body > ul {
+  margin: 0;
+  padding-inline-start: 1em;
+  overflow-wrap: anywhere;
+}
+.pedagogy-competencies .pedagogy-competencies-body > ul > li + li { margin-top: 5px; }
+.pedagogy-competencies .pedagogy-competencies-body > ul > li::marker { color: var(--competencies-tone); }
+
+.pedagogy-competencies-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  color: var(--muted, inherit);
+}
+.pedagogy-competencies-body > ul + .pedagogy-competencies-tools { margin-top: 12px; }
+.pedagogy-competencies .pedagogy-competencies-tools p {
+  flex: 0 0 100%;
+  margin: 0;
+}
+.pedagogy-competencies .pedagogy-competencies-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--line, #dce5df);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  color: var(--ink, inherit);
+  font: inherit;
+  font-size: .88em;
+  cursor: pointer;
+}
+.pedagogy-competencies .pedagogy-competencies-tools button:not(:disabled):hover {
+  border-color: var(--competencies-tone);
+}
+.pedagogy-competencies .pedagogy-competencies-tools button:disabled {
+  opacity: .7;
+  cursor: wait;
+}
+
+@supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+  @media (prefers-reduced-motion: no-preference) {
+    .pedagogy-competencies { interpolate-size: allow-keywords; }
+    .pedagogy-competencies::details-content {
+      block-size: 0;
+      opacity: 0;
+      overflow: clip;
+      transition: block-size 240ms var(--ease-interface), opacity 210ms ease, content-visibility 240ms allow-discrete;
+    }
+    .pedagogy-competencies[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pedagogy-competencies > summary, .pedagogy-competencies-chevron { transition: none; }
+}

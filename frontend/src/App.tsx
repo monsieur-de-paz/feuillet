@@ -7,7 +7,7 @@ import { PageComparison, type Revision } from "./PageComparison";
 import "./page-tools.css";
 import { PageSearch, type SearchResult } from "./PageSearch";
 import { MindMapLibrary } from "./MindMapLibrary";
-import { ToolLauncher, mapsToolHref } from "./ToolLauncher";
+import { ToolLauncher, mapsToolHref, pedagogyToolHref } from "./ToolLauncher";
 import type { MapData } from "./mind-map-model";
 import { LibraryNavigator } from "./LibraryNavigator";
 import { GlobalAppearanceControls } from "./Customization";
@@ -514,6 +514,24 @@ export default function App() {
   const savePromise = useRef<Promise<boolean> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const admin = !!session?.authenticated;
+  useEffect(() => {
+    if (!admin) return;
+    const controller = new AbortController();
+    const refresh = () => {
+      void api<{ enabled: boolean }>("pedagogy_status", undefined, {}, controller.signal)
+        .then(({ enabled }) => setSession((previous) => previous && previous.pedagogy_enabled !== enabled
+          ? { ...previous, pedagogy_enabled: enabled } : previous))
+        .catch(() => {});
+    };
+    const changed = (event: StorageEvent) => { if (event.key === "feuillet.pedagogy.changed") refresh(); };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("storage", changed);
+    return () => {
+      controller.abort();
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("storage", changed);
+    };
+  }, [admin]);
   useEffect(() => {
     if (!admin) return;
     const shortcut = (event: KeyboardEvent) => {
@@ -1285,7 +1303,7 @@ export default function App() {
         return;
       }
       const returnTool = new URLSearchParams(location.search).get("return_tool");
-      if (returnTool === "clock" || returnTool === "maps") {
+      if (returnTool === "clock" || returnTool === "maps" || returnTool === "pedagogy") {
         location.assign(`index.php?tool=${returnTool}`);
         return;
       }
@@ -3115,6 +3133,7 @@ export default function App() {
                   key={`${draft.id}-${admin ? "edit" : "read"}-${editorEpoch}`}
                   content={draft.content || emptyDoc}
                   admin={admin}
+                  pedagogyEnabled={!!session?.pedagogy_enabled}
                   onChange={(content) => updateDraft({ content })}
                   onTemplates={() => void showModal("page-templates")}
                   onRequest={(kind, editor) => void request(kind, editor)}
@@ -4415,6 +4434,8 @@ export default function App() {
                 <button className="small-button" onClick={() => showModal("trash")}><Trash2 size={16} /> Corbeille{trash.length ? ` (${trash.length})` : ""}</button>
                 <button className="small-button" onClick={() => void flushSettings().then((ok) => { if (ok) void logout(); })}><LogOut size={16} /> Se déconnecter</button>
               </div>},
+              {id:"pedagogy",title:"Module pédagogique",description:"Programme officiel, suivi par classe et compétences sur les pages.",content:
+                <div className="settings-utility-links"><p>Le module est {session?.pedagogy_enabled ? "actif" : "désactivé"}.</p><a className="small-button" href={pedagogyToolHref} target="_blank" rel="noopener">{session?.pedagogy_enabled ? "Ouvrir le module" : "Configurer le module"}<ExternalLink size={16} /></a></div>},
               {id:"accounts",title:"Comptes et accès",description:"Attribuer des droits aux utilisateurs et aux agents IA.",content:<a className="primary-button" href="comptes.php">Gérer les comptes</a>},
               {id:"appearance",title:"Apparence",description:"Couleurs, polices et présentation de vos pages.",content:<GlobalAppearanceControls value={appearance} onChange={patch=>void setAppearanceValues(patch,"global")} />},
               {id:"public",title:"Accueil public",description:"Choisissez ce que découvrent vos visiteurs.",content:<>            <PublicHomePanel

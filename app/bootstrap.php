@@ -3,7 +3,7 @@ declare(strict_types=1);
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 
-const FEUILLET_VERSION = '0.46.0';
+const FEUILLET_VERSION = '0.47.0';
 const FEUILLET_ROOT = __DIR__ . '/..';
 
 function cfg(): array {
@@ -115,14 +115,25 @@ function button_appearance(array $a): array {
     return ['buttonLabel'=>str_limit($a['buttonLabel']??'',120),'buttonStyle'=>in_array($a['buttonStyle']??null,['solid','soft','outline','minimal'],true)?$a['buttonStyle']:'soft','buttonSize'=>in_array($a['buttonSize']??null,['compact','regular','large'],true)?$a['buttonSize']:'regular'];
 }
 function button_classes(array $a): string { $value=button_appearance($a);return 'resource-button feuillet-action action-'.$value['buttonStyle'].' action-'.$value['buttonSize']; }
+function pedagogy_block_attributes(mixed $attributes): array {
+    $labels = is_array($attributes['labels'] ?? null) ? $attributes['labels'] : [];
+    $clean = [];
+    foreach(array_slice($labels, 0, 100) as $label) {
+        if(!is_string($label)) continue;
+        $label = str_limit(preg_replace('/\s+/u', ' ', $label), 600);
+        if($label !== '') $clean[] = $label;
+    }
+    return ['labels' => array_values(array_unique($clean))];
+}
 function normalize_doc(mixed $doc): array {
     if (!is_array($doc) || ($doc['type']??'') !== 'doc') fail('Document invalide.');
     $count=0; $walk=function($node,$depth) use (&$walk,&$count): array {
         if (!is_array($node) || ++$count>12000 || $depth>32) fail('Document trop complexe.');
-        $types=['doc','paragraph','text','heading','bulletList','orderedList','listItem','taskList','taskItem','blockquote','horizontalRule','hardBreak','codeBlock','table','tableRow','tableCell','tableHeader','callout','columns','column','details','toggleHeading','mapBlock','mindMap','pageLink','buttonLink','bookmark','fileBlock','webVideo','htmlEmbed','image','gallery','quiz','databaseView','formView'];
+        $types=['doc','paragraph','text','heading','bulletList','orderedList','listItem','taskList','taskItem','blockquote','horizontalRule','hardBreak','codeBlock','table','tableRow','tableCell','tableHeader','callout','pedagogyCompetencies','columns','column','details','toggleHeading','mapBlock','mindMap','pageLink','buttonLink','bookmark','fileBlock','webVideo','htmlEmbed','image','gallery','quiz','databaseView','formView'];
         if(!in_array($node['type']??'', $types, true)) fail('Type de bloc inconnu : '.str_limit($node['type']??'',40));
         if($node['type']==='mindMap'&&!isset($node['attrs']))fail('Carte mentale absente.');
         $out=['type'=>$node['type']];
+        if($node['type']==='pedagogyCompetencies') return $out+['attrs'=>pedagogy_block_attributes($node['attrs']??[])];
         if($node['type']==='text'){if(!is_string($node['text']??null))fail('Texte de bloc invalide.');$out['text']=$node['text'];}
         if(isset($node['attrs'])) {
             if(!is_array($node['attrs'])) fail('Attributs de bloc invalides.');
@@ -226,6 +237,7 @@ function row_page(array $row, bool $public=false): array {
     return page_credits($row);
 }
 function public_doc(array $doc): array {
+    if(($doc['type']??'')==='pedagogyCompetencies') return ['type'=>'pedagogyCompetencies','attrs'=>pedagogy_block_attributes($doc['attrs']??[])];
     if(($doc['type']??'')==='databaseView'&&!database_public(str_limit($doc['attrs']['dbId']??'',36)))return ['type'=>'paragraph'];
     if(($doc['type']??'')==='formView'){$id=str_limit($doc['attrs']['formId']??'',36);$f=query('SELECT is_public FROM collection_forms WHERE id=?',[$id])->fetch();if(!$f||!$f['is_public'])return ['type'=>'paragraph'];}
 

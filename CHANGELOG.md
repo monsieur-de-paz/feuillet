@@ -1,5 +1,14 @@
 # Historique des versions
 
+## 0.47.0 — 2026-12-08
+
+- Le module **Outils → Progression pédagogique** permet de préparer des séances, d’y associer des pages et des compétences, puis de les marquer comme faites pour chaque classe.
+- Les référentiels français suivent le cursus, le niveau et l’année scolaire. Au collège, des objectifs sont préremplis, dont les repères annuels de technologie en 5e, 4e et 3e. La 6e propose « Sciences et technologie ».
+- La frise affiche les séances de l’année. La duplication conserve la préparation et réinitialise leur état. Le bilan de classe s’imprime et s’enregistre en PDF.
+- Le bloc dépliable **Compétences travaillées** apparaît dans l’éditeur si le module est actif. Les visiteurs peuvent lire les libellés de la version publiée. Les suivis par classe restent privés et sont inclus dans les sauvegardes.
+
+[Guide et sources officielles](https://github.com/monsieur-de-paz/feuillet/blob/v0.47.0/docs/REFERENTIELS-PEDAGOGIQUES.md)
+
 ## 0.46.0 — 2026-12-08
 
 - Le favicon suit l’icône de la page dans l’éditeur et en lecture publique, y compris pendant la navigation. Les pages sans icône personnalisée affichent le logo de Feuillet.

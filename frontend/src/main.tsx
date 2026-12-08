@@ -14,6 +14,7 @@ import "./navigation-workspace.css";
 import { DatabaseProjection } from "./DatabaseProjection";
 import { SessionClock } from "./SessionClock";
 import { MapsWorkspace } from "./MapsWorkspace";
+import { PedagogyWorkspace } from "./PedagogyWorkspace";
 import "./session-tools.css";
 import { WheelWorkspace } from "./WheelWorkspace";
 import { PublicForm } from "./Database";
@@ -113,6 +114,10 @@ if (target)
       ) : document.body.dataset.feuilletTool === "maps" ? (
         <PublicFormScreen editorTool>
           <MapsWorkspace />
+        </PublicFormScreen>
+      ) : document.body.dataset.feuilletTool === "pedagogy" ? (
+        <PublicFormScreen editorTool>
+          <PedagogyWorkspace />
         </PublicFormScreen>
       ) : document.body.dataset.wheelWorkspace ? (
         <PublicFormScreen>

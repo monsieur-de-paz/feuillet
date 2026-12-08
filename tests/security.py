@@ -97,10 +97,12 @@ class Security(unittest.TestCase):
                 with closing(sqlite3.connect(integration.install/'storage'/'feuillet.sqlite')) as dbconn:
                     dbconn.execute("UPDATE files SET size=? WHERE id=?", (size, file_id))
                     dbconn.commit()
+        self.addCleanup(set_size,fresh['id'],fresh['size'])
+        self.addCleanup(set_size,uploaded['id'],uploaded['size'])
         set_size(fresh['id'],209715198)
         self.ok(b.upload('form_upload','dépassement.txt',b'four','text/plain',{'token':form['token']}),413)
         self.assertNotIn('dépassement.txt',[f['name'] for f in self.ok(self.admin.api('files'))['files']])
-        set_size(fresh['id'],5)
+        set_size(fresh['id'],fresh['size'])
         set_size(uploaded['id'],1073741817)
         blocked=self.ok(b.upload('form_upload','quota-total.txt',b'four','text/plain',{'token':form['token']}),413)
         self.assertIn('limite totale',blocked['error'])

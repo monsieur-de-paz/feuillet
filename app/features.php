@@ -4,6 +4,7 @@ require_once __DIR__."/theme-colors.php";
 require_once __DIR__."/customization.php";
 require_once __DIR__."/notebooks.php";
 require_once __DIR__."/accounts.php";
+require_once __DIR__."/pedagogy.php";
 if(is_file(__DIR__."/databases.php"))require_once __DIR__."/databases.php";
 
 function page_templates_schema(PDO $pdo): void {
@@ -14,7 +15,7 @@ function page_templates_schema(PDO $pdo): void {
 }
 
 function migrate_schema(PDO $pdo): void {
-    try { if($pdo->query("SELECT value FROM app_settings WHERE name='schema_version'")->fetchColumn()==='3'){if(function_exists('databases_schema'))databases_schema($pdo);access_accounts_schema($pdo);page_templates_schema($pdo);migrate_notebooks($pdo);return;} } catch(PDOException) {}
+    try { if($pdo->query("SELECT value FROM app_settings WHERE name='schema_version'")->fetchColumn()==='3'){if(function_exists('databases_schema'))databases_schema($pdo);access_accounts_schema($pdo);page_templates_schema($pdo);pedagogy_schema($pdo);migrate_notebooks($pdo);return;} } catch(PDOException) {}
     $mysql=$pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql';$suffix=$mysql?' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4':'';
     $pdo->exec("CREATE TABLE IF NOT EXISTS spaces (id VARCHAR(36) PRIMARY KEY,name VARCHAR(120) NOT NULL,icon VARCHAR(64) NOT NULL,sort_order INTEGER NOT NULL DEFAULT 0)$suffix");
     $pdo->exec("CREATE TABLE IF NOT EXISTS app_settings (name VARCHAR(80) PRIMARY KEY,value TEXT NOT NULL)$suffix");
@@ -32,7 +33,7 @@ function migrate_schema(PDO $pdo): void {
         $published=$page['published']?json_decode($page['published'],true):null;if($published){$published['category_id']=$category;}
         $pdo->prepare('UPDATE pages SET category_id=?,published=? WHERE id=?')->execute([$category,$published?encoded($published):null,$page['id']]);
     }
-    if(function_exists('databases_schema'))databases_schema($pdo);access_accounts_schema($pdo);page_templates_schema($pdo);
+    if(function_exists('databases_schema'))databases_schema($pdo);access_accounts_schema($pdo);page_templates_schema($pdo);pedagogy_schema($pdo);
     migrate_notebooks($pdo);
     $pdo->exec($mysql?"INSERT INTO app_settings (name,value) VALUES ('schema_version','3') ON DUPLICATE KEY UPDATE value='3'":"INSERT INTO app_settings (name,value) VALUES ('schema_version','3') ON CONFLICT(name) DO UPDATE SET value='3'");
 }
@@ -161,6 +162,12 @@ function markdown_document(string $text): array {
 }
 function markdown_node(array $node): string {
     $type=$node['type']??'';$a=$node['attrs']??[];$children=implode('',array_map('markdown_node',$node['content']??[]));
+    if($type==='pedagogyCompetencies'){
+        $labels=pedagogy_block_attributes($a)['labels'];
+        $escape=['\\'=>'\\\\','*'=>'\\*','_'=>'\\_','`'=>'\\`','['=>'\\[',']'=>'\\]','~'=>'\\~'];
+        $lines=array_map(fn($label)=>'- '.strtr(htmlspecialchars($label,ENT_NOQUOTES|ENT_SUBSTITUTE,'UTF-8'),$escape),$labels);
+        return $lines ? "### Compétences travaillées\n\n".implode("\n",$lines)."\n\n" : '';
+    }
     if($type==='text'){$text=$node['text']??'';foreach($node['marks']??[] as $mark)$text=match($mark['type']){'bold'=>'**'.$text.'**','italic'=>'*'.$text.'*','strike'=>'~~'.$text.'~~','code'=>'`'.$text.'`','link'=>'['.$text.']('.safe_url($mark['attrs']['href']??'').')',default=>$text};return $text;}
     if(in_array($type,['bulletList','orderedList','taskList'],true)){$lines=[];$number=(int)($a['start']??1);foreach($node['content']??[] as $item){$parts=$item['content']??[];$first=array_shift($parts);$body=trim(markdown_node($first??['type'=>'paragraph']));$prefix=$type==='orderedList'?($number++).'. ':'- ';if($type==='taskList')$prefix.=!empty($item['attrs']['checked'])?'[x] ':'[ ] ';$line=$prefix.$body;foreach($parts as $part)$line.="\n".preg_replace('/^/m','  ',rtrim(markdown_node($part)));$lines[]=$line;}return implode("\n",$lines)."\n\n";}
     if($type==='table'){$rows=[];foreach($node['content']??[] as $i=>$row){$cells=array_map(fn($cell)=>str_replace(['|',"\n"],['\\|',' '],trim(markdown_node($cell))),$row['content']??[]);$rows[]='| '.implode(' | ',$cells).' |';if($i===0)$rows[]='| '.implode(' | ',array_fill(0,count($cells),'---')).' |';}return implode("\n",$rows)."\n\n";}

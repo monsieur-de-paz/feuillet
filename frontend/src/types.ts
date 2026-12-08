@@ -52,6 +52,7 @@ export type FileRecord = {
 export type Session = {
   authenticated: boolean;
   owner?: boolean;
+  pedagogy_enabled?: boolean;
   csrf: string;
   name: string;
   installed: boolean;

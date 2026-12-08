@@ -6,22 +6,23 @@ function api_dispatch(string $action): never {
     start_session();
     $method=$_SERVER['REQUEST_METHOD']??'GET';
     if(str_starts_with($action,'update_')){require_once __DIR__.'/updates.php';updates_dispatch($action,$method);}
+    if(str_starts_with($action,'pedagogy_'))pedagogy_dispatch($action,$method);
     if(function_exists('database_dispatch'))database_dispatch($action,$method);
     $postActions=['sidebar_shortcuts','create_from_template','save_page_template','apply_page_template','delete_page_template','restore_history_change','backup_create','backup_verify','backup_restore','backup_delete','blocks_copy','blocks_transfer','blocks_restore','login','logout','save','publish','visibility','duplicate','trash','restore','move','restore_revision','upload','import','quiz','spaces','save_space','delete_space','settings','rename_file','link_preview','image_import','import_markdown','import_document','save_category','delete_category','restore_category','homepage','public_home','save_share_path','video_resolve'];
     if(in_array($action,$postActions,true)&&!(in_array($action,['spaces','settings','public_home','sidebar_shortcuts'],true)&&$method==='GET')) {if($method!=='POST')fail('Méthode non autorisée.',405);csrf();}
     elseif($method!=='GET')fail('Méthode non autorisée.',405);
-    if($action==='session')json_out(['authenticated'=>admin(),'owner'=>owner(),'csrf'=>$_SESSION['csrf'],'name'=>notebook_settings()['title'],'installed'=>true,'version'=>FEUILLET_VERSION]);
+    if($action==='session')json_out(['authenticated'=>admin(),'owner'=>owner(),'csrf'=>$_SESSION['csrf'],'name'=>notebook_settings()['title'],'installed'=>true,'version'=>FEUILLET_VERSION,'pedagogy_enabled'=>admin()&&pedagogy_enabled()]);
     if($action==='login'){
         $in=json_in();
         if (is_string($in['login']??null) && trim($in['login'])!=='') {
             access_browser_login(str_limit($in['login'],49),is_string($in['password']??null)?$in['password']:'');
-            if (admin()) json_out(['authenticated'=>true,'owner'=>false,'csrf'=>$_SESSION['csrf'],'name'=>notebook_settings()['title']]);
+            if (admin()) json_out(['authenticated'=>true,'owner'=>false,'csrf'=>$_SESSION['csrf'],'name'=>notebook_settings()['title'],'pedagogy_enabled'=>pedagogy_enabled()]);
             json_out(['authenticated'=>false,'scoped_account'=>true,'csrf'=>$_SESSION['csrf']]);
         }
         limit_rate('login',10,900);
         if(!is_string($in['password']??null)||!password_verify($in['password'],cfg()['password_hash']))fail('Mot de passe incorrect.',401,'invalid_password');
         session_regenerate_id(true);$_SESSION=[];$_SESSION['admin']=true;$_SESSION['last_seen']=time();$_SESSION['csrf']=bin2hex(random_bytes(32));
-        json_out(['authenticated'=>true,'owner'=>true,'csrf'=>$_SESSION['csrf'],'name'=>notebook_settings()['title']]);
+        json_out(['authenticated'=>true,'owner'=>true,'csrf'=>$_SESSION['csrf'],'name'=>notebook_settings()['title'],'pedagogy_enabled'=>pedagogy_enabled()]);
     }
     if($action==='logout'){$_SESSION=[];session_regenerate_id(true);$_SESSION['csrf']=bin2hex(random_bytes(32));json_out(['authenticated'=>false,'csrf'=>$_SESSION['csrf']]);}
     if(!admin()&&in_array($action,['pages','spaces','categories','search','page','render'],true))reader_scope_request(str_limit($_GET['id']??'',190));

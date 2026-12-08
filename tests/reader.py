@@ -78,4 +78,30 @@ class Reader(unittest.TestCase):
   for client in [self.admin,self.visitor]:
    html=self.ok(client.request('index.php?page='+public['id']+'&read=1&edit=0&reader-direct=1')).decode()
    self.assertIn('PUBLIC_DIRECT_RECOVERY',html);self.assertNotIn('assets/app.js',html)
+ def test_09_pedagogy_block_uses_only_published_labels(self):
+  self.ok(self.admin.api('settings', {'notebook':{'auto_publish':False}}))
+  block = {
+   'type':'pedagogyCompetencies',
+   'attrs':{'labels':['  Observer\n un objet <technique> ', 'Observer un objet <technique>', None], 'className':'CLASSE_PRIVEE', 'status':'TERMINE'},
+   'content':[{'type':'paragraph','content':[{'type':'text','text':'DONNEES_PRIVÉES'}]}],
+  }
+  page = self.page('Compétences du TP', [block, {'type':'pedagogyCompetencies'}])
+  stored = page['content']['content']
+  self.assertEqual(stored[0], {'type':'pedagogyCompetencies','attrs':{'labels':['Observer un objet <technique>']}})
+  self.assertEqual(stored[1]['attrs'], {'labels':[]})
+  page = self.publish(page)
+  state = self.state(page)
+  self.assertEqual(state['html'].count('data-feuillet-competencies'), 1)
+  self.assertIn('<li>Observer un objet &lt;technique&gt;</li>', state['html'])
+  for private in ['CLASSE_PRIVEE', 'TERMINE', 'DONNEES_PRIVÉES']:
+   self.assertNotIn(private, state['html'])
+  exported = self.ok(self.admin.request('api.php?action=export_markdown&id='+page['id'])).decode()
+  self.assertIn('### Compétences travaillées\n\n- Observer un objet &lt;technique&gt;', exported)
+  block['attrs'] = {'labels':['Comparer plusieurs objets']}
+  page = self.ok(self.admin.api('save', {**page, 'content':{'type':'doc','content':[block]}}))['page']
+  self.assertEqual(self.state(page, state['token']), {'token':state['token']})
+  page = self.publish(page)
+  changed = self.state(page, state['token'])
+  self.assertNotEqual(changed['token'], state['token'])
+  self.assertIn('<li>Comparer plusieurs objets</li>', changed['html'])
 if __name__=='__main__':unittest.main(argv=[__file__,*h.REMAINING],verbosity=2)
