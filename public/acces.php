@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 require_once __DIR__.'/update-guard.php';
 require_once __DIR__.'/../app/bootstrap.php';
-headers_secure();
+require_once __DIR__.'/../app/feedback.php';
+headers_secure(feedback_destination());
 header('X-Robots-Tag: noindex');
 if (!installed()) { header('Location: setup.php'); exit; }
 start_session();
@@ -40,7 +41,7 @@ function access_form_fields(array $page,string $csrf): string {
 }
 ?>
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mes accès — Feuillet</title><link rel="stylesheet" href="reader.css"><link rel="stylesheet" href="accounts.css"></head>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mes accès — Feuillet</title><link rel="stylesheet" href="reader.css"><link rel="stylesheet" href="accounts.css"><?php feedback_assets('accès délégué');?></head>
 <body class="access-body">
 <header class="access-header"><a href="index.php"><?=h(notebook_settings()['title'])?></a>
 <form method="post"><input type="hidden" name="csrf" value="<?=h($csrf)?>"><input type="hidden" name="action" value="logout"><button>Se déconnecter</button></form></header>

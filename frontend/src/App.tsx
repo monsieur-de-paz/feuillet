@@ -4436,6 +4436,10 @@ export default function App() {
               </div>},
               {id:"pedagogy",title:"Module pédagogique",description:"Programme officiel, suivi par classe et compétences sur les pages.",content:
                 <div className="settings-utility-links"><p>Le module est {session?.pedagogy_enabled ? "actif" : "désactivé"}.</p><a className="small-button" href={pedagogyToolHref} target="_blank" rel="noopener">{session?.pedagogy_enabled ? "Ouvrir le module" : "Configurer le module"}<ExternalLink size={16} /></a></div>},
+              ...(session?.owner && document.body.dataset.feedbackInboxHref ? [{
+                id:"feedback",title:"Demandes",description:"Retours reçus depuis toutes les installations de Feuillet.",
+                content:<a className="primary-button" href={document.body.dataset.feedbackInboxHref}>Ouvrir les demandes</a>,
+              }] : []),
               {id:"accounts",title:"Comptes et accès",description:"Attribuer des droits aux utilisateurs et aux agents IA.",content:<a className="primary-button" href="comptes.php">Gérer les comptes</a>},
               {id:"appearance",title:"Apparence",description:"Couleurs, polices et présentation de vos pages.",content:<GlobalAppearanceControls value={appearance} onChange={patch=>void setAppearanceValues(patch,"global")} />},
               {id:"public",title:"Accueil public",description:"Choisissez ce que découvrent vos visiteurs.",content:<>            <PublicHomePanel

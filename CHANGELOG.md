@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 0.48.0 — 2026-12-09
+
+- Le bouton flottant **Donner un retour** permet de signaler un bug, de proposer une évolution ou de signaler une faute d’orthographe depuis n’importe quelle installation de Feuillet.
+- Les rapports de bug et les idées incluent les informations techniques affichées avant l’envoi. Les bugs peuvent inclure une capture d’écran avec un aperçu et une commande pour la retirer.
+- Les demandes sont envoyées au mainteneur sur `cours.sandrodepaz.fr`. La boîte de réception privée permet au propriétaire de filtrer les demandes, de changer leur état et de copier une sélection en Markdown.
+
+[Guide des retours utilisateurs](https://github.com/monsieur-de-paz/feuillet/blob/v0.48.0/docs/RETOURS.md)
+
 ## 0.47.0 — 2026-12-08
 
 - Le module **Outils → Progression pédagogique** permet de préparer des séances, d’y associer des pages et des compétences, puis de les marquer comme faites pour chaque classe.
