@@ -42,9 +42,20 @@ class Design(unittest.TestCase):
  def test_02_closed_enums_and_plain_text(self):
   db,name,group,form=self.fixture()
   for cfg in [{'template':'<script>'},{'animation':'evil'},{'accent':'red;display:none'},{'font':'url(x)'},{'submitLabel':''},{'successTitle':'a'*301},{'questions':{name['id']:{'required':'false'}}},{'coverId':'javascript:alert(1)'}]:self.ok(self.admin.api('form_save',{**form,'config':cfg}),400)
-  form=self.save(form,{'introText':'<img src=x onerror=alert(1)>','openLabel':'Rendre mon travail'})
-  page=self.ok(self.admin.api('save',{'title':'Lien','content':{'type':'doc','content':[{'type':'formView','attrs':{'formId':form['id'],'buttonLabel':'Je dépose mon projet'}}]}}))['page'];self.ok(self.admin.api('publish',{'id':page['id'],'version':page['version']}))
-  html=self.ok(self.visitor.request('index.php?page='+page['id']+'&read=1')).decode();self.assertIn('Je dépose mon projet',html);self.assertIn('&lt;img',html);self.assertNotIn('<img src=x',html)
+ def test_compact_invitation_keeps_form_details_on_the_form(self):
+  db,name,group,form=self.fixture()
+  form=self.save(form,{'cardEyebrow':'Ancienne étiquette','introText':'<img src=x onerror=alert(1)>','cardNote':'Ancienne note','openLabel':'Rendre mon travail','questions':{name['id']:{'label':'Nom affiché sur le formulaire'}}})
+  page=self.ok(self.admin.api('save',{'title':'Lien','content':{'type':'doc','content':[{'type':'formView','attrs':{'formId':form['id'],'buttonLabel':'Je dépose mon projet','buttonStyle':'outline','buttonSize':'large'}}]}}))['page'];self.ok(self.admin.api('publish',{'id':page['id'],'version':page['version']}))
+  for mode in ('read=1','present=1'):
+   with self.subTest(mode=mode):
+    html=self.ok(self.visitor.request('index.php?page='+page['id']+'&'+mode)).decode()
+    card=html.split('<section class="embedded-form form-invitation">',1)[1].split('</section>',1)[0]
+    for expected in ('icons.svg#clipboard-list','<h2>Envoi</h2>','action-outline action-large','Je dépose mon projet','?form='+form['token'],'Réponses et fichiers privés · Seul l’administrateur peut les consulter.'):
+     self.assertIn(expected,card)
+    for omitted in ('Ancienne étiquette','Ancienne note','onerror','Nom affiché sur le formulaire','<ul','<p>'):
+     self.assertNotIn(omitted,card)
+  actual_form=self.ok(self.visitor.api('form_get',query='&token='+form['token']))['form']
+  self.assertEqual(actual_form['config']['questions'][name['id']]['label'],'Nom affiché sur le formulaire')
   page=self.ok(self.admin.api('save',{'title':'Zero','content':{'type':'doc','content':[{'type':'formView','attrs':{'formId':form['id'],'buttonLabel':'0'}}]}}))['page'];self.ok(self.admin.api('publish',{'id':page['id'],'version':page['version']}));html=self.ok(self.visitor.request('index.php?page='+page['id']+'&read=1')).decode();self.assertIn('>0 <span aria-hidden=',html)
  def test_03_cover_publication_and_copy_remapping(self):
   db,name,group,form=self.fixture();png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=')
@@ -62,7 +73,7 @@ class Design(unittest.TestCase):
  def test_04_grouping_projection_and_public_view_permissions(self):
   db,name,group,form=self.fixture()
   for label,g in [('Un','A'),('Deux','A'),('Trois','B')]:self.ok(self.admin.api('row_save',{'db_id':db['id'],'values':{name['id']:label,group['id']:g},'visibility':'public'}))
-  result=self.ok(self.admin.api('db_projection',query='&id='+db['id']+'&group='+group['id']));self.assertEqual(sorted(r['groupValue'] for r in result['rows']),['A','A','B']);self.assertEqual(result['columns'],[name['id']]);self.ok(self.visitor.api('db_projection',query='&id='+db['id']+'&group='+group['id']),401)
+  result=self.ok(self.admin.api('db_projection',query='&id='+db['id']+'&group='+group['id']));self.assertEqual(sorted(r['groupValue'] for r in result['rows']),['A','A','B']);self.assertEqual(result['columns'],[name['id'],'feuillet-created-at']);self.ok(self.visitor.api('db_projection',query='&id='+db['id']+'&group='+group['id']),401)
   other=self.fixture();self.ok(self.admin.api('db_projection',query='&id='+db['id']+'&group='+other[1]['id']),400)
   db=self.ok(self.admin.api('db_save',{**db,'visibility':'public'}))['database']
   page=self.ok(self.admin.api('save',{'title':'Grouped','content':{'type':'doc','content':[{'type':'databaseView','attrs':{'dbId':db['id'],'viewConfig':{'layout':'table','groupBy':group['id']}}}]}}))['page'];self.ok(self.admin.api('publish',{'id':page['id'],'version':page['version']}))

@@ -36,15 +36,18 @@ form.public-database-form.form-page { max-width:740px; padding:0; background:tra
 .skeleton-input { height:50px; }
 .skeleton-button { height:50px;width:100%;margin-top:40px; }
 .form-noscript { text-align:center;padding:20px; }
-body[style] .embedded-form.form-invitation,.embedded-form.form-invitation { display:flex;gap:22px;padding:28px;border-radius:20px;background:var(--surface,#fff);border:1px solid var(--line,#ddd);margin:26px 0; }
-.form-invitation-symbol { width:50px;height:50px;flex:0 0 50px; }
-.form-invitation-symbol svg { width:24px;height:24px; }
-.form-invitation-body { min-width:0;flex:1; }
-.form-invitation h2 { margin:0 0 10px;font-size:24px;line-height:1.3;letter-spacing:-.025em; }
-.form-invitation p { color:var(--muted);font-size:14px;margin:0 0 18px; }
-.form-invitation .form-fields-preview { display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:0 0 24px; }
-.form-invitation .form-fields-preview li { border:1px solid var(--line,#ddd);background:var(--surface-muted,#f7f7f5);border-radius:8px;padding:6px 10px;font-size:11px;color:var(--muted);margin:0; }
-.form-private-note { display:block;color:var(--muted);font-size:11px;line-height:1.7;margin-top:16px; }
+body[style] .embedded-form.form-invitation,.embedded-form.form-invitation {
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:14px;
+  padding:18px;border-radius:18px;background:var(--surface,#fff);border:1px solid var(--line,#ddd);margin:24px 0;
+}
+.form-invitation-symbol { width:42px;height:42px; }
+.form-invitation-symbol svg { width:21px;height:21px; }
+.form-invitation-main { display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px; }
+.form-invitation .form-invitation-main h2 {
+  flex:1 1 14rem;margin:0;min-width:0;font-size:clamp(17px,2.1vw,21px);line-height:1.3;letter-spacing:-.025em;overflow-wrap:anywhere;
+}
+.form-invitation .form-invitation-main .resource-button.feuillet-action { margin:0; }
+.form-private-note { display:block;color:var(--muted,var(--page-text,#545650));font-size:12px;line-height:1.5;margin-top:8px; }
 .button-appearance-fields { display:flex;flex-wrap:wrap;align-items:end;gap:16px;padding:16px 0; }
 .button-appearance-fields>label { display:grid;gap:8px;min-width:130px;font-size:12px; }
 .button-appearance-fields>.feuillet-action { pointer-events:none; }
@@ -62,7 +65,21 @@ body[style] .embedded-form.form-invitation,.embedded-form.form-invitation { disp
 .feuillet-action:focus-visible { outline:2px solid var(--accent,#38795d);outline-offset:4px; }
 @keyframes form-shimmer { to { transform:translateX(100%); } }
 @keyframes form-arrive { from { opacity:.4;transform:translateY(8px); } to { opacity:1;transform:none; } }
-@media(max-width:600px) { .form-page { width:calc(100% - 28px);margin:30px auto 45px; }.form-heading { padding-bottom:24px; }.form-sheet { padding:22px 18px;border-radius:18px; }.form-question { gap:10px; }.form-question-number { flex-basis:20px; }.embedded-form.form-invitation,body[style] .embedded-form.form-invitation { padding:22px 18px;gap:14px;flex-direction:column; }.form-invitation .feuillet-action { width:100%; }.button-appearance-fields>label { flex:1; }.public-database-form .form-sheet :is(input,textarea) { font-size:16px; } }
+@media(max-width:600px) {
+  .form-page { width:calc(100% - 28px);margin:30px auto 45px; }
+  .form-heading { padding-bottom:24px; }
+  .form-sheet { padding:22px 18px;border-radius:18px; }
+  .form-question { gap:10px; }
+  .form-question-number { flex-basis:20px; }
+  .embedded-form.form-invitation,body[style] .embedded-form.form-invitation { padding:14px;gap:10px; }
+  .form-invitation-symbol { width:34px;height:34px;align-self:center; }
+  .form-invitation-body,.form-invitation-main { display:contents; }
+  .form-invitation .form-invitation-main h2 { align-self:center; }
+  .form-invitation .feuillet-action,.form-invitation .form-private-note { grid-column:1 / -1; }
+  .form-invitation .form-private-note { margin-top:0; }
+  .button-appearance-fields>label { flex:1; }
+  .public-database-form .form-sheet :is(input,textarea) { font-size:16px; }
+}
 @media(prefers-reduced-motion:reduce) { .skeleton-piece::after,.form-success-orbit { animation:none; }a.feuillet-action,.feuillet-action { transition:none!important;transform:none!important; } }
 @media print { .form-invitation .feuillet-action { display:none!important; } }
 .form-skeleton>.sr-only { position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0; }

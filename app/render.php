@@ -209,11 +209,16 @@ function render_form_view(string $id,bool $public,array $appearance=[]): string 
     // Force the published reference gate even when an admin reads the public version.
     if($public){$record=query('SELECT is_public FROM collection_forms WHERE id=?',[$id])->fetch();if(!$record||!(bool)$record['is_public']||!database_node_reference('formView',$id))return '<section class="embedded-form reader-embed-unavailable"><p>Ce formulaire n’est pas disponible.</p></section>';}
     try{$bundle=database_form_get($id);}catch(Throwable){return '<section class="embedded-form reader-embed-unavailable"><p>Ce formulaire n’est pas disponible.</p></section>';}
-    $form=$bundle['form'];$design=$form['config']??form_design_defaults();$title='<h2>'.h($form['name']).'</h2>';
+    $form=$bundle['form'];$title='<h2>'.h($form['name']).'</h2>';
     if(empty($form['public']))return '<section class="embedded-form">'.$title.'<p>Ce formulaire est privé. Ouvre ses réglages pour activer le partage.</p></section>';
-    $link='index.php?form='.rawurlencode($form['token']);$fields='';foreach($form['fields'] as $id)foreach($bundle['properties'] as $property)if($property['id']===$id)$fields.='<li>'.h(($design['questions'][$property['id']]['label']??'')!==''?$design['questions'][$property['id']]['label']:$property['name']).(!empty($design['questions'][$property['id']]['required']??$property['required'])?' <span aria-label="obligatoire">*</span>':'').'</li>';
-    return '<section class="embedded-form form-invitation"><div class="form-invitation-symbol" aria-hidden="true">'.render_feuillet_icon('lucide:clipboard-list').'</div><div class="form-invitation-body"><span class="form-eyebrow">'.h($design['cardEyebrow']).'</span>'.$title.'<p>'.h($design['introText']).'</p>'.($fields?'<ul class="form-fields-preview">'.$fields.'</ul>':'').'<a class="'.h(button_classes($appearance)).'" href="'.h($link).'">'.h(($appearance['buttonLabel']??'')!==''?$appearance['buttonLabel']:$design['openLabel']).' <span aria-hidden="true">↗</span></a><small class="form-private-note">'.h($design['cardNote']).'</small><noscript><p>JavaScript est nécessaire pour envoyer les réponses et les pièces jointes.</p></noscript></div></section>';
-
+    $design=$form['config']??form_design_defaults();
+    $link='index.php?form='.rawurlencode($form['token']);
+    $label=($appearance['buttonLabel']??'')!==''?$appearance['buttonLabel']:$design['openLabel'];
+    $button='<a class="'.h(button_classes($appearance)).'" href="'.h($link).'">'.h($label).' <span aria-hidden="true">↗</span></a>';
+    return '<section class="embedded-form form-invitation">'
+        .'<div class="form-invitation-symbol" aria-hidden="true">'.render_feuillet_icon('lucide:clipboard-list').'</div>'
+        .'<div class="form-invitation-body"><div class="form-invitation-main">'.$title.$button.'</div>'
+        .'<small class="form-private-note">'.h(FORM_INVITATION_PRIVACY_NOTE).'</small></div></section>';
 }
 
 /** Public breadcrumbs use only active published snapshots, even for logged-in readers. */

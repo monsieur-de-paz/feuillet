@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 0.50.5 — 2026-12-14
+
+- Les cartes de formulaire affichent l’icône, le titre, le bouton d’ouverture et la mention de confidentialité. Les questions apparaissent à l’ouverture du formulaire.
+
 ## 0.50.4 — 2026-12-13
 
 - Les encadrés proposent dix couleurs, dont le rouge, l’orange, le violet, le turquoise et le marron, avec des pastilles d’aperçu.

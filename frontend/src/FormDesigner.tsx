@@ -303,12 +303,6 @@ export function FormDesigner({
           {text("eyebrow", "Petit titre", false, 120)}
           {text("description", "Texte d’accueil", true)}
           {text("badge", "Mention sous le titre", false, 200)}
-          {text(
-            "introText",
-            "Description dans la carte de la page",
-            true,
-            1000,
-          )}
           {text("openLabel", "Bouton pour ouvrir le formulaire", false, 120)}
           {text("submitLabel", "Bouton pour envoyer la réponse", false, 120)}
           {text("submittingLabel", "Texte pendant l’envoi", false, 120)}

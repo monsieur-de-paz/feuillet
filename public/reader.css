@@ -11,7 +11,7 @@ body[style] .reader-page,body[style] .reader-page h1,body[style] .reader-page h2
 body[style] .gallery-card,body[style] .bookmark,body[style] table th,body[style] .embedded-form{background:var(--ui-surface,#f8faf6);color:var(--page-text,#37352f)}
 .embedded-database,.embedded-form{margin:24px 0;padding:16px;border:1px solid var(--ui-line,#e2e6dc);border-radius:9px}
 .embedded-database h2,.embedded-form h2{font-size:21px;margin-top:0}.embedded-database table{font-size:13px}.embedded-database th{text-align:left}.database-file{display:block;padding:3px 0}.reader-embed-unavailable{color:var(--page-text,#777)}
-.form-fields-preview{margin:12px 0 18px;padding-left:22px}.embedded-form .resource-button{display:inline-flex}.page-cover>img{width:100%;height:100%;object-fit:cover}
+.embedded-form .resource-button{display:inline-flex}.page-cover>img{width:100%;height:100%;object-fit:cover}
 @media print{.embedded-form .resource-button{display:none}.embedded-database,.embedded-form{border-color:#ddd;break-inside:avoid}.embedded-database .table-scroll{overflow:visible}.embedded-database table{font-size:10px;table-layout:fixed;width:100%}.embedded-database td,.embedded-database th{overflow-wrap:anywhere}}
 
 .reader-header{position:sticky;top:0;z-index:15;background:var(--surface,#fff);align-items:center;min-height:54px}
