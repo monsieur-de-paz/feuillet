@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 0.49.1 — 2026-12-13
+
+- Le bouton **Donner un retour** suit le bord du menu latéral sur ordinateur et s’efface pendant que le menu est ouvert sur mobile.
+
 ## 0.49.0 — 2026-12-13
 
 - **Demandes.** Choix des champs à copier et aperçu Markdown. Les rapports de bug incluent le diagnostic complet par défaut. Les idées et corrections d’orthographe utilisent un format plus court.

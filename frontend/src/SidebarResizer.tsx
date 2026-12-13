@@ -27,7 +27,7 @@ export function SidebarResizer({ hidden = false }: { hidden?: boolean }) {
   const host = () => ref.current?.closest<HTMLElement>(".app-shell");
   function show(width: number) {
     const next = clampSidebarWidth(width, window.innerWidth);
-    host()?.style.setProperty("--sidebar", `${next}px`);
+    document.documentElement.style.setProperty("--sidebar", `${next}px`);
     current.current = next;
     setLive(next);
     return next;
@@ -42,7 +42,7 @@ export function SidebarResizer({ hidden = false }: { hidden?: boolean }) {
     const shell = host();
     if (!shell) return;
     if (preferred === null) {
-      shell.style.removeProperty("--sidebar");
+      document.documentElement.style.removeProperty("--sidebar");
       const width =
         shell.querySelector(".sidebar")?.getBoundingClientRect().width || 260;
       current.current = width;
@@ -56,7 +56,6 @@ export function SidebarResizer({ hidden = false }: { hidden?: boolean }) {
     } catch {}
   }, [preferred]);
   useEffect(() => {
-    const shell = host();
     const resized = () => {
       if (drag.current) {
         drag.current = null;
@@ -74,14 +73,14 @@ export function SidebarResizer({ hidden = false }: { hidden?: boolean }) {
       window.removeEventListener("blur", cancelDrag);
       window.removeEventListener("resize", resized);
       window.removeEventListener("storage", synced);
-      shell?.style.removeProperty("--sidebar");
+      document.documentElement.style.removeProperty("--sidebar");
       document.body.classList.remove("sidebar-resizing");
     };
   }, []);
   function reset() {
     setPreferred(null);
     const shell = host();
-    shell?.style.removeProperty("--sidebar");
+    document.documentElement.style.removeProperty("--sidebar");
     const width =
       shell?.querySelector(".sidebar")?.getBoundingClientRect().width || 260;
     current.current = width;

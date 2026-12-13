@@ -1,3 +1,9 @@
+@property --fb-sidebar-progress {
+  syntax:"<number>";
+  inherits:false;
+  initial-value:0;
+}
+
 .feedback-fab,
 .feedback-dialog,
 .feedback-workspace {
@@ -16,11 +22,26 @@
 :is(.feedback-dialog,.feedback-inbox) [hidden] { display:none !important; }
 .feedback-fab[hidden], body:has(.modal-backdrop) .feedback-fab { display:none; }
 .feedback-fab {
-  position:fixed; z-index:65; inset:auto auto max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+  --fb-gutter:max(16px,env(safe-area-inset-left));
+  position:fixed; z-index:65; inset:auto auto max(16px,env(safe-area-inset-bottom)) var(--fb-gutter);
   display:grid; place-items:center; width:44px; height:44px; padding:0;
   border:1px solid var(--fb-line); border-radius:999px; background:var(--fb-surface);
   color:var(--fb-ink); font-size:13px; font-weight:650; box-shadow:0 5px 22px #0002;
   cursor:pointer; transition:transform .19s ease, color .19s ease, border-color .19s ease;
+}
+
+@media (min-width:761px) {
+  .feedback-fab {
+    left:calc(var(--fb-gutter) + var(--sidebar,0px) * var(--fb-sidebar-progress,0));
+    transition:transform .19s ease, color .19s ease, border-color .19s ease,
+      --fb-sidebar-progress 370ms cubic-bezier(.22,1,.36,1);
+  }
+  body:has(.app-shell .sidebar:not([inert])) .feedback-fab { --fb-sidebar-progress:1; }
+}
+@media (max-width:760px) {
+  .app-shell .sidebar { z-index:66; }
+  body:has(.app-shell) .feedback-fab { transition:transform .19s ease, color .19s ease, border-color .19s ease, visibility 0s 480ms; }
+  body:has(.app-shell.sidebar-open) .feedback-fab { visibility:hidden; transition-delay:0s; }
 }
 
 body:is([data-theme="dark"],[data-theme="oled"]) .feedback-fab {
@@ -153,7 +174,7 @@ body:is([data-theme="dark"],[data-theme="oled"]) .feedback-fab {
 .feedback-empty { padding:22px; border:1px dashed var(--fb-line); border-radius:11px; color:var(--fb-muted); text-align:center; }
 .feedback-copy-dialog form { display:grid; gap:10px; }
 @media (max-width:560px) {
-  .feedback-fab { inset-inline-start:max(12px,env(safe-area-inset-left)); }
+  .feedback-fab { --fb-gutter:max(12px,env(safe-area-inset-left)); }
   .feedback-inbox { padding-inline:12px; }
   .feedback-filters > label { flex:1 1 125px; }
   .feedback-filters > label:first-child { flex-basis:100%; }
