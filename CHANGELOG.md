@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 0.50.3 — 2026-12-13
+
+- Dans les tableaux, un aperçu animé des nouvelles cellules apparaît pendant l’appui et suit le nombre de lignes ou de colonnes à ajouter en glissant.
+
 ## 0.50.2 — 2026-12-13
 
 - Les lignes verrouillées restent visibles pendant le défilement de la page. Les tableaux larges gardent leur défilement horizontal.

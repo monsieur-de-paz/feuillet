@@ -67,6 +67,49 @@ type Metrics = {
 };
 type Menu = { axis: TableAxis | "cell"; x: number; y: number; index?: number; panel?: "colors" | "templates" | "sort"; template?: TableTemplate };
 
+function TableExpansionPreview({ metrics, axis, count }: {
+  metrics: Metrics;
+  axis: "row" | "column";
+  count: number;
+}) {
+  const isRow = axis === "row";
+  const buttonEnd = (isRow ? metrics.bottom : metrics.right) + 32;
+  const outsideSpace = (isRow ? innerHeight : innerWidth) - buttonEnd - 8;
+  const insideSpace = isRow ? metrics.visibleBottom - metrics.visibleTop : metrics.right - metrics.left;
+  const unit = isRow ? 40 : 86;
+  const outside = outsideSpace >= unit;
+  const room = outside ? outsideSpace : insideSpace;
+  if (room < 20) return null;
+
+  const size = Math.min(unit, room);
+  const visibleCount = Math.min(Math.max(1, count), Math.floor(room / size), 4);
+  const extent = size * visibleCount;
+  const offset = outside ? buttonEnd + 4 : (isRow ? metrics.bottom : metrics.right) - extent;
+  const start = isRow ? metrics.left : metrics.visibleTop;
+  const end = isRow ? metrics.right : metrics.visibleBottom;
+  const bounds = [start];
+  const edges = (isRow ? metrics.columns : metrics.rows).map(({ end }) => end).sort((a, b) => a - b);
+  for (const edge of edges) {
+    if (edge - bounds[bounds.length - 1] >= 16 && end - edge >= 16) bounds.push(edge);
+  }
+  bounds.push(end);
+  const tracks = bounds.slice(1).map((edge, index) => `${edge - bounds[index]}px`).join(" ");
+
+  return (
+    <div
+      className="table-expansion-preview"
+      aria-hidden="true"
+      style={isRow
+        ? { left: start, top: offset, width: end - start, height: extent, gridTemplateColumns: tracks, gridAutoRows: size, gridAutoFlow: "row" }
+        : { left: offset, top: start, width: extent, height: end - start, gridTemplateRows: tracks, gridAutoColumns: size, gridAutoFlow: "column" }}
+    >
+      {Array.from({ length: visibleCount * (bounds.length - 1) }, (_, index) => (
+        <span className="table-expansion-cell" key={index} />
+      ))}
+    </div>
+  );
+}
+
 export function TableControls({ editor }: { editor: Editor }) {
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [hovered, setHovered] = useState({ row: -1, column: -1, corner: false });
@@ -336,12 +379,13 @@ export function TableControls({ editor }: { editor: Editor }) {
         consumedClick.current = false;
         drag.current = { pointer: event.pointerId, pos: metrics.pos, axis, origin: coordinate(event) };
         event.currentTarget.setPointerCapture(event.pointerId);
+        setExpansion({ axis, count: 0 });
       },
       onPointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
         const gesture = drag.current;
         if (!gesture || gesture.pointer !== event.pointerId) return;
         const count = steps(coordinate(event) - gesture.origin);
-        setExpansion(count ? {axis,count} : null);
+        setExpansion((current) => current?.axis === axis && current.count === count ? current : { axis, count });
       },
       onPointerUp(event: ReactPointerEvent<HTMLButtonElement>) {
         const gesture = drag.current;
@@ -521,6 +565,7 @@ export function TableControls({ editor }: { editor: Editor }) {
   const topVisible = metrics.top >= metrics.visibleTop;
   return (
     <div className="feuillet-table-controls" contentEditable={false}>
+      {expansion && <TableExpansionPreview metrics={metrics} axis={expansion.axis} count={expansion.count} />}
       {metrics.rows.map((row) => (
         <button
           type="button"
@@ -579,7 +624,7 @@ export function TableControls({ editor }: { editor: Editor }) {
           {...edgeDrag("row")}
         >
           <Plus size={16} />
-          <span>{expansion?.axis === "row" ? `+${expansion.count} ${expansion.count === 1 ? "ligne" : "lignes"}` : "Ajouter une ligne"}</span>
+          <span>{expansion?.axis === "row" && expansion.count > 0 ? `+${expansion.count} ${expansion.count === 1 ? "ligne" : "lignes"}` : "Ajouter une ligne"}</span>
         </button>
       )}
       <button
@@ -595,7 +640,7 @@ export function TableControls({ editor }: { editor: Editor }) {
         onMouseDown={(event) => event.preventDefault()}
         {...edgeDrag("column")}
       >
-        {expansion?.axis === "column" ? `+${expansion.count}` : <Plus size={16} />}
+        {expansion?.axis === "column" && expansion.count > 0 ? `+${expansion.count}` : <Plus size={16} />}
       </button>
       {menu?.panel === "templates" && <TableTemplatePicker
         editor={editor} pos={metrics.pos} point={{x:menu.x,y:menu.y}}
