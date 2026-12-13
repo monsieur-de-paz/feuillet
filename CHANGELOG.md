@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 0.50.1 — 2026-12-13
+
+- Feuillet rouvre les réglages sur la dernière rubrique consultée, même après un rechargement de la page.
+
 ## 0.50.0 — 2026-12-13
 
 - **Réglages.** Fenêtre repensée pour l’ordinateur et le mobile, avec quatre rubriques et des boutons, champs et interrupteurs harmonisés.

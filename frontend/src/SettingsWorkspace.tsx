@@ -143,9 +143,13 @@ function panelIcon(id: string) {
 export function SettingsWorkspace({
   panels,
   error,
+  preferredGroup,
+  onGroupChange,
 }: {
   panels: Panel[];
   error: string;
+  preferredGroup: string;
+  onGroupChange: (id: string) => void;
 }) {
   const groups = categories
     .map((category) => ({
@@ -155,8 +159,10 @@ export function SettingsWorkspace({
       ),
     }))
     .filter((group) => group.entries.length);
-  const [active, setActive] = useState(groups[0]?.id);
-  const [visited, setVisited] = useState(() => new Set([groups[0]?.id]));
+  const currentGroup =
+    groups.find((group) => group.id === preferredGroup) ?? groups[0];
+  const active = currentGroup?.id;
+  const [visited, setVisited] = useState(() => new Set([active]));
   const [query, setQuery] = useState("");
   const [compact, setCompact] = useState(
     () => matchMedia("(max-width: 720px)").matches,
@@ -165,7 +171,6 @@ export function SettingsWorkspace({
   const results = useRef<HTMLOListElement>(null);
   const directory = useRef<HTMLDivElement>(null);
   const prefix = useId();
-  const currentGroup = groups.find((group) => group.id === active);
   const terms = normalize(query).split(/\s+/).filter(Boolean);
   const searching = terms.length > 0;
   const containsTerms = (text: string) => {
@@ -204,7 +209,7 @@ export function SettingsWorkspace({
   }, []);
 
   function activate(id: string) {
-    setActive(id);
+    onGroupChange(id);
     setQuery("");
     setVisited((previous) =>
       previous.has(id) ? previous : new Set([...previous, id]),
@@ -453,7 +458,9 @@ export function SettingsWorkspace({
                     </header>
                   )}
                   <div className="settings-section-body">
-                    {(!panel.deferred || visited.has(group.id)) &&
+                    {(!panel.deferred ||
+                      group.id === active ||
+                      visited.has(group.id)) &&
                       panel.content}
                   </div>
                 </section>

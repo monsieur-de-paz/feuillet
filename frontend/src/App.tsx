@@ -138,6 +138,8 @@ import {
 
 import "./app-v2.css";
 
+const settingsGroupStorageKey = "feuillet.settings-group";
+
 function useNavigationPreference(key: string, fallback: boolean) {
   const storageKey = `feuillet.${key}`;
   const [value, setValue] = useState(() => {
@@ -484,6 +486,10 @@ export default function App() {
   const [hideSingleNotebook, setHideSingleNotebook] = useNavigationPreference("hide-single-notebook", true);
   const [kind, setKind] = useState("");
   const [modal, setModal] = useState<string | null>(null);
+  const [settingsGroup, setSettingsGroup] = useState(() => {
+    try { return localStorage.getItem(settingsGroupStorageKey) ?? ""; }
+    catch { return ""; }
+  });
   const [toast, setToast] = useState("");
   const [pdfDownload, setPdfDownload] = useState<{
     url: string;
@@ -1937,6 +1943,11 @@ export default function App() {
     } catch (e) {
       setModalError((e as Error).message);
     }
+  }
+  function rememberSettingsGroup(id: string) {
+    setSettingsGroup(id);
+    try { localStorage.setItem(settingsGroupStorageKey, id); }
+    catch {}
   }
   useEffect(() => { updatePageFavicon(draft); }, [draft?.id, draft?.icon, draft?.icon_id]);
   useEffect(() => {
@@ -4420,7 +4431,7 @@ export default function App() {
       )}
       {admin && modal === "settings" && !updates.progress && (
         <Modal settings title="Réglages" onClose={async () => { if(await flushSettings())setModal(null); }}>
-          <SettingsWorkspace error={modalError} panels={[
+          <SettingsWorkspace error={modalError} preferredGroup={settingsGroup} onGroupChange={rememberSettingsGroup} panels={[
             {
               id: "notebook", title: "Identité et publication",
               description: "Nom du site, synchronisation des pages et limite des fichiers.",
