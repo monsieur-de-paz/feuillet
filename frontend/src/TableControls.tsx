@@ -104,7 +104,8 @@ export function TableControls({ editor }: { editor: Editor }) {
       const wrapper =
         table.closest(".tableWrapper")?.getBoundingClientRect() ?? rect;
       const headerBottom =
-        document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
+        table.closest(".main-panel")?.querySelector(".page-navigation")
+          ?.getBoundingClientRect().bottom ?? 0;
       const left = Math.max(32, rect.left, wrapper.left);
       const right = Math.min(innerWidth - 34, rect.right, wrapper.right);
       const visibleTop = Math.max(headerBottom + 34, rect.top, wrapper.top);
@@ -124,10 +125,12 @@ export function TableControls({ editor }: { editor: Editor }) {
         rows: [...table.rows]
           .map((row, index) => {
             const box = row.getBoundingClientRect();
-            return { index, center: (box.top + box.bottom) / 2, start: box.top, end: box.bottom };
+            const pinned = [...row.cells].find((cell) => cell.hasAttribute("data-feuillet-pin-row"));
+            const top = pinned?.getBoundingClientRect().top ?? box.top;
+            return { index, center: top + box.height / 2, start: top, end: top + box.height };
           })
           .filter(
-            (row) => row.center >= visibleTop && row.center <= visibleBottom,
+            (row) => row.center >= Math.max(visibleTop - 20, wrapper.top) && row.center <= visibleBottom,
           ),
         columns: Array.from({ length: map.width }, (_, index) => {
           const box = columns[index]?.getBoundingClientRect();

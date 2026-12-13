@@ -1,0 +1,29 @@
+:is(.course-content,.reader-page) :is(.tableWrapper,.table-scroll):has(> table > tbody > tr > :is([data-feuillet-pin-row],[data-feuillet-pin-column])) {
+  isolation: isolate;
+  overscroll-behavior-x: contain;
+}
+:is(.course-content,.reader-page) :is(.tableWrapper,.table-scroll) > table:has(> tbody > tr > :is([data-feuillet-pin-row],[data-feuillet-pin-column])) {
+  --feuillet-table-row-offset: 0px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+:is(.course-content,.reader-page) :is(.tableWrapper,.table-scroll) > table > tbody > tr > [data-feuillet-pin-row] {
+  position: relative;
+  transform: translateY(var(--feuillet-table-row-offset, 0px));
+  z-index: 3;
+}
+:is(.course-content,.reader-page) :is(.tableWrapper,.table-scroll) > table > tbody > tr > [data-feuillet-pin-column] {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 2;
+}
+:is(.course-content,.reader-page) :is(.tableWrapper,.table-scroll) > table > tbody > tr > [data-feuillet-pin-row][data-feuillet-pin-column] {
+  z-index: 4;
+}
+:is(.course-content,.reader-page) :is(.tableWrapper,.table-scroll) > table > tbody > tr > td:is([data-feuillet-pin-row],[data-feuillet-pin-column]):not([data-cell-tone]) {
+  background: var(--surface,#fff);
+}
+@media print {
+  :is(.tableWrapper,.table-scroll):has([data-feuillet-pin-row]) { overflow: visible !important; }
+  :is([data-feuillet-pin-row],[data-feuillet-pin-column]) { position: static !important; transform: none !important; }
+}

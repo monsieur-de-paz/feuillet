@@ -49,6 +49,7 @@ function show_page_presentation(): never {
 <link rel="stylesheet" href="emoji-font.css?v=<?=$version?>">
 <link rel="stylesheet" href="mind-map.css?v=<?=$version?>">
 <link rel="stylesheet" href="presentation.css?v=<?=$version?>">
+<link rel="stylesheet" href="table-pins.css?v=<?=$version?>">
 </head><body style="<?=h($style)?>" data-base-mode="<?=h($appearance['mode'])?>">
 <header class="presentation-toolbar">
   <a data-quit href="<?=h($isEditor?'index.php?page='.rawurlencode($page['slug']).'&edit=1':reader_page_url($page))?>">Quitter</a>
@@ -82,6 +83,7 @@ function show_page_presentation(): never {
   <button type="button" data-step="1" aria-label="Section suivante">→</button>
 </nav>
 <script defer src="theme-colors.js?v=<?=$version?>"></script><script defer src="theme.js?v=<?=$version?>"></script>
+<script defer src="table-pins.js?v=<?=$version?>"></script>
 <script defer src="presentation.js?v=<?=$version?>"></script><script defer src="video-lazy.js?v=<?=$version?>"></script>
 <script defer src="file-preview.js?v=<?=$version?>"></script><script defer src="embed-channel.js?v=<?=$version?>"></script>
 <script type="module" src="assets/mind-map-reader.js?v=<?=$version?>"></script>

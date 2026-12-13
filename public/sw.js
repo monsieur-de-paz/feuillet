@@ -1,6 +1,6 @@
 /* Feuillet: public reading copies only. No API, media or administrator document cache. */
 const base = new URL("./", self.location),
-  VERSION = "0.50.1",
+  VERSION = "0.50.2",
   PREFIX = "feuillet-" + encodeURIComponent(base.pathname) + "-",
   SHELL = PREFIX + "shell-" + VERSION,
   PAGES = PREFIX + "public-pages-v2",
@@ -21,6 +21,8 @@ const assets = [
   "gallery.css",
   "database-workbench.css",
   "interface.css",
+  "table-pins.css",
+  "table-pins.js",
   "theme.js",
   "theme-colors.js",
   "theme-toggle.css",

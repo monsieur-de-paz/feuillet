@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 0.50.2 — 2026-12-13
+
+- Les lignes verrouillées restent visibles pendant le défilement de la page. Les tableaux larges gardent leur défilement horizontal.
+- Le bouton **Ajouter un bloc** reste accessible au-dessus du tableau et de ses poignées.
+
 ## 0.50.1 — 2026-12-13
 
 - Feuillet rouvre les réglages sur la dernière rubrique consultée, même après un rechargement de la page.
