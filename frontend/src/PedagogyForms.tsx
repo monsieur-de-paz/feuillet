@@ -96,6 +96,8 @@ type ClassInput = {
 export function ClassForm({
   value,
   duplicate,
+  levelPlan = false,
+  parent,
   programs,
   pending,
   error,
@@ -104,6 +106,8 @@ export function ClassForm({
 }: {
   value?: Classroom;
   duplicate?: boolean;
+  levelPlan?: boolean;
+  parent?: Classroom;
   programs: ProgramSummary[];
   pending: boolean;
   error: string;
@@ -113,12 +117,12 @@ export function ClassForm({
   const original = programs.find((program) => program.id === value?.program_id);
   const [label, setLabel] = useState(duplicate ? "" : (value?.label ?? ""));
   const [school, setSchool] = useState(value?.school ?? "");
-  const [year, setYear] = useState(value?.school_year ?? currentSchoolYear());
+  const [year, setYear] = useState(value?.school_year ?? parent?.school_year ?? currentSchoolYear());
   const [track, setTrack] = useState(original?.track ?? "college");
   const [level, setLevel] = useState(original?.level ?? "");
-  const [programId, setProgramId] = useState(value?.program_id ?? "");
+  const [programId, setProgramId] = useState(value?.program_id ?? parent?.program_id ?? "");
   const [programSearch, setProgramSearch] = useState("");
-  const editingYearLocked = Boolean(value?.sessions.length && !duplicate);
+  const editingYearLocked = Boolean(parent || (value && (value.sessions.length || value.is_progression || value.progression_id) && !duplicate));
   const matchingTrack = programs.filter(
     (item) => item.track === track && applicable(item, year),
   );
@@ -166,17 +170,17 @@ export function ClassForm({
       )}
       <div className="ped-form-grid">
         <label>
-          Classe
+          {levelPlan ? "Nom de la progression" : "Classe"}
           <input
             value={label}
             onChange={(event) => setLabel(event.target.value)}
             data-ped-focus
             required
             maxLength={100}
-            placeholder="Par exemple 4e3"
+            placeholder={levelPlan ? "Par exemple Technologie 4e" : "Par exemple 4e3"}
           />
         </label>
-        <label>
+        {!levelPlan && <label>
           Établissement <small>facultatif</small>
           <input
             value={school}
@@ -184,7 +188,7 @@ export function ClassForm({
             maxLength={160}
             placeholder="Nom de l’établissement"
           />
-        </label>
+        </label>}
         <label>
           Année scolaire
           <input
@@ -216,7 +220,7 @@ export function ClassForm({
           <input value="France" readOnly />
         </label>
       </div>
-      {!value ? (
+      {!value && !parent ? (
         <>
           <div className="ped-form-grid">
             <label>
@@ -289,7 +293,7 @@ export function ClassForm({
         </>
       ) : (
         <p className="ped-help">
-          Référentiel de départ · {original?.label ?? value.program_id}
+          Référentiel de départ · {original?.label ?? value?.program_id ?? parent?.program_id}
         </p>
       )}
       {selectedProgram && (
@@ -330,7 +334,7 @@ export function ClassForm({
           className="ped-button ped-primary"
           disabled={pending || !programId || !chosenYearSupported}
         >
-          {duplicate ? "Dupliquer" : value ? "Enregistrer" : "Créer la classe"}
+          {duplicate ? "Dupliquer" : value ? "Enregistrer" : levelPlan ? "Créer la progression" : "Créer la classe"}
         </button>
       </footer>
     </form>

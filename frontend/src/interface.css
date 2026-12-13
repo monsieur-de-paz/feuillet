@@ -3754,3 +3754,50 @@ body[style] .reader-page table :is(td,th)[data-cell-tone][data-cell-shade="stron
 @media (prefers-reduced-motion: reduce) {
   .pedagogy-competencies > summary, .pedagogy-competencies-chevron { transition: none; }
 }
+
+/* Nested ordered lists and pinned worksheet cells share their styles with the reader. */
+:is(.course-content,.reader-page,.presentation-slide) ol > li > ol:not([type]) > li::marker {
+  content: counter(list-item, lower-alpha) ") ";
+}
+:is(.course-content,.reader-page,.presentation-slide) :is(.tableWrapper,.table-scroll):has(> table > tbody > tr > [data-feuillet-pin-row]) {
+  max-height: 60dvh;
+  overflow: auto;
+  overscroll-behavior-x: contain;
+}
+:is(.course-content,.reader-page,.presentation-slide) :is(.tableWrapper,.table-scroll) > table:has(> tbody > tr > :is([data-feuillet-pin-row],[data-feuillet-pin-column])) {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+:is(.course-content,.reader-page,.presentation-slide) :is(.tableWrapper,.table-scroll) > table > tbody > tr > :is([data-feuillet-pin-row],[data-feuillet-pin-column]) {
+  position: sticky;
+}
+:is(.course-content,.reader-page,.presentation-slide) :is(.tableWrapper,.table-scroll) > table > tbody > tr > [data-feuillet-pin-row] {
+  top: 0;
+  z-index: 3;
+}
+:is(.course-content,.reader-page,.presentation-slide) :is(.tableWrapper,.table-scroll) > table > tbody > tr > [data-feuillet-pin-column] {
+  inset-inline-start: 0;
+  z-index: 2;
+}
+:is(.course-content,.reader-page,.presentation-slide) :is(.tableWrapper,.table-scroll) > table > tbody > tr > [data-feuillet-pin-row][data-feuillet-pin-column] {
+  z-index: 4;
+}
+:is(.course-content,.reader-page,.presentation-slide) :is(.tableWrapper,.table-scroll) > table > tbody > tr > td:is([data-feuillet-pin-row],[data-feuillet-pin-column]):not([data-cell-tone]) {
+  background: var(--surface,#fff);
+}
+@media print {
+  :is(.tableWrapper,.table-scroll):has([data-feuillet-pin-row]) { max-height: none !important; overflow: visible !important; }
+  :is([data-feuillet-pin-row],[data-feuillet-pin-column]) { position: static !important; }
+}
+
+.settings-directory { display: flex; flex-direction: column; min-height: 0; }
+.settings-directory .settings-workspace[hidden] { display: none; }
+.settings-search-bar { display: flex; align-items: center; gap: 8px; padding: 8px 18px; border-bottom: 1px solid var(--line); color: var(--muted); }
+.settings-search-bar input { flex: 1; background: transparent; border: 0; padding: 8px 2px; min-width: 0; color: var(--ink); font: inherit; }
+.settings-search-bar .icon-button { min-width: 30px; min-height: 30px; }
+.settings-group-item + .settings-group-item { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 24px; }
+.settings-group-item:focus { outline: none; }
+.settings-search-results { padding: 12px 18px; min-height: 210px; overflow: auto; }
+.settings-search-results button { width: 100%; display: flex; justify-content: space-between; align-items: center; text-align: start; gap: 9px; border: 0; background: transparent; color: var(--ink); border-radius: 8px; padding: 11px; }
+.settings-search-results button:hover { background: var(--surface-muted); }
+.settings-search-results small { display: block; color: var(--muted); }

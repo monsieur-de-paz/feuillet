@@ -30,6 +30,9 @@ import { Curriculum, Lessons, Report, Timeline } from "./PedagogyViews";
 import {
   emptyLesson,
   schoolYearLabel,
+  sortedLessons,
+  statusLabel,
+  withSharedLessons,
   type Classroom,
   type Lesson,
   type LessonDraft,
@@ -42,6 +45,7 @@ import "./pedagogy.css";
 
 const views = [
   { id: "progression", title: "Progression", Icon: ListChecks },
+  { id: "classes", title: "Suivi des classes", Icon: School },
   { id: "frise", title: "Frise", Icon: CalendarDays },
   { id: "programme", title: "Programme", Icon: BookOpen },
   { id: "bilan", title: "Bilan", Icon: Printer },
@@ -49,9 +53,10 @@ const views = [
 
 type Dialog =
   | {
-      kind: "new" | "edit" | "duplicate" | "remove" | "settings" | "competency";
+      kind: "new" | "addClass" | "attach" | "promote" | "unlink" | "edit" | "duplicate" | "remove" | "settings" | "competency";
     }
   | { kind: "lesson"; lesson?: LessonDraft }
+  | { kind: "follow"; lesson: Lesson }
   | { kind: "removeLesson"; lesson: Lesson };
 const labelPlural = (number: number, singular: string, plural: string) =>
   `${number} ${number === 1 ? singular : plural}`;
@@ -80,15 +85,17 @@ export function PedagogyWorkspace() {
   const [message, setMessage] = useState("");
   const [programAttempt, setProgramAttempt] = useState(0);
   const classRows = workspace?.classes ?? [];
-  const years = [...new Set(classRows.map((item) => item.school_year))].sort(
-    (a, b) => b - a,
-  );
-  const active =
-    classRows.find((item) => item.id === activeId) ??
-    classRows.find((item) => item.school_year === (schoolYear ?? years[0]));
+  const levels = workspace?.progressions ?? [];
+  const records = [...levels, ...classRows];
+  const years = [...new Set(records.map(item=>item.school_year))].sort((a,b)=>b-a);
+  const selectedRecord = records.find(item=>item.id===activeId) ??
+    records.find(item=>item.school_year===(schoolYear??years[0]));
+  const sharedPlan = levels.find(item=>item.id===selectedRecord?.progression_id);
+  const active = selectedRecord && withSharedLessons(selectedRecord,sharedPlan);
   const year = active?.school_year ?? schoolYear ?? years[0];
   const currentProgram =
     active && program?.id === active.program_id ? program : undefined;
+  const activeProgram = workspace?.programs.find(item=>item.id===active?.program_id);
   const resources = new Map(
     (workspace?.pages ?? []).map((page) => [page.id, page]),
   );
@@ -150,9 +157,15 @@ export function PedagogyWorkspace() {
     if (next.href !== location.href) history.replaceState(null, "", next);
   }, [workspace?.enabled, active?.id, view]);
 
+  useEffect(() => {
+    if (active && (view === "classes" && !active.is_progression || view === "bilan" && active.is_progression))
+      setView("progression");
+  }, [active?.id,active?.is_progression,view]);
+
   function selectClass(next?: Classroom) {
     setActiveId(next?.id ?? "");
     setSchoolYear(next?.school_year);
+    if (view === "classes" && !next?.is_progression || view === "bilan" && next?.is_progression) setView("progression");
     setMessage("");
     setActionError("");
     setConflict(false);
@@ -169,19 +182,20 @@ export function PedagogyWorkspace() {
     setConflict(false);
   }
   function applyClass(classroom: Classroom, select = false) {
-    setWorkspace((previous) =>
-      previous
-        ? {
-            ...previous,
-            classes: previous.classes.some((item) => item.id === classroom.id)
-              ? previous.classes.map((item) =>
-                  item.id === classroom.id ? classroom : item,
-                )
-              : [...previous.classes, classroom],
-          }
-        : previous,
-    );
+    const key = classroom.is_progression ? "progressions" : "classes";
+    setWorkspace((previous) => {
+      if (!previous) return previous;
+      const collection = previous[key] ?? [];
+      return {...previous, [key]:collection.some(item=>item.id===classroom.id)
+        ? collection.map(item=>item.id===classroom.id?classroom:item) : [...collection,classroom]};
+    });
     if (select) selectClass(classroom);
+  }
+  function markClass(classroom:Classroom, lesson:Pick<Lesson,"id"|"status"> & Partial<Pick<Lesson,"date"|"notes">>, notice: string) {
+    void change(async () => {
+      const result = await api<{class:Classroom}>("pedagogy_save_session", {class_id:classroom.id,revision:classroom.revision,session:lesson});
+      applyClass(result.class);
+    },notice);
   }
   async function change(
     operation: () => Promise<void | string>,
@@ -240,28 +254,33 @@ export function PedagogyWorkspace() {
     const common = { pending, error: actionError, onClose: close };
     if (
       desc.kind === "new" ||
+      desc.kind === "addClass" ||
       desc.kind === "edit" ||
       desc.kind === "duplicate"
     ) {
       if (desc.kind !== "new" && !active) return;
       const duplicate = desc.kind === "duplicate";
+      const levelPlan = desc.kind === "new" || (Boolean(active?.is_progression) && desc.kind !== "addClass");
+      const creating = desc.kind === "new" || desc.kind === "addClass";
       return {
         title: duplicate
           ? "Dupliquer la progression"
           : desc.kind === "edit"
-            ? "Modifier la classe"
-            : "Nouvelle classe",
+            ? levelPlan ? "Modifier la progression" : "Modifier la classe"
+            : levelPlan ? "Nouvelle progression de niveau" : "Nouvelle classe",
         content: (
           <ClassForm
             {...common}
-            value={desc.kind === "new" ? undefined : active}
+            value={creating ? undefined : selectedRecord}
+            levelPlan={levelPlan}
+            parent={desc.kind === "addClass" ? active : undefined}
             duplicate={duplicate}
             programs={workspace?.programs ?? []}
             onSubmit={(data) => {
               void change(
                 async () => {
                   const identity =
-                    active && desc.kind !== "new"
+                    active && !creating
                       ? { id: active.id, revision: active.revision }
                       : {};
                   const response = await api<{
@@ -273,7 +292,7 @@ export function PedagogyWorkspace() {
                     duplicate
                       ? "pedagogy_duplicate_class"
                       : "pedagogy_save_class",
-                    { ...data, ...identity },
+                    { ...data, ...identity, is_progression:levelPlan, ...(desc.kind==="addClass"?{progression_id:active?.id}:{}) },
                   );
                   applyClass(response.class, true);
                   if (desc.kind !== "edit") setView("progression");
@@ -296,8 +315,8 @@ export function PedagogyWorkspace() {
                 },
                 duplicate
                   ? "Progression dupliquée."
-                  : desc.kind === "new"
-                    ? "Classe créée."
+                  : creating
+                    ? levelPlan ? "Progression de niveau créée." : "Classe ajoutée."
                     : "Classe mise à jour.",
               );
             }}
@@ -339,6 +358,55 @@ export function PedagogyWorkspace() {
         ),
       };
     if (!active) return;
+    if (desc.kind === "attach") {
+      const available = classRows.filter(item => !item.progression_id && item.school_year===active.school_year && item.program_id===active.program_id);
+      return {title:"Rattacher un suivi existant", content:<form className="ped-form" onSubmit={(event)=>{
+        event.preventDefault();
+        const match = available.find(item=>item.id===new FormData(event.currentTarget).get("class_id"));
+        if (!match) return;
+        void change(async () => {
+          const result = await api<{class:Classroom}>("pedagogy_attach_class",{class_id:match.id,revision:match.revision,progression_id:active.id});
+          applyClass(result.class,true);
+        }, "Classe rattachée.");
+      }}>
+        <label>Classe<select name="class_id" data-ped-focus required><option value="">Choisir…</option>
+          {available.map(item=><option key={item.id} value={item.id}>{summaryName(item)}</option>)}
+        </select></label>
+        <p>Les séances déjà saisies restent dans le suivi de la classe.</p>
+        <FormError message={actionError}/><footer><button className="ped-button ped-primary" disabled={pending || !available.length}>Rattacher</button></footer>
+      </form>};
+    }
+    if (desc.kind === "promote") return {title:"Créer une progression depuis cette classe",content:<form className="ped-form" onSubmit={event=>{
+      event.preventDefault();
+      const label = new FormData(event.currentTarget).get("label");
+      void change(async()=>{
+        const result = await api<{progression:Classroom;class:Classroom}>("pedagogy_promote_class",{id:active.id,revision:active.revision,label});
+        applyClass(result.progression,true);
+        applyClass(result.class);
+      },"Progression créée et classe rattachée.");
+    }}>
+      <p>Les ressources et compétences deviennent communes au niveau. Les états de la classe restent dans son suivi.</p>
+      <label>Nom de la progression<input name="label" required maxLength={100} data-ped-focus defaultValue={activeProgram?.label}/></label>
+      <FormError message={actionError}/><footer><button className="ped-button ped-primary" disabled={pending}>Créer la progression</button></footer>
+    </form>};
+    if (desc.kind === "unlink") return {title:"Dissocier cette classe",content:<div className="ped-form">
+      <p>La classe garde ses séances, ses ressources et ses états dans un suivi indépendant.</p>
+      <FormError message={actionError}/><footer><button className="ped-button ped-primary" disabled={pending} onClick={()=>void change(async()=>{
+        const result = await api<{class:Classroom}>("pedagogy_unlink_class",{id:active.id,revision:active.revision});
+        applyClass(result.class);
+      },"Classe dissociée.")}>Dissocier la classe</button></footer>
+    </div>};
+    if (desc.kind === "follow") return {title:"Adapter la séance pour cette classe",content:<form className="ped-form" onSubmit={event=>{
+      event.preventDefault();
+      const values = new FormData(event.currentTarget);
+      markClass(active,{id:desc.lesson.id,status:values.get("status") as Status,date:String(values.get("date")||"") || null,notes:String(values.get("notes")||"")},"Suivi de la séance enregistré.");
+    }}>
+      <strong>{desc.lesson.title}</strong>
+      <label>État<select name="status" defaultValue={desc.lesson.status} data-ped-focus>{Object.entries(statusLabel).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+      <label>Date pour cette classe<input name="date" type="date" defaultValue={desc.lesson.date ?? ""}/></label>
+      <label>Notes pour cette classe<textarea name="notes" rows={3} maxLength={5000} defaultValue={desc.lesson.notes}/></label>
+      <FormError message={actionError}/><footer><button className="ped-button ped-primary" disabled={pending}>Enregistrer</button></footer>
+    </form>};
     if (desc.kind === "lesson")
       return {
         title: desc.lesson?.id ? "Modifier la séance" : "Ajouter une séance",
@@ -420,9 +488,8 @@ export function PedagogyWorkspace() {
                 previous
                   ? {
                       ...previous,
-                      classes: previous.classes.filter(
-                        (item) => item.id !== active.id,
-                      ),
+                      classes: previous.classes.filter(item=>item.id!==active.id),
+                      progressions: previous.progressions.filter(item=>item.id!==active.id),
                     }
                   : previous,
               );
@@ -436,13 +503,11 @@ export function PedagogyWorkspace() {
 
   const panel = dialog && dialogContent(dialog);
   const showError = loadError || (!dialog ? actionError : "");
-  const activeProgram = workspace?.programs.find(
-    (item) => item.id === active?.program_id,
-  );
   const done =
     active?.sessions.filter((item) => item.status === "completed").length ?? 0;
   const newLesson = () => open({ kind: "lesson" });
-  const onEdit = (lesson: Lesson) => open({ kind: "lesson", lesson });
+  const onEdit = (lesson: Lesson) => open({ kind: lesson.shared ? "follow" : "lesson", lesson });
+  const linkedClasses = active?.is_progression ? classRows.filter(item=>item.progression_id===active.id) : [];
   return (
     <main
       className="pedagogy"
@@ -537,90 +602,27 @@ export function PedagogyWorkspace() {
         workspace &&
         (workspace.enabled ? (
           <div className="ped-layout">
-            <aside className="ped-classes" aria-label="Classes suivies">
-              <div className="ped-classes-title">
-                <h2>
-                  <School size={18} /> Mes classes
-                </h2>
-                <button
-                  className="ped-icon"
-                  aria-label="Nouvelle classe"
-                  title="Nouvelle classe"
-                  type="button"
-                  onClick={() => open({ kind: "new" })}
-                >
-                  <Plus size={20} />
-                </button>
+            <aside className="ped-classes" aria-label="Progressions et classes">
+              <div className="ped-classes-title"><h2><School size={18}/> Progressions</h2>
+                <button className="ped-icon" aria-label="Nouvelle progression" title="Nouvelle progression" type="button" onClick={()=>open({kind:"new"})}><Plus size={20}/></button>
               </div>
-              {year !== undefined && years.length > 0 && (
-                <label className="ped-year-select">
-                  <span>Année scolaire</span>
-                  <select
-                    value={year}
-                    onChange={(event) =>
-                      selectClass(
-                        classRows.find(
-                          (item) =>
-                            item.school_year === Number(event.target.value),
-                        ),
-                      )
-                    }
-                  >
-                    {years.map((item) => (
-                      <option value={item} key={item}>
-                        {schoolYearLabel(item)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
+              {year !== undefined && years.length > 0 && <label className="ped-year-select"><span>Année scolaire</span>
+                <select value={year} onChange={(event)=>selectClass(records.find(item=>item.school_year===Number(event.target.value)))}>
+                  {years.map(item=><option key={item} value={item}>{schoolYearLabel(item)}</option>)}
+                </select>
+              </label>}
               <div className="ped-class-list">
-                {classRows
-                  .filter((item) => item.school_year === year)
-                  .sort((a, b) =>
-                    a.label.localeCompare(b.label, "fr", { numeric: true }),
-                  )
-                  .map((item) => {
-                    const detail = [
-                      item.school,
-                      workspace.programs.find(
-                        (entry) => entry.id === item.program_id,
-                      )?.subject,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ");
-                    const total = item.sessions.length;
-                    const completed = item.sessions.filter(
-                      (lesson) => lesson.status === "completed",
-                    ).length;
-                    return (
-                      <button
-                        type="button"
-                        aria-pressed={item.id === active?.id}
-                        key={item.id}
-                        onClick={() => selectClass(item)}
-                      >
-                        <strong>{item.label}</strong>
-                        <span>{detail}</span>
-                        {total > 0 && (
-                          <span className="ped-class-progress">
-                            {completed}/{total}
-                            <i aria-hidden="true">
-                              <b
-                                style={{
-                                  width: `${(completed * 100) / total}%`,
-                                }}
-                              />
-                            </i>
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
+                {levels.filter(item=>item.school_year===year).map(level=><div key={level.id} className="ped-level-group">
+                  <button type="button" aria-pressed={active?.id===level.id} onClick={()=>selectClass(level)}>
+                    <strong>{level.label}</strong><span>{workspace.programs.find(entry=>entry.id===level.program_id)?.label}</span>
+                  </button>
+                  <div className="ped-level-classes">
+                    {classRows.filter(item=>item.progression_id===level.id).map(item=><ClassChoice key={item.id} item={withSharedLessons(item,level)} active={active?.id===item.id} onSelect={()=>selectClass(item)}/>)}
+                  </div>
+                </div>)}
+                {classRows.some(item=>!item.progression_id&&item.school_year===year) && <h3 className="ped-independent-label">Suivis indépendants</h3>}
+                {classRows.filter(item=>!item.progression_id&&item.school_year===year).map(item=><ClassChoice key={item.id} item={item} active={active?.id===item.id} onSelect={()=>selectClass(item)}/>)}
               </div>
-              {!classRows.length && (
-                <p>Ajoute les classes que tu veux suivre cette année.</p>
-              )}
             </aside>
             <div className="ped-content">
               {active ? (
@@ -629,23 +631,29 @@ export function PedagogyWorkspace() {
                     <div>
                       <h2>{summaryName(active)}</h2>
                       <p>
-                        {labelPlural(done, "séance faite", "séances faites")}{" "}
-                        sur {active.sessions.length}
+                        {active.is_progression ? labelPlural(active.sessions.length,"séance commune","séances communes") : `${labelPlural(done,"séance faite","séances faites")} sur ${active.sessions.length}`}
                       </p>
                     </div>
                     <details className="ped-menu" key={active.id}>
                       <summary
                         className="ped-button"
-                        aria-label="Actions de la classe"
+                        aria-label={active.is_progression ? "Actions de la progression" : "Actions de la classe"}
                       >
-                        Gérer la classe <ChevronDown size={16} />
+                        {active.is_progression ? "Gérer la progression" : "Gérer la classe"} <ChevronDown size={16} />
                       </summary>
                       <div>
+                        {active.is_progression && <>
+                          <button type="button" onClick={()=>open({kind:"addClass"})}><Plus size={15}/> Ajouter une classe</button>
+                          {classRows.some(item=>!item.progression_id && item.school_year===active.school_year && item.program_id===active.program_id) &&
+                            <button type="button" onClick={()=>open({kind:"attach"})}>Rattacher une classe existante</button>}
+                        </>}
+                        {!active.is_progression && !active.progression_id && <button type="button" onClick={()=>open({kind:"promote"})}><School size={15}/> Créer une progression depuis cette classe</button>}
+                        {active.progression_id && <button type="button" onClick={()=>open({kind:"unlink"})}>Dissocier de la progression</button>}
                         <button
                           type="button"
                           onClick={() => open({ kind: "edit" })}
                         >
-                          <Pencil size={15} /> Modifier la classe
+                          <Pencil size={15} /> {active.is_progression ? "Renommer la progression" : "Modifier la classe"}
                         </button>
                         <button
                           type="button"
@@ -664,7 +672,7 @@ export function PedagogyWorkspace() {
                     </details>
                   </div>
                   <nav className="ped-tabs" aria-label="Vues du suivi">
-                    {views.map(({ id, title, Icon }) => (
+                    {views.filter(({id})=>active.is_progression ? id!=="bilan" : id!=="classes").map(({ id, title, Icon }) => (
                       <button
                         key={id}
                         type="button"
@@ -698,6 +706,21 @@ export function PedagogyWorkspace() {
                         }}
                       />
                     )}
+                    {view === "classes" && active.is_progression && <section className="ped-section">
+                      <header className="ped-section-heading"><div><h2>Où en sont les classes ?</h2><p>Modifie l’état d’une séance pour la classe concernée.</p></div>
+                        <button className="ped-button" type="button" onClick={()=>open({kind:"addClass"})}><Plus size={17}/> Ajouter une classe</button>
+                      </header>
+                      {linkedClasses.length && active.sessions.length ? <div className="ped-matrix" tabIndex={0} role="region" aria-label="Avancement des classes">
+                        <table><thead><tr><th scope="col">Séance</th>{linkedClasses.map(item=><th key={item.id} scope="col"><button type="button" className="ped-button" onClick={()=>selectClass(item)}>{item.label}</button>{item.school && <small>{item.school}</small>}</th>)}</tr></thead>
+                        <tbody>{sortedLessons(active.sessions).map(lesson=><tr key={lesson.id}><th scope="row">{lesson.title}</th>
+                          {linkedClasses.map(item=><td key={item.id}><select disabled={pending} data-state={item.progress?.[lesson.id]?.status ?? "planned"}
+                            aria-label={`${item.label} · ${lesson.title}`} value={item.progress?.[lesson.id]?.status ?? "planned"}
+                            onChange={event=>markClass(item,{id:lesson.id,status:event.target.value as Status},"État de la classe mis à jour.")}>
+                            {Object.entries(statusLabel).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+                          </select></td>)}
+                        </tr>)}</tbody></table>
+                      </div> : <p className="ped-help">{linkedClasses.length ? "Ajoute une séance commune pour commencer le suivi." : "Ajoute une classe pour suivre son avancement."}</p>}
+                    </section>}
                     {view === "frise" && (
                       <Timeline classroom={active} onEdit={onEdit} />
                     )}
@@ -753,18 +776,16 @@ export function PedagogyWorkspace() {
               ) : (
                 <div className="ped-empty-inline ped-first-class">
                   <School size={32} />
-                  <h2>Quelle classe veux-tu suivre ?</h2>
+                  <h2>Quelle progression veux-tu préparer ?</h2>
                   <p>
-                    Choisis le cursus, le niveau et le programme. Plusieurs
-                    classes peuvent suivre une même progression et avancer à
-                    leur rythme.
+                    Choisis le niveau et son programme, puis ajoute les classes qui suivront la progression.
                   </p>
                   <button
                     className="ped-button ped-primary"
                     type="button"
                     onClick={() => open({ kind: "new" })}
                   >
-                    <Plus size={18} /> Créer une classe
+                    <Plus size={18} /> Créer une progression
                   </button>
                 </div>
               )}
@@ -842,4 +863,14 @@ export function PedagogyWorkspace() {
       )}
     </main>
   );
+}
+
+
+function ClassChoice({item,active,onSelect}: {item:Classroom;active:boolean;onSelect:()=>void}) {
+  const count = item.sessions.length;
+  const done = item.sessions.filter(lesson=>lesson.status==="completed").length;
+  return <button type="button" aria-pressed={active} onClick={onSelect}>
+    <strong>{item.label}</strong>{item.school && <small>{item.school}</small>}
+    {count > 0 && <span className="ped-class-progress">{done}/{count}<i aria-hidden="true"><b style={{width:`${done*100/count}%`}}/></i></span>}
+  </button>;
 }

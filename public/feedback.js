@@ -2,12 +2,13 @@
   const script = document.currentScript;
   if (!script?.dataset.feedbackEndpoint || !window.HTMLDialogElement) return;
   const endpoint = new URL(script.dataset.feedbackEndpoint, location.href);
-  const icon = (name) => '<svg width="20" height="20" aria-hidden="true"><use href="icons.svg#' + name + '"></use></svg>';
+  const icon = (name) => '<svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="icons.svg#' + name + '"></use></svg>';
   const opener = document.createElement('button');
   opener.type = 'button';
   opener.className = 'feedback-fab';
   opener.setAttribute('aria-label', 'Donner un retour sur Feuillet');
-  opener.innerHTML = icon('message-square') + '<span>Donner un retour</span>';
+  opener.title = 'Donner un retour';
+  opener.innerHTML = icon('message-square');
   const dialog = document.createElement('dialog');
   dialog.className = 'feedback-dialog';
   dialog.setAttribute('aria-labelledby', 'feuillet-feedback-title');

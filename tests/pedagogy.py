@@ -117,6 +117,52 @@ class Pedagogy(unittest.TestCase):
         self.assertEqual(copied['class']['sessions'][0]['competency_ids'], [])
         self.expect(self.call('delete_class', {'id': old['id'], 'revision': old['revision']}))
 
+    def test_shared_level_plan_and_separate_class_states(self):
+        self.expect(self.call('toggle', {'enabled': True}))
+        common = {'program_id': 'college-4e-technologie-2024', 'school_year': 2026}
+        plan = self.expect(self.call('save_class', {**common, 'label': 'Technologie de 4e', 'is_progression': True}))['class']
+        programme = self.expect(self.call('program', query='&id=' + common['program_id']))['program']
+        competency = programme['sections'][0]['items'][0]['id']
+        page = self.expect(self.admin.api('save', {'title': 'Ressource commune'}))['page']
+        plan = self.expect(self.call('save_session', {
+            'class_id': plan['id'], 'revision': plan['revision'],
+            'session': {'title': 'Activité commune', 'page_ids': [page['id']], 'competency_ids': [competency]},
+        }))['class']
+        lesson = plan['sessions'][0]
+        a = self.expect(self.call('save_class', {**common, 'label': '4e A', 'progression_id': plan['id']}))['class']
+        b = self.expect(self.call('save_class', {**common, 'label': '4e B', 'progression_id': plan['id']}))['class']
+
+        def mark(classroom, status):
+            return self.expect(self.call('save_session', {
+                'class_id': classroom['id'], 'revision': classroom['revision'], 'session': {'id': lesson['id'], 'status': status},
+            }))['class']
+
+        a = mark(a, 'completed')
+        b = mark(b, 'in_progress')
+        snapshot = self.expect(self.call('workspace'))
+        plans = {entry['id']: entry for entry in snapshot['progressions']}
+        self.assertEqual(plans[plan['id']]['sessions'][0]['status'], 'planned')
+        self.assertEqual(a['progress'][lesson['id']]['status'], 'completed')
+        self.assertEqual(b['progress'][lesson['id']]['status'], 'in_progress')
+        self.assertEqual(a['sessions'], [])
+        self.assertEqual(self.expect(self.call('page', query='&id='+page['id']))['competencies'][0]['id'], competency)
+
+        backup = self.expect(self.admin.api('export'))
+        self.expect(self.admin.upload('import', 'niveaux.zip', backup, 'application/zip'))
+        snapshot = self.expect(self.call('workspace'))
+        copy = next(entry for entry in snapshot['progressions'] if entry['id'] != plan['id'] and entry['label'] == plan['label'])
+        copied_class = next(entry for entry in snapshot['classes'] if entry['progression_id'] == copy['id'] and entry['label'] == b['label'])
+        self.assertEqual(copied_class['progress'][lesson['id']]['status'], 'in_progress')
+        self.assertNotEqual(copy['sessions'][0]['page_ids'], lesson['page_ids'])
+
+        unlinked = self.expect(self.call('unlink_class', {'id': b['id'], 'revision': b['revision']}))['class']
+        self.assertIsNone(unlinked['progression_id'])
+        self.assertEqual(unlinked['sessions'][0]['status'], 'in_progress')
+        promoted = self.expect(self.call('promote_class', {'id': b['id'], 'revision': unlinked['revision'], 'label': 'Progression récupérée'}))
+        self.assertIsNotNone(promoted['class']['progression_id'])
+        self.assertEqual(promoted['class']['progress'][lesson['id']]['status'], 'in_progress')
+        self.assertEqual(promoted['progression']['sessions'][0]['status'], 'planned')
+
 
 if __name__ == '__main__':
     unittest.main(argv=[__file__] + smoke.REMAINING, verbosity=2)

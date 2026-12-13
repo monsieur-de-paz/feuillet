@@ -67,22 +67,28 @@ function ResourceLinks({
 export function Coverage({
   sections,
   lessons,
+  planning = false,
 }: {
   sections: Section[];
   lessons: Lesson[];
+  planning?: boolean;
 }) {
   const { counts } = lessonCoverage(sections, lessons);
+  const states = (Object.keys(coverageLabel) as (keyof typeof coverageLabel)[])
+    .filter((state) => !planning || state === "planned" || state === "uncovered");
   return counts.total > 0 ? (
     <section className="ped-coverage" aria-label="Couverture du programme">
       <div>
         <h2>Couverture du programme</h2>
         <p>
-          {counts.completed} sur {counts.total}{" "}
-          {counts.total === 1 ? "repère travaillé" : "repères travaillés"}
+          {planning ? counts.planned : counts.completed} sur {counts.total}{" "}
+          {planning
+            ? (counts.total === 1 ? "repère planifié" : "repères planifiés")
+            : (counts.total === 1 ? "repère travaillé" : "repères travaillés")}
         </p>
       </div>
       <div className="ped-meter" aria-hidden="true">
-        {(Object.keys(coverageLabel) as (keyof typeof coverageLabel)[]).map(
+        {states.map(
           (state) =>
             counts[state] > 0 && (
               <span
@@ -94,7 +100,7 @@ export function Coverage({
         )}
       </div>
       <ul className="ped-legend">
-        {(Object.keys(coverageLabel) as (keyof typeof coverageLabel)[]).map(
+        {states.map(
           (state) => (
             <li key={state} data-state={state}>
               <i />
@@ -115,6 +121,7 @@ function LessonCard({
   onEdit,
   onState,
   onDelete,
+  plan,
 }: {
   lesson: Lesson;
   resources: Map<string, Resource>;
@@ -123,14 +130,14 @@ function LessonCard({
   onEdit: () => void;
   onState: (status: Status) => void;
   onDelete: () => void;
+  plan: boolean;
 }) {
   return (
     <li className="ped-lesson" data-state={lesson.status}>
       <div className="ped-lesson-main">
         <div className="ped-lesson-title">
-          <span className="ped-badge" data-state={lesson.status}>
-            {statusLabel[lesson.status]}
-          </span>
+          {!plan && <span className="ped-badge" data-state={lesson.status}>{statusLabel[lesson.status]}</span>}
+          {lesson.shared && <span className="ped-badge">Du niveau</span>}
           <h3>{lesson.title}</h3>
         </div>
         <div className="ped-lesson-meta">
@@ -159,7 +166,7 @@ function LessonCard({
         )}
       </div>
       <div className="ped-lesson-actions">
-        {lesson.status !== "completed" && (
+        {!plan && lesson.status !== "completed" && (
           <button
             className="ped-button ped-quiet"
             type="button"
@@ -179,9 +186,10 @@ function LessonCard({
           </summary>
           <div>
             <button type="button" disabled={busy} onClick={onEdit}>
-              <Pencil size={15} /> Modifier
+              <Pencil size={15} /> {lesson.shared ? "Adapter pour la classe" : "Modifier"}
             </button>
-            {lesson.status !== "revisit" && (
+            {!plan && lesson.status !== "in_progress" && <button type="button" disabled={busy} onClick={() => onState("in_progress")}>Marquer en cours</button>}
+            {!plan && lesson.status !== "revisit" && (
               <button
                 type="button"
                 disabled={busy}
@@ -190,7 +198,7 @@ function LessonCard({
                 <RotateCcw size={15} /> Marquer à reprendre
               </button>
             )}
-            {lesson.status !== "planned" && (
+            {!plan && lesson.status !== "planned" && (
               <button
                 type="button"
                 disabled={busy}
@@ -199,14 +207,14 @@ function LessonCard({
                 <CalendarDays size={15} /> Revenir à prévue
               </button>
             )}
-            <button
+            {!lesson.shared && <button
               className="ped-text-danger"
               type="button"
               disabled={busy}
               onClick={onDelete}
             >
               <Trash2 size={15} /> Supprimer
-            </button>
+            </button>}
           </div>
         </details>
       </div>
@@ -241,14 +249,14 @@ export function Lessons({
   );
   return (
     <>
-      <Coverage sections={sections} lessons={classroom.sessions} />
+      <Coverage sections={sections} lessons={classroom.sessions} planning={classroom.is_progression} />
       <section className="ped-section">
         <header className="ped-section-heading">
           <div>
-            <h2>Séances de la classe</h2>
-            <p>Prépare les séances et note ici ce que la classe a fait.</p>
+            <h2>{classroom.is_progression ? "Séances du niveau" : "Séances de la classe"}</h2>
+            <p>{classroom.is_progression ? "Associe les pages et les compétences communes à toutes les classes de cette progression." : "Indique où en est cette classe."}</p>
           </div>
-          <label className="ped-filter">
+          {!classroom.is_progression && <label className="ped-filter">
             Afficher
             <select
               value={filter}
@@ -258,10 +266,11 @@ export function Lessons({
             >
               <option value="all">Toutes les séances</option>
               <option value="planned">Prévues</option>
+              <option value="in_progress">En cours</option>
               <option value="completed">Faites</option>
               <option value="revisit">À reprendre</option>
             </select>
-          </label>
+          </label>}
         </header>
         {lessons.length ? (
           <ul className="ped-lessons">
@@ -269,6 +278,7 @@ export function Lessons({
               <LessonCard
                 key={lesson.id}
                 lesson={lesson}
+                plan={classroom.is_progression}
                 resources={resources}
                 busy={busy}
                 competencyCount={lesson.competency_ids.length}
@@ -564,21 +574,10 @@ export function Report({
 }) {
   const lessons = sortedLessons(classroom.sessions);
   const { states } = lessonCoverage(sections, lessons);
-  const lessonsDone = lessons.filter(
-    (lesson) => lesson.status === "completed",
-  ).length;
-  const lessonsRevisit = lessons.filter(
-    (lesson) => lesson.status === "revisit",
-  ).length;
-  const lessonCounts = [
-    { count: lessonsDone, label: "Faites", state: "completed" },
-    { count: lessonsRevisit, label: "À reprendre", state: "revisit" },
-    {
-      count: lessons.length - lessonsDone - lessonsRevisit,
-      label: "Prévues",
-      state: "planned",
-    },
-  ];
+  const lessonCounts = (Object.keys(statusLabel) as Status[]).map(state => ({
+    count: lessons.filter(lesson=>lesson.status===state).length,
+    label: statusLabel[state], state,
+  }));
   const items = new Map(
     sections.flatMap((section) =>
       section.items.map((item) => [item.id, item.label] as const),

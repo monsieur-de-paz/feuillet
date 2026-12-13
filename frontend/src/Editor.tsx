@@ -8,6 +8,7 @@ import { normalizeNotionClipboard } from "./notion-clipboard";
 import { EditorFileDrop } from "./EditorFileDrop";
 import { ColoredTableCell, ColoredTableHeader } from "./table-formatting";
 import { TableControls } from "./TableControls";
+import { PinnedTable } from "./table-pinning";
 import { HtmlEmbed, WebVideo } from "./ExternalEmbed";
 import { MindMapBlock } from "./MindMapBlock";
 import {
@@ -43,7 +44,6 @@ import Placeholder from "@tiptap/extension-placeholder";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import {
-  Table,
   TableRow,
 } from "@tiptap/extension-table";
 import Highlight from "@tiptap/extension-highlight";
@@ -253,7 +253,7 @@ export default function CourseEditor({
       }),
       TaskList,
       TaskItem.configure({ nested: true }),
-      Table.configure({ resizable: admin, cellMinWidth: 100 }),
+      PinnedTable.configure({ resizable: admin, renderWrapper: true, cellMinWidth: 100 }),
       TableRow,
       ColoredTableHeader,
       ColoredTableCell,

@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 0.49.0 — 2026-12-13
+
+- **Demandes.** Choix des champs à copier et aperçu Markdown. Les rapports de bug incluent le diagnostic complet par défaut. Les idées et corrections d’orthographe utilisent un format plus court.
+- **Bouton de retour.** Bouton rond en bas à gauche, avec une icône lisible en mode sombre. Le bouton reste au-dessus des tableaux et s’efface à l’ouverture des réglages.
+- **Progression pédagogique.** Préparation des séances, pages et compétences par niveau, puis suivi distinct pour chaque classe. Une classe existante peut servir de point de départ à une progression commune.
+- **Tableaux et listes.** En-têtes visibles au défilement, verrouillage des lignes et colonnes depuis leurs poignées, ajout de plusieurs lignes ou colonnes en glissant depuis le bouton `+`. La touche Tab crée un sous-niveau alphabétique dans les listes numérotées.
+- **Réglages.** Quatre rubriques et un champ de recherche qui ouvre le panneau correspondant.
+
 ## 0.48.0 — 2026-12-09
 
 - Le bouton flottant **Donner un retour** permet de signaler un bug, de proposer une évolution ou de signaler une faute d’orthographe depuis n’importe quelle installation de Feuillet.

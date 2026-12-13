@@ -4,7 +4,7 @@ Le catalogue français est livré dans [`app/pedagogy-catalogue.json`](../app/pe
 
 ## Utiliser le module
 
-Dans **Outils → Progression pédagogique**, active le module et crée un suivi par classe, matière et année scolaire. Dans une séance, sélectionne les pages de cours et les compétences qui y sont abordées. L’état d’une séance se met à jour depuis la progression de la classe.
+Dans **Outils → Progression pédagogique**, crée une progression pour un niveau, une matière et une année scolaire. Associe les pages de cours et les compétences aux séances communes, puis ajoute les classes concernées. L’onglet **Suivi des classes** permet de modifier l’état de chaque séance pour chaque classe. Depuis une classe existante, **Créer une progression depuis cette classe** réutilise ses séances et conserve son historique.
 
 La vue **Frise** rassemble les séances datées de septembre à août. Une duplication conserve la préparation, les pages et les compétences compatibles. Elle remet les séances à « Prévue » et efface les dates lorsque l’année change. La vue **Bilan** s’imprime et s’exporte en PDF depuis le navigateur.
 

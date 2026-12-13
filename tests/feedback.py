@@ -105,6 +105,15 @@ class Feedback(unittest.TestCase):
         self.assertIn('Chrome 140',copied['text'])
         self.assertIn('> La page reste vide après l’ouverture.',copied['text'])
         self.assertNotIn('csrf',copied['text'])
+        idea_text, bug_text = copied['text'].split('## #'+str(first),1)
+        self.assertNotIn('Chrome 140',idea_text)
+        self.assertIn('Chrome 140',bug_text)
+        stripped = self.expect(self.action('copy',{'numbers':[first,second],
+            'options':{'fields':[],'bug':'none','other':'basic'}}))['text']
+        self.assertNotIn('Capture disponible',stripped)
+        self.assertNotIn('Reçu le',stripped)
+        self.assertNotIn('Résultat attendu',stripped)
+        self.assertEqual(stripped.count('Chrome 140'),1)
         self.expect(self.action('state',{'numbers':[first,second],'state':'done'}))
         self.assertCountEqual(self.expect(self.action('matching&state=done'))['numbers'],[first,second])
 

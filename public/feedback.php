@@ -50,7 +50,6 @@ $appearance = global_appearance();
             <label class="feedback-state-action"><span class="feedback-visually-hidden">État de la sélection</span><select data-bulk disabled>
                 <option value="">Changer l’état…</option><?php foreach(FEEDBACK_STATES as $key=>$label):?><option value="<?=h($key)?>"><?=h($label)?></option><?php endforeach;?>
             </select></label>
-            <button type="button" class="feedback-button" data-review disabled>Aperçu du texte</button>
             <button type="button" class="feedback-button feedback-primary" data-copy disabled>Copier la sélection</button>
         </div>
     </section>
@@ -59,8 +58,24 @@ $appearance = global_appearance();
     <nav class="feedback-pagination" aria-label="Pages de résultats" hidden><button type="button" class="feedback-button" data-prev>Précédent</button><span data-page></span><button type="button" class="feedback-button" data-next>Suivant</button></nav>
     <dialog class="feedback-dialog feedback-copy-dialog" aria-label="Copier les demandes">
         <form method="dialog" class="feedback-dialog-panel"><header><h2>Copier les demandes</h2><button class="feedback-close" aria-label="Fermer">×</button></header>
-        <p>Le texte est sélectionné. Copie-le avec ton raccourci clavier ou le menu de sélection.</p>
-        <label><span class="feedback-visually-hidden">Demandes au format Markdown</span><textarea rows="12" readonly></textarea></label></form>
+        <fieldset class="feedback-copy-fields"><legend>Champs à copier</legend>
+        <?php foreach(FEEDBACK_COPY_FIELDS as $key=>$label): ?>
+            <label><input type="checkbox" name="fields" value="<?=h($key)?>" checked><?=h($label)?></label>
+        <?php endforeach; ?>
+        </fieldset>
+        <div class="feedback-copy-modes">
+        <?php foreach(['bug'=>'Rapports de bug','other'=>'Évolutions et orthographe'] as $key=>$label): ?>
+        <label><?=h($label)?><select name="<?=h($key)?>">
+            <option value="none" <?=$key==='other'?'selected':''?>>Sans informations techniques</option>
+            <option value="basic">Version, navigateur et système</option>
+            <option value="all" <?=$key==='bug'?'selected':''?>>Toutes les informations techniques</option>
+        </select></label>
+        <?php endforeach; ?>
+        </div>
+        <label>Aperçu Markdown<textarea rows="9" readonly data-copy-text></textarea></label>
+        <p role="status" class="feedback-notice" data-copy-status></p>
+        <footer><button type="button" class="feedback-button feedback-primary" data-copy-confirm>Copier le texte</button></footer>
+        </form>
     </dialog>
     <noscript><p>Active JavaScript pour ouvrir les demandes.</p></noscript>
 </main></body></html>

@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { Editor } from "@tiptap/core";
 import type { Command } from "@tiptap/pm/state";
 import { closeHistory } from "@tiptap/pm/history";
-import { TextSelection } from "@tiptap/pm/state";
+import { EditorState, TextSelection } from "@tiptap/pm/state";
 import {
   TableMap,
+  addRow,
+  addColumn,
   CellSelection,
   addRowBefore,
   addRowAfter,
@@ -33,6 +35,8 @@ import {
   Merge,
   Split,
   Heading,
+  Pin,
+  PinOff,
   Palette,
   Paintbrush,
   ArrowDownUp,
@@ -70,6 +74,9 @@ export function TableControls({ editor }: { editor: Editor }) {
   measured.current = metrics;
   const [menu, setMenu] = useState<Menu | null>(null);
   const tablePos = useRef<number | null>(null);
+  const drag = useRef<{ pointer: number; pos: number; axis: "row" | "column"; origin: number } | null>(null);
+  const consumedClick = useRef(false);
+  const [expansion, setExpansion] = useState<{axis: "row" | "column"; count: number} | null>(null);
   const rangeAnchor = useRef<{
     pos: number;
     axis: TableAxis;
@@ -100,8 +107,8 @@ export function TableControls({ editor }: { editor: Editor }) {
         document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
       const left = Math.max(32, rect.left, wrapper.left);
       const right = Math.min(innerWidth - 34, rect.right, wrapper.right);
-      const visibleTop = Math.max(headerBottom + 34, rect.top);
-      const visibleBottom = Math.min(innerHeight - 40, rect.bottom);
+      const visibleTop = Math.max(headerBottom + 34, rect.top, wrapper.top);
+      const visibleBottom = Math.min(innerHeight - 40, rect.bottom, wrapper.bottom);
       const map = TableMap.get(node);
       const columns = [
         ...table.querySelectorAll<HTMLTableColElement>("colgroup > col"),
@@ -256,7 +263,30 @@ export function TableControls({ editor }: { editor: Editor }) {
     editor.view.dispatch(closeHistory(editor.state.tr));
     command(
       editor.state,
-      (tr) => editor.view.dispatch(tr.scrollIntoView()),
+      (tr) => {
+        const change = {
+          row: command === addRowBefore || command === addRowAfter || command === deleteRow,
+          column: command === addColumnBefore || command === addColumnAfter || command === deleteColumn,
+        };
+        if (change.row || change.column) {
+          const rect = selectedRect(editor.state);
+          const field = change.row ? "pinRow" : "pinColumn";
+          const index = rect.table.attrs[field];
+          const at = tr.mapping.map(rect.tableStart - 1);
+          const table = tr.doc.nodeAt(at);
+          if (table?.type.name === "table" && typeof index === "number" && index >= 0) {
+            const start = change.row ? rect.top : rect.left;
+            const end = change.row ? rect.bottom : rect.right;
+            const deleting = command === deleteRow || command === deleteColumn;
+            const insertion = command === addRowBefore || command === addColumnBefore ? start : end;
+            let next = index;
+            if (deleting && index >= start) next = index < end ? -1 : index - (end - start);
+            if (!deleting && index >= insertion) next++;
+            if (next !== index) tr.setNodeMarkup(at, undefined, { ...table.attrs, [field]: next });
+          }
+        }
+        editor.view.dispatch(tr.scrollIntoView());
+      },
       editor.view,
     );
     editor.view.dispatch(closeHistory(editor.state.tr));
@@ -272,14 +302,87 @@ export function TableControls({ editor }: { editor: Editor }) {
     // Keep the row gutter reachable for Shift-click range selection.
     setMenu({ axis, index, x: axis === "row" ? metrics!.left + 10 : rect.left, y: rect.bottom + 4 });
   }
-  function append(axis: "row" | "column") {
-    if (!metrics || metrics.pos !== tablePos.current) return;
-    const node = metrics && editor.state.doc.nodeAt(metrics.pos);
-    if (!node) return;
-    const map = TableMap.get(node);
-    if (select(axis, (axis === "row" ? map.height : map.width) - 1))
-      run(axis === "row" ? addRowAfter : addColumnAfter);
+  function append(axis: "row" | "column", count = 1, position = metrics?.pos) {
+    if (position === undefined) return;
+    run((state, dispatch) => {
+      const transaction = state.tr;
+      for (let index = 0; index < count; index++) {
+        const table = transaction.doc.nodeAt(position);
+        if (!table || table.type.name !== "table") return false;
+        const map = TableMap.get(table);
+        const temporary = EditorState.create({ doc: transaction.doc }).tr;
+        const rect = { table, map, tableStart: position + 1, top: 0, left: 0, bottom: map.height, right: map.width };
+        if (axis === "row") addRow(temporary, rect, map.height);
+        else addColumn(temporary, rect, map.width);
+        temporary.steps.forEach((step) => transaction.step(step));
+      }
+      dispatch?.(transaction);
+      return true;
+    });
   }
+
+  function edgeDrag(axis: "row" | "column") {
+    const coordinate = (event: ReactPointerEvent<HTMLButtonElement>) => axis === "row" ? event.clientY : event.clientX;
+    const steps = (delta: number) => {
+      const distance = Math.abs(delta);
+      return distance < 12 ? 0 : Math.min(40, 1 + Math.floor((distance - 12) / (axis === "row" ? 30 : 54)));
+    };
+    return {
+      onPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
+        if (event.button !== 0 || !event.isPrimary || !metrics) return;
+        consumedClick.current = false;
+        drag.current = { pointer: event.pointerId, pos: metrics.pos, axis, origin: coordinate(event) };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      },
+      onPointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
+        const gesture = drag.current;
+        if (!gesture || gesture.pointer !== event.pointerId) return;
+        const count = steps(coordinate(event) - gesture.origin);
+        setExpansion(count ? {axis,count} : null);
+      },
+      onPointerUp(event: ReactPointerEvent<HTMLButtonElement>) {
+        const gesture = drag.current;
+        if (!gesture || gesture.pointer !== event.pointerId) return;
+        const count = steps(coordinate(event) - gesture.origin);
+        drag.current = null;
+        setExpansion(null);
+        if (!count) return;
+        consumedClick.current = true;
+        append(axis,count,gesture.pos);
+      },
+      onLostPointerCapture() {
+        drag.current = null;
+        setExpansion(null);
+      },
+      onClick(event: MouseEvent<HTMLButtonElement>) {
+        if (!consumedClick.current || event.detail === 0) append(axis);
+        consumedClick.current = false;
+      },
+    };
+  }
+
+  function pinAction(axis: "row" | "column", index: number): MenuAction {
+    const at = metrics!.pos;
+    const table = editor.state.doc.nodeAt(at)!;
+    const field = axis === "row" ? "pinRow" : "pinColumn";
+    const first = table.firstChild;
+    const implicit = axis === "row" && first && first.childCount > 0 &&
+      Array.from({length:first.childCount}, (_,cell) => first.child(cell)).every((cell) => cell.type.name === "tableHeader");
+    const pinned = (table.attrs[field] ?? (implicit ? 0 : -1)) === index;
+    const subject = axis === "row" ? "la ligne" : "la colonne";
+    return {
+      label: pinned ? `Déverrouiller ${subject}` : `Verrouiller ${subject}`,
+      icon: pinned ? <PinOff /> : <Pin />,
+      group: axis === "row" ? "rows" : "columns",
+      run: () => run((state,dispatch) => {
+        const current = state.doc.nodeAt(at);
+        if (current?.type.name !== "table") return false;
+        dispatch?.(state.tr.setNodeMarkup(at,undefined,{...current.attrs,[field]:pinned ? -1 : index}));
+        return true;
+      }),
+    };
+  }
+
   function actions(): MenuAction[] {
     const back: MenuAction = { label: "Retour aux actions", icon: <Back />, group: "back", run: () => setMenu({ ...menu!, panel: undefined, template: undefined }) };
     if (menu?.panel === "colors") return [back,
@@ -301,6 +404,8 @@ export function TableControls({ editor }: { editor: Editor }) {
       run: () => run(command),
     });
     const items: MenuAction[] = [
+      ...(menu?.axis === "row" ? [pinAction("row",menu.index ?? 0)] :
+        menu?.axis === "column" ? [pinAction("column",menu.index ?? 0)] : []),
       { label: "Trier les lignes…", icon: <ArrowDownUp />, group: "sort", run: () => setMenu({ ...menu!, panel: "sort" }) },
       { label: "Couleur de fond…", icon: <Palette />, group: "appearance", run: () => setMenu({ ...menu!, panel: "colors" }) },
       { label: "Modèles de tableau…", icon: <Paintbrush />, group: "appearance", run: () => setMenu({ ...menu!, panel: "templates" }) },
@@ -456,7 +561,7 @@ export function TableControls({ editor }: { editor: Editor }) {
           <Table2 size={15} />
         </button>
       )}
-      {metrics.bottom <= metrics.visibleBottom && (
+      {metrics.bottom <= metrics.visibleBottom + 2 && (
         <button
           type="button"
           className="table-edge-add table-add-row"
@@ -467,10 +572,11 @@ export function TableControls({ editor }: { editor: Editor }) {
           }}
           aria-label="Ajouter une ligne à la fin du tableau"
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => append("row")}
+          title="Cliquer ou glisser verticalement pour ajouter plusieurs lignes"
+          {...edgeDrag("row")}
         >
           <Plus size={16} />
-          <span>Ajouter une ligne</span>
+          <span>{expansion?.axis === "row" ? `+${expansion.count} ${expansion.count === 1 ? "ligne" : "lignes"}` : "Ajouter une ligne"}</span>
         </button>
       )}
       <button
@@ -482,11 +588,11 @@ export function TableControls({ editor }: { editor: Editor }) {
           height: metrics.visibleBottom - metrics.visibleTop,
         }}
         aria-label="Ajouter une colonne à la fin du tableau"
-        title="Ajouter une colonne"
+        title="Cliquer ou glisser horizontalement pour ajouter plusieurs colonnes"
         onMouseDown={(event) => event.preventDefault()}
-        onClick={() => append("column")}
+        {...edgeDrag("column")}
       >
-        <Plus size={16} />
+        {expansion?.axis === "column" ? `+${expansion.count}` : <Plus size={16} />}
       </button>
       {menu?.panel === "templates" && <TableTemplatePicker
         editor={editor} pos={metrics.pos} point={{x:menu.x,y:menu.y}}

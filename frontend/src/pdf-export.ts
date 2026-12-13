@@ -315,7 +315,15 @@ export async function exportPdf(
     }
     credit(attribution);
   }
-  async function node(n: Doc, indent = 0) {
+  function alphabetic(value: number, upper: boolean) {
+    let output = "";
+    for (let count = Math.max(1,value); count > 0; count = Math.floor((count - 1) / 26)) {
+      output = String.fromCharCode((upper ? 65 : 97) + (count - 1) % 26) + output;
+    }
+    return output;
+  }
+
+  async function node(n: Doc, indent = 0, nestedOrder = false) {
     const a = n.attrs || {},
       c = n.content || [];
     switch (n.type) {
@@ -343,10 +351,12 @@ export async function exportPdf(
       case "orderedList":
       case "taskList":
         for (let i = 0; i < c.length; i++) {
-          const item = c[i],
+          const item = c[i], number = i + Number(a.start || 1),
             prefix =
               n.type === "orderedList"
-                ? `${i + Number(a.start || 1)}. `
+                ? a.type === "a" || a.type === "A" || (nestedOrder && !a.type)
+                  ? `${alphabetic(number, a.type === "A")}) `
+                  : `${number}. `
                 : n.type === "taskList"
                   ? item.attrs?.checked
                     ? "[x] "
@@ -354,7 +364,7 @@ export async function exportPdf(
                   : "• ";
           const [first, ...rest] = item.content || [];
           if (first) rich(first, 10, false, Math.min(indent + 3, 60), prefix);
-          for (const child of rest) await node(child, Math.min(indent + 7, 60));
+          for (const child of rest) await node(child, Math.min(indent + 7, 60), n.type === "orderedList");
         }
         break;
       case "codeBlock":

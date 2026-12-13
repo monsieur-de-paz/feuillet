@@ -8,7 +8,6 @@
   const pagination = root.querySelector('.feedback-pagination');
   const options = root.querySelector('[data-bulk]');
   const copy = root.querySelector('[data-copy]');
-  const review = root.querySelector('[data-review]');
   const clear = root.querySelector('[data-clear]');
   const select = root.querySelector('[data-select]');
   const dialog = root.querySelector('dialog');
@@ -20,7 +19,12 @@
   const kinds = Object.fromEntries([...form.elements.kind.options].filter((option) => option.value)
     .map((option) => [option.value,option.textContent]));
   let filters = new URLSearchParams(), count = 0, page = 1, generation = 0, request;
-  let busy = false, copyFocus;
+  let busy = false;
+  const copyForm = dialog.querySelector('form');
+  const copyText = dialog.querySelector('[data-copy-text]');
+  const copyStatus = dialog.querySelector('[data-copy-status]');
+  const copyConfirm = dialog.querySelector('[data-copy-confirm]');
+  let copyGeneration = 0;
 
   function element(tag,text,className) {
     const node = document.createElement(tag);
@@ -46,7 +50,7 @@
     const chosen = selected.size ? ' · '+selected.size+' sélectionnée'+(selected.size===1?'':'s') : '';
     totalLine.textContent = total+chosen;
     select.disabled = busy || !count;
-    copy.disabled = review.disabled = clear.disabled = options.disabled = busy || !selected.size;
+    copy.disabled = clear.disabled = options.disabled = busy || !selected.size;
     for (const box of list.querySelectorAll('input[data-number]')) box.checked = selected.has(Number(box.dataset.number));
   }
 
@@ -157,11 +161,11 @@
     finally { busy = false; updateSelection(); }
   }
 
-  async function copyAll(ids) {
+  async function copyAll(ids, options) {
     const parts = [];
     let copied = 0;
     for (let index = 0; index < ids.length; index += 100) {
-      const result = await api('copy',null,{numbers:ids.slice(index,index+100)});
+      const result = await api('copy',null,{numbers:ids.slice(index,index+100),options});
       if (result.count) parts.push(index ? result.text.replace(/^# Demandes Feuillet\n/,'') : result.text);
       copied += result.count;
     }
@@ -195,34 +199,43 @@
       await load();
     });
   });
-  function showCopy(text, trigger) {
-    const area = dialog.querySelector('textarea');
-    copyFocus = trigger;
-    area.value = text;
-    dialog.showModal();
-    area.select();
-  }
-  review.addEventListener('click', () => void perform(async () => {
-    const {text} = await copyAll([...selected].sort((a,b) => b-a));
-    showCopy(text,review);
-  }));
-  copy.addEventListener('click', () => void perform(async () => {
-    const ids = [...selected].sort((a,b) => b-a);
-    const result = copyAll(ids);
+  async function loadCopy() {
+    const generation = ++copyGeneration;
+    const values = new FormData(copyForm);
+    copyText.value = '';
+    copyConfirm.disabled = true;
+    copyStatus.textContent = 'Préparation du texte…';
     try {
-      if (navigator.clipboard?.write && window.ClipboardItem) {
-        await navigator.clipboard.write([new ClipboardItem({'text/plain':result.then(({text}) => new Blob([text],{type:'text/plain'}))})]);
-      } else {
-        const {text} = await result;
-        await navigator.clipboard.writeText(text);
-      }
-      const {count} = await result;
-      notice.textContent = count+' demande'+(count===1?' copiée.':'s copiées.');
-    } catch {
-      const {text} = await result;
-      showCopy(text,copy);
+      const result = await copyAll([...selected].sort((a,b) => b-a), {
+        fields:values.getAll('fields'),bug:values.get('bug'),other:values.get('other'),
+      });
+      if (generation !== copyGeneration || !dialog.open) return;
+      copyText.value = result.text;
+      copyStatus.textContent = '';
+      copyConfirm.disabled = false;
+    } catch (error) {
+      if (generation === copyGeneration) copyStatus.textContent = error.message;
     }
-  }));
-  dialog.addEventListener('close', () => { dialog.querySelector('textarea').value = ''; copyFocus?.focus(); });
+  }
+  copy.addEventListener('click', () => {
+    dialog.showModal();
+    void loadCopy();
+  });
+  copyForm.addEventListener('change', () => void loadCopy());
+  copyConfirm.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(copyText.value);
+      copyStatus.textContent = 'Sélection copiée.';
+    } catch {
+      copyText.focus();
+      copyText.select();
+      copyStatus.textContent = 'Le texte est sélectionné. Copie-le avec ton raccourci clavier.';
+    }
+  });
+  dialog.addEventListener('close', () => {
+    copyGeneration++;
+    copyText.value = '';
+    copy.focus();
+  });
   void load(1);
 })();

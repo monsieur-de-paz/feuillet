@@ -21,6 +21,26 @@ class Reader(unittest.TestCase):
    self.assertIn('--reader-header-width:'+pixels,html)
    self.assertIn('--reader-header-width:'+pixels,self.state(p)['appearance'])
    self.assertIn('max-width:1200px',self.state(p)['html'])
+ def test_published_tables_respect_pinned_axes_and_header_default(self):
+  def cell(label, kind='tableCell'):
+   return {'type':kind,'content':[{'type':'paragraph','content':[{'type':'text','text':label}]}]}
+  rows=[
+   {'type':'tableRow','content':[cell('Titre A','tableHeader'),cell('Titre B','tableHeader')]},
+   {'type':'tableRow','content':[cell('Donnée A'),cell('Donnée B')]},
+  ]
+  cases=[
+   ({}, 2, 0, False),
+   ({'pinRow':1,'pinColumn':1}, 2, 2, True),
+   ({'pinRow':-1,'pinColumn':0}, 0, 2, False),
+  ]
+  for attrs,row_count,column_count,intersection in cases:
+   with self.subTest(attrs=attrs):
+    p=self.publish(self.page('Tableau', [{'type':'table','attrs':attrs,'content':rows}]))
+    html=self.state(p)['html']
+    self.assertEqual(html.count('data-feuillet-pin-row'),row_count)
+    self.assertEqual(html.count('data-feuillet-pin-column'),column_count)
+    self.assertEqual('data-feuillet-pin-row data-feuillet-pin-column' in html,intersection)
+    self.assertIn('<p>Donnée B</p></td>',html)
  def test_01_snapshot_and_token_no_unchanged_html(self):
   p=self.publish(self.page('PAGE_VISIBLE'));state=self.state(p);self.assertIn('PAGE_VISIBLE',state['html']);self.assertEqual(len(state['token']),64)
   unchanged=self.state(p,state['token']);self.assertEqual(unchanged,{'token':state['token']})

@@ -163,17 +163,44 @@ function feedback_ids(mixed $value): array {
     return array_values($ids);
 }
 
-function feedback_markdown(array $rows): string {
+const FEEDBACK_COPY_FIELDS = [
+    'received'=>'Date de réception', 'state'=>'État', 'page'=>'Adresse de la page',
+    'capture'=>'Mention de la capture', 'expected'=>'Résultat attendu',
+];
+
+function feedback_copy_options(mixed $value): array {
+    $defaults=['fields'=>array_keys(FEEDBACK_COPY_FIELDS),'bug'=>'all','other'=>'none'];
+    if($value===null)return $defaults;
+    if(!is_array($value)||!is_array($value['fields']??null))fail('Options de copie invalides.');
+    $fields=array_values(array_intersect(array_keys(FEEDBACK_COPY_FIELDS),array_filter($value['fields'],'is_string')));
+    $options=['fields'=>$fields];
+    foreach(['bug','other'] as $type){
+        $mode=$value[$type]??$defaults[$type];
+        if(!in_array($mode,['none','basic','all'],true))fail('Choix des informations techniques invalide.');
+        $options[$type]=$mode;
+    }
+    return $options;
+}
+
+function feedback_markdown(array $rows, array $options): string {
+    $include=array_fill_keys($options['fields'],true);
+    $basic=array_column(array_intersect_key(FEEDBACK_DIAGNOSTICS,array_fill_keys(['version','browser','os'],true)),0);
     $lines = ['# Demandes Feuillet'];
     $quote = fn(string $text): string => '> '.str_replace("\n","\n> ",str_replace(["\r\n","\r"],"\n",$text));
     foreach ($rows as $ticket) {
         $lines[] = '## #'.$ticket['number'].' · '.FEEDBACK_TYPES[$ticket['kind']];
-        $lines[] = '- Reçu le '.$ticket['received_at'].' · '.FEEDBACK_STATES[$ticket['state']];
-        if ($ticket['page_url']) $lines[] = '- Page jointe '.str_replace(['<','>'], '', $ticket['page_url']);
-        if ($ticket['capture']) $lines[] = '- Capture disponible dans la boîte de réception';
-        foreach ($ticket['diagnostics'] as $label=>$value) $lines[] = '- '.$label.' · '.$value;
+        $metadata=[];
+        if(isset($include['received']))$metadata[]='Reçu le '.$ticket['received_at'];
+        if(isset($include['state']))$metadata[]=FEEDBACK_STATES[$ticket['state']];
+        if($metadata)$lines[]='- '.implode(' · ',$metadata);
+        if(isset($include['page'])&&$ticket['page_url'])$lines[]='- Page jointe '.str_replace(['<','>'], '', $ticket['page_url']);
+        if(isset($include['capture'])&&$ticket['capture'])$lines[]='- Capture disponible dans la boîte de réception';
+        $mode=$options[$ticket['kind']==='bug'?'bug':'other'];
+        foreach($ticket['diagnostics'] as $label=>$value){
+            if($mode==='all'||($mode==='basic'&&in_array($label,$basic,true)))$lines[]='- '.$label.' · '.$value;
+        }
         $lines[] = $quote($ticket['title']."\n\n".$ticket['message']);
-        if ($ticket['expected']) $lines[] = "Résultat attendu\n".$quote($ticket['expected']);
+        if (isset($include['expected'])&&$ticket['expected']) $lines[] = "Résultat attendu\n".$quote($ticket['expected']);
         $lines[] = '';
     }
     return implode("\n", $lines);
@@ -232,5 +259,5 @@ function feedback_owner_action(string $action, string $method): never {
         foreach ($result as $row) $rows[] = feedback_ticket_row($row);
     }
     usort($rows,fn($a,$b)=>$b['number'] <=> $a['number']);
-    json_out(['text'=>feedback_markdown($rows),'count'=>count($rows)]);
+    json_out(['text'=>feedback_markdown($rows,feedback_copy_options($input['options']??null)),'count'=>count($rows)]);
 }

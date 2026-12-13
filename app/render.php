@@ -3,6 +3,33 @@ declare(strict_types=1);
 require_once __DIR__.'/database-views.php';
 require_once __DIR__.'/emoji-icons.php';
 function h(mixed $s): string { return htmlspecialchars(is_scalar($s)?(string)$s:'',ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); }
+function render_content_table(array $node,string $pageId,bool $public): string {
+    $rows=$node['content']??[];
+    $first=$rows[0]['content']??[];
+    $header=$first&&count(array_filter($first,fn($cell)=>($cell['type']??'')==='tableHeader'))===count($first);
+    $pinnedRow=$node['attrs']['pinRow']??($header?0:-1);
+    $pinnedColumn=$node['attrs']['pinColumn']??-1;
+    $html='';
+    $spans=[];
+    foreach($rows as $rowIndex=>$row){
+        $column=0;
+        $html.='<tr>';
+        foreach($row['content']??[] as $cell){
+            while(($spans[$column]??0)>$rowIndex)++$column;
+            $attrs=$cell['attrs']??[];
+            $width=max(1,min(20,(int)($attrs['colspan']??1)));
+            $height=max(1,min(20,(int)($attrs['rowspan']??1)));
+            if($height>1)for($i=$column;$i<$column+$width;$i++)$spans[$i]=$rowIndex+$height;
+            $mark=$rowIndex===$pinnedRow?' data-feuillet-pin-row':'';
+            if($column<=$pinnedColumn&&$pinnedColumn<$column+$width)$mark.=' data-feuillet-pin-column';
+            $text=render_document($cell,$pageId,$public);
+            $html.=$mark&&preg_match('/^<t[dh] /',$text) ? substr_replace($text,$mark,3,0) : $text;
+            $column+=$width;
+        }
+        $html.='</tr>';
+    }
+    return '<div class="table-scroll" tabindex="0" role="region" aria-label="Tableau"><table><tbody>'.$html.'</tbody></table></div>';
+}
 function render_document(array $node,string $pageId='',bool $public=true): string {
     $t=$node['type']??'';$a=$node['attrs']??[];$children='';
     if($t==='pedagogyCompetencies') {
@@ -19,6 +46,7 @@ function render_document(array $node,string $pageId='',bool $public=true): strin
         $label=$title??['type'=>'heading','attrs'=>['level'=>2],'content'=>[['type'=>'text','text'=>'Afficher la section']]];
         return '<details class="toggle-heading"><summary class="toggle-heading-summary">'.$indicator.render_document($label,$pageId,$public).'</summary><div class="toggle-heading-body">'.implode('',array_map(fn($n)=>render_document($n,$pageId,$public),$parts)).'</div></details>';
     }
+    if($t==='table')return render_content_table($node,$pageId,$public);
     foreach($node['content']??[] as $child)$children.=render_document($child,$pageId,$public);
     if($t==='text'){
         $v=h($node['text']??'');foreach($node['marks']??[] as $m){$v=match($m['type']??''){'bold'=>'<strong>'.$v.'</strong>','italic'=>'<em>'.$v.'</em>','underline'=>'<u>'.$v.'</u>','strike'=>'<s>'.$v.'</s>','code'=>'<code>'.$v.'</code>','highlight'=>'<mark'.(css_color($m['attrs']['color']??'')?' style="background-color:'.h(css_color($m['attrs']['color'])).'"':'').'>'.$v.'</mark>','textStyle'=>strtolower($m['attrs']['color']??'')!=='#37352f'&&css_color($m['attrs']['color']??'')?'<span style="color:'.h(css_color($m['attrs']['color'])).'">'.$v.'</span>':$v,'subscript'=>'<sub>'.$v.'</sub>','superscript'=>'<sup>'.$v.'</sup>','link'=>safe_url($m['attrs']['href']??'')?'<a href="'.h(safe_url($m['attrs']['href'])).'" target="_blank" rel="noopener noreferrer">'.$v.'</a>':$v,default=>$v};}return $v;
@@ -28,13 +56,15 @@ function render_document(array $node,string $pageId='',bool $public=true): strin
     if($t==='hardBreak')return '<br>';
     if($t==='heading'){$level=max(1,min(6,(int)($a['level']??2)));return '<h'.$level.' class="content-heading">'.$children.'</h'.$level.'>';}
     if($t==='bulletList'||$t==='taskList')return '<ul class="'.($t==='taskList'?'task-list':'').'">'.$children.'</ul>';
-    if($t==='orderedList')return '<ol start="'.max(1,(int)($a['start']??1)).'">'.$children.'</ol>';
+    if($t==='orderedList'){
+        $type=in_array($a['type']??null,['1','a','A','i','I'],true)?' type="'.h($a['type']).'"':'';
+        return '<ol start="'.max(1,(int)($a['start']??1)).'"'.$type.'>'.$children.'</ol>';
+    }
     if($t==='listItem')return '<li>'.$children.'</li>';
     if($t==='taskItem')return '<li class="task-item"><input type="checkbox" disabled '.(!empty($a['checked'])?'checked':'').'><div>'.$children.'</div></li>';
     if($t==='blockquote')return '<blockquote>'.$children.'</blockquote>';
     if($t==='horizontalRule')return '<hr>';
     if($t==='codeBlock')return '<pre><code>'.$children.'</code></pre>';
-    if($t==='table')return '<div class="table-scroll"><table>'.$children.'</table></div>';
     if($t==='tableRow')return '<tr>'.$children.'</tr>';
     if($t==='tableCell'||$t==='tableHeader'){$tag=$t==='tableHeader'?'th':'td';$tone=in_array($a['cellTone']??null,['gray','blue','green','amber','orange','red','violet','accent'],true)?' data-cell-tone="'.h($a['cellTone']).'"'.(($a['cellShade']??null)==='strong'?' data-cell-shade="strong"':''):'';return '<'.$tag.' colspan="'.max(1,min(20,(int)($a['colspan']??1))).'" rowspan="'.max(1,min(20,(int)($a['rowspan']??1))).'"'.$tone.'>'.$children.'</'.$tag.'>';}
     if($t==='callout'){$tone=in_array($a['tone']??'', ['blue','green','amber','red','gray'],true)?$a['tone']:'gray';return '<aside class="callout tone-'.$tone.'">'.(($a['icon']??'lucide:lightbulb')!==''?'<span class="callout-icon">'.render_feuillet_icon($a['icon']??'lucide:lightbulb').'</span>':'').'<div>'.$children.'</div></aside>';}

@@ -85,3 +85,6 @@
 @media (hover: none) {
   .table-axis-handle { opacity: 1; }
 }
+.table-edge-add { touch-action: none; user-select: none; }
+.table-add-row { cursor: ns-resize; }
+.table-add-column { cursor: ew-resize; font-size: 11px; }

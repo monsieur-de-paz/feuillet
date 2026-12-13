@@ -1258,3 +1258,15 @@ button.ped-tag {
   font-size: 0.9em;
   line-height: 1.4;
 }
+
+.ped-level-group,.ped-level-classes { display:grid; gap:5px; }
+.ped-level-classes:not(:empty) { margin:2px 0 7px 10px; padding-inline-start:8px; border-inline-start:1px solid var(--ped-line); }
+.ped-independent-label { padding:7px 0 3px; color:var(--ped-sub); }
+.pedagogy [data-state="in_progress"] { --ped-state:var(--ped-accent,var(--accent)); }
+.ped-matrix { border:1px solid var(--ped-line); border-radius:12px; overflow:auto; }
+.ped-matrix table { border-collapse:separate; border-spacing:0; width:100%; min-width:max-content; }
+.ped-matrix :is(th,td) { text-align:start; padding:9px; border-block-end:1px solid var(--ped-line); font-size:13px; }
+.ped-matrix th small { display:block; font-weight:400; color:var(--ped-sub); }
+.ped-matrix tbody th { max-width:32ch; position:sticky; inset-inline-start:0; background:var(--ped-panel); }
+.ped-matrix tbody tr:last-child > * { border-block-end:0; }
+.ped-matrix select { border:1px solid var(--ped-line); border-radius:7px; padding:6px; background:var(--ped-panel); color:var(--ped-state,var(--ink)); }
