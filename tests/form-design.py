@@ -50,13 +50,13 @@ class Design(unittest.TestCase):
    with self.subTest(mode=mode):
     html=self.ok(self.visitor.request('index.php?page='+page['id']+'&'+mode)).decode()
     card=html.split('<section class="embedded-form form-invitation">',1)[1].split('</section>',1)[0]
-    for expected in ('icons.svg#clipboard-list','<h2>Envoi</h2>','action-outline action-large','Je dépose mon projet','?form='+form['token'],'Réponses et fichiers privés · Seul l’administrateur peut les consulter.'):
+    for expected in ('icons.svg#clipboard-list','icons.svg#arrow-up-right','icons.svg#lock','<h2>Envoi</h2>','action-outline action-large','Je dépose mon projet','?form='+form['token'],'Réponses et fichiers privés · Seul l’administrateur peut les consulter.'):
      self.assertIn(expected,card)
     for omitted in ('Ancienne étiquette','Ancienne note','onerror','Nom affiché sur le formulaire','<ul','<p>'):
      self.assertNotIn(omitted,card)
   actual_form=self.ok(self.visitor.api('form_get',query='&token='+form['token']))['form']
   self.assertEqual(actual_form['config']['questions'][name['id']]['label'],'Nom affiché sur le formulaire')
-  page=self.ok(self.admin.api('save',{'title':'Zero','content':{'type':'doc','content':[{'type':'formView','attrs':{'formId':form['id'],'buttonLabel':'0'}}]}}))['page'];self.ok(self.admin.api('publish',{'id':page['id'],'version':page['version']}));html=self.ok(self.visitor.request('index.php?page='+page['id']+'&read=1')).decode();self.assertIn('>0 <span aria-hidden=',html)
+  page=self.ok(self.admin.api('save',{'title':'Zero','content':{'type':'doc','content':[{'type':'formView','attrs':{'formId':form['id'],'buttonLabel':'0'}}]}}))['page'];self.ok(self.admin.api('publish',{'id':page['id'],'version':page['version']}));html=self.ok(self.visitor.request('index.php?page='+page['id']+'&read=1')).decode();self.assertIn('>0 <span class="form-invitation-arrow"',html)
  def test_03_cover_publication_and_copy_remapping(self):
   db,name,group,form=self.fixture();png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=')
   image=self.ok(self.admin.upload('upload','cover.png',png,'image/png'))['file'];self.ok(self.visitor.request('media.php?id='+image['id']),404)

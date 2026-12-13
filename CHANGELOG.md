@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 0.50.6 — 2026-12-14
+
+- Les cartes de formulaire rapprochent le titre du bouton d’ouverture et présentent la mention de confidentialité dans un pied de carte discret.
+
 ## 0.50.5 — 2026-12-14
 
 - Les cartes de formulaire affichent l’icône, le titre, le bouton d’ouverture et la mention de confidentialité. Les questions apparaissent à l’ouverture du formulaire.

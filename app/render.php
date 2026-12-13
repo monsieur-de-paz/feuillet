@@ -214,11 +214,13 @@ function render_form_view(string $id,bool $public,array $appearance=[]): string 
     $design=$form['config']??form_design_defaults();
     $link='index.php?form='.rawurlencode($form['token']);
     $label=($appearance['buttonLabel']??'')!==''?$appearance['buttonLabel']:$design['openLabel'];
-    $button='<a class="'.h(button_classes($appearance)).'" href="'.h($link).'">'.h($label).' <span aria-hidden="true">↗</span></a>';
+    $button='<a class="'.h(button_classes($appearance)).'" href="'.h($link).'">'
+        .h($label).' <span class="form-invitation-arrow" aria-hidden="true">'.render_feuillet_icon('lucide:arrow-up-right').'</span></a>';
     return '<section class="embedded-form form-invitation">'
         .'<div class="form-invitation-symbol" aria-hidden="true">'.render_feuillet_icon('lucide:clipboard-list').'</div>'
-        .'<div class="form-invitation-body"><div class="form-invitation-main">'.$title.$button.'</div>'
-        .'<small class="form-private-note">'.h(FORM_INVITATION_PRIVACY_NOTE).'</small></div></section>';
+        .$title.$button
+        .'<small class="form-private-note">'.render_feuillet_icon('lucide:lock')
+        .'<span>'.h(FORM_INVITATION_PRIVACY_NOTE).'</span></small></section>';
 }
 
 /** Public breadcrumbs use only active published snapshots, even for logged-in readers. */
