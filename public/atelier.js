@@ -2,7 +2,7 @@
 (() => {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const running = new Set();
-  let frame = 0, disposed = false, pageKey = '', seenPage = false, settingsPanel = null;
+  let frame = 0, disposed = false, pageKey = '', seenPage = false;
   function animate(target, keyframes, duration = 600, delay = 0) {
     if (!target?.animate || reduced.matches || document.hidden) return;
     const animation = target.animate(keyframes, { duration, delay, easing: 'cubic-bezier(.16,1,.3,1)' });
@@ -12,7 +12,7 @@
   function cancel() { running.forEach(animation => animation.cancel()); running.clear(); }
   function morphSelectors() {
     const jobs = [];
-    for (const parent of [...document.querySelectorAll('.picker-tabs,.settings-workspace>nav,.editor-tabs-scroll')].slice(0, 16)) {
+    for (const parent of [...document.querySelectorAll('.picker-tabs,.editor-tabs-scroll')].slice(0, 16)) {
       const active = parent.querySelector('.editor-tab.is-active,button[aria-selected="true"],button[aria-pressed="true"],button.selected');
       if (!active) continue;
       const rect = active.getBoundingClientRect(), bounds = parent.getBoundingClientRect();
@@ -49,11 +49,6 @@
         }
       }
     }
-    const panel = document.querySelector('.settings-workspace-panel:not([hidden])');
-    if (panel !== settingsPanel) {
-      if (panel && settingsPanel) animate(panel.querySelector('.settings-intro'), [{ translate: '0 24px' }, { translate: '0 0' }], 560);
-      settingsPanel = panel;
-    }
   }
   function schedule() { if (!frame && !disposed) frame = requestAnimationFrame(check); }
   const observer = new MutationObserver(schedule);
@@ -64,11 +59,11 @@
     resize.observe(document.documentElement);
     schedule();
   }
-  document.addEventListener('click', event => { if (event.target.closest?.('.picker-tabs,.settings-workspace>nav,.editor-tabs-scroll')) schedule(); });
+  document.addEventListener('click', event => { if (event.target.closest?.('.picker-tabs,.editor-tabs-scroll')) schedule(); });
   // The arrival of a page must yield immediately to writing, even when fast.
   for (const name of ['keydown','beforeinput','compositionstart'])
     document.addEventListener(name, event => { if (event.target.closest?.('.tiptap,.page-title-input,.page-description-input')) cancel(); }, true);
-  document.addEventListener('scroll', event => { if (event.target.matches?.('.editor-tabs-scroll,.settings-workspace>nav')) schedule(); }, true);
+  document.addEventListener('scroll', event => { if (event.target.matches?.('.editor-tabs-scroll')) schedule(); }, true);
   window.addEventListener('resize', schedule, { passive: true });
   window.addEventListener('pagehide', () => { disposed = true; observer.disconnect(); resize.disconnect(); cancelAnimationFrame(frame); frame = 0; cancel(); });
   window.addEventListener('pageshow', event => { if (event.persisted) boot(); });

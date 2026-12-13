@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 0.50.0 — 2026-12-13
+
+- **Réglages.** Fenêtre repensée pour l’ordinateur et le mobile, avec quatre rubriques et des boutons, champs et interrupteurs harmonisés.
+- **Recherche.** Accès direct aux réglages trouvés, notamment la police, le thème et la taille maximale des fichiers.
+- **Accessibilité.** Rubriques et résultats utilisables au clavier, focus visible et retour au bouton d’ouverture à la fermeture.
+- **Apparence.** Aperçus des thèmes clair, sombre et OLED. Les préférences sont enregistrées automatiquement.
+
 ## 0.49.1 — 2026-12-13
 
 - Le bouton **Donner un retour** suit le bord du menu latéral sur ordinateur et s’efface pendant que le menu est ouvert sur mobile.

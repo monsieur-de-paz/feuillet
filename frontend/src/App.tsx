@@ -28,6 +28,7 @@ import { ContextMenu, type MenuAction } from "./ContextMenu";
 import { Select } from "./Select";
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type ReactNode,
@@ -56,6 +57,8 @@ import {
   LogIn,
   X,
   FileInput,
+  MessageSquare,
+  Users,
   Download,
   Boxes,
   ArrowLeft,
@@ -153,20 +156,32 @@ function Modal({
   onClose,
   wide = false,
   closeDisabled = false,
+  settings = false,
 }: {
   title: string;
   children: ReactNode;
-  onClose: () => void;
+  onClose: () => void | Promise<void>;
   wide?: boolean;
   closeDisabled?: boolean;
+  settings?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
+  const headingId = useId();
+  const [settingsSaving, setSettingsSaving] = useState(false);
   function requestClose() {
     if (closing.current || modalControls.current.closeDisabled) return;
     const node = ref.current;
     const closingTitle = modalControls.current.title;
-    if(node?.querySelector('.settings-workspace')) { modalControls.current.onClose(); return; }
+    if (settings) {
+      closing.current = true;
+      setSettingsSaving(true);
+      void Promise.resolve(modalControls.current.onClose()).finally(() => {
+        closing.current = false;
+        if (ref.current) setSettingsSaving(false);
+      });
+      return;
+    }
     if (!node?.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { modalControls.current.onClose(); return; }
     closing.current = true;
     const backdrop = node.parentElement;
@@ -188,12 +203,15 @@ function Modal({
   useEffect(() => {
     const before = document.activeElement as HTMLElement;
     const handle = (e: KeyboardEvent) => {
+      if (settings && (e.defaultPrevented || document.querySelector("dialog[open],.feuillet-floating:popover-open"))) return;
       if (e.key === "Escape" && !modalControls.current.closeDisabled)
         requestClose();
       if (e.key === "Tab") {
-        const nodes = ref.current?.querySelectorAll<HTMLElement>(
+        const candidates = ref.current?.querySelectorAll<HTMLElement>(
           'button:not(:disabled),input:not(:disabled),select:not(:disabled):not([aria-hidden="true"]),textarea:not(:disabled),a[href],iframe[title],[tabindex="0"]',
         );
+        const nodes = settings ? Array.from(candidates || []).filter((item) =>
+          item.tabIndex >= 0 && !item.closest("[inert],[hidden]") && item.getClientRects().length > 0) : candidates;
         if (!nodes?.length) return;
         const first = nodes[0],
           last = nodes[nodes.length - 1];
@@ -207,7 +225,9 @@ function Modal({
       }
     };
     document.addEventListener("keydown", handle);
-    ref.current?.querySelector<HTMLElement>("input,button")?.focus();
+    const initial = settings && !matchMedia("(max-width: 720px)").matches
+      ? 'input[type="search"]' : "input,button";
+    ref.current?.querySelector<HTMLElement>(initial)?.focus();
     document.body.classList.add("modal-open");
     return () => {
       document.removeEventListener("keydown", handle);
@@ -223,18 +243,20 @@ function Modal({
       }}
     >
       <div
-        className={`modal ${wide ? "wide" : ""}`}
+        className={`modal ${wide ? "wide" : ""} ${settings ? "settings-modal" : ""}`}
         ref={ref}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-label={settings ? undefined : title}
+        aria-labelledby={settings ? headingId : undefined}
       >
-        <div className="modal-heading">
-          <h2>{title}</h2>
+        <div className={settings ? "settings-modal-header" : "modal-heading"}>
+          {settings && <span className="settings-brand"><FeuilletLogo size={29} /></span>}
+          <h2 id={headingId}>{title}</h2>
           <button
             className="icon-button"
-            aria-label="Fermer"
-            disabled={closeDisabled}
+            aria-label={settings ? "Fermer les réglages" : "Fermer"}
+            disabled={closeDisabled || settingsSaving}
             onClick={requestClose}
           >
             <X size={20} />
@@ -4397,118 +4419,130 @@ export default function App() {
         </Modal>
       )}
       {admin && modal === "settings" && !updates.progress && (
-        <Modal wide title="Réglages & sauvegardes" onClose={async () => { if(await flushSettings())setModal(null); }}>
-          <div className="modal-form settings-form">
-            <SettingsWorkspace panels={[
-              {id:"notebook",title:"Votre espace",description:"Identité, publication et préférences du carnet.",content:<>            <button className="small-button" onClick={showNotebookIcon}>
-              <ImageIcon size={17} />
-              Changer le logo du site
-            </button>
-            <NotebookControls
-              value={notebook}
-              serverLimit={serverLimit}
-              onSave={saveNotebook}
-              saveRef={notebookFlush}
-            />
-</>},
-              {id:"navigation",title:"Navigation",description:"Carnets, catégories et affichage du menu latéral.",content:<>
-                <label className="appearance-checkbox"><input type="checkbox" checked={hideSingleNotebook}
-                  onChange={(event) => setHideSingleNotebook(event.target.checked)} /> Masquer le sélecteur quand il n’y a qu’un carnet</label>
-                <div className="settings-notebook-list">
+        <Modal settings title="Réglages" onClose={async () => { if(await flushSettings())setModal(null); }}>
+          <SettingsWorkspace error={modalError} panels={[
+            {
+              id: "notebook", title: "Identité et publication",
+              description: "Nom du site, synchronisation des pages et limite des fichiers.",
+              content: <>
+                <button className="small-button" onClick={showNotebookIcon}>
+                  <ImageIcon size={17} /> Changer le logo du site
+                </button>
+                <NotebookControls value={notebook} serverLimit={serverLimit}
+                  onSave={saveNotebook} saveRef={notebookFlush} />
+              </>,
+            },
+            {
+              id: "navigation", title: "Carnets et navigation",
+              description: "Gère tes carnets et choisis ce qui apparaît dans le menu latéral.",
+              content: <>
+                <label className="settings-toggle">
+                  <span><strong>Masquer le sélecteur quand il n’y a qu’un carnet</strong></span>
+                  <input type="checkbox" checked={hideSingleNotebook}
+                    onChange={(event) => setHideSingleNotebook(event.target.checked)} />
+                </label>
+                {spaces.length > 0 && <div className="settings-notebook-list">
                   {spaces.map((space) => (
-                    <button className="small-button" key={space.id} onClick={() => editNotebook(space)}>
+                    <button className="small-button" key={space.id} onClick={() => editNotebook(space)}
+                      aria-label={`Modifier le carnet ${space.name}`}>
                       <FeuilletIcon icon={space.icon} iconId={space.icon_id} size={17} /> {space.name}
                       {space.sidebar_color && <span className="notebook-tint-swatch" style={{ backgroundColor: space.sidebar_color }} />}
                       <Pencil size={14} />
                     </button>
                   ))}
-                </div>
+                </div>}
                 <div className="settings-utility-links">
                   <button className="small-button" onClick={() => editNotebook()}><Plus size={16} /> Nouveau carnet</button>
                   <button className="small-button" onClick={() => showModal("categories")}><LayoutGrid size={16} /> Catégories du carnet actif</button>
                 </div>
-              </>},
-              {id:"shortcuts",title:"Raccourcis",description:"Personnalise les actions qui apparaissent dans la barre latérale.",deferred:true,
-                content:<SidebarShortcutManager list={shortcuts} pages={pages} spaces={spaces} onSave={saveShortcuts} onReload={reloadShortcuts}/>},
-              {id:"tools",title:"Session et corbeille",description:"Gérer ta connexion et retrouver les pages supprimées.",content:<div className="settings-utility-links">
-                <button className="small-button" onClick={() => showModal("trash")}><Trash2 size={16} /> Corbeille{trash.length ? ` (${trash.length})` : ""}</button>
-                <button className="small-button" onClick={() => void flushSettings().then((ok) => { if (ok) void logout(); })}><LogOut size={16} /> Se déconnecter</button>
-              </div>},
-              {id:"pedagogy",title:"Module pédagogique",description:"Programme officiel, suivi par classe et compétences sur les pages.",content:
-                <div className="settings-utility-links"><p>Le module est {session?.pedagogy_enabled ? "actif" : "désactivé"}.</p><a className="small-button" href={pedagogyToolHref} target="_blank" rel="noopener">{session?.pedagogy_enabled ? "Ouvrir le module" : "Configurer le module"}<ExternalLink size={16} /></a></div>},
-              ...(session?.owner && document.body.dataset.feedbackInboxHref ? [{
-                id:"feedback",title:"Demandes",description:"Retours reçus depuis toutes les installations de Feuillet.",
-                content:<a className="primary-button" href={document.body.dataset.feedbackInboxHref}>Ouvrir les demandes</a>,
-              }] : []),
-              {id:"accounts",title:"Comptes et accès",description:"Attribuer des droits aux utilisateurs et aux agents IA.",content:<a className="primary-button" href="comptes.php">Gérer les comptes</a>},
-              {id:"appearance",title:"Apparence",description:"Couleurs, polices et présentation de vos pages.",content:<GlobalAppearanceControls value={appearance} onChange={patch=>void setAppearanceValues(patch,"global")} />},
-              {id:"public",title:"Accueil public",description:"Choisissez ce que découvrent vos visiteurs.",content:<>            <PublicHomePanel
-              pages={pages}
-              saveRef={publicHomeFlush}
-              onEdit={() => void flushSettings().then(ok=>{if(ok)void editPublicHome();})}
-            />
-</>},
-              {id:"backup",title:"Import",description:"Importer des documents dans le carnet actif.",content:<>            <div className="settings-card">
-              <FileText size={25} />
-              <div>
-                <h3>Importer un document</h3>
-                <p>
-                  Un document TXT, Markdown, RTF ou un export HTML de Notion
-                  devient une page privée dans le carnet actif.
-                </p>
-                <label className="small-button import-button">
-                  Choisir un document
-                  <input
-                    type="file"
-                    accept=".txt,.md,.markdown,.rtf,.html,.zip,text/plain,text/markdown,application/rtf,text/rtf"
-                    disabled={busy}
-                    onChange={(e) => {
-                      if (e.target.files?.[0])
-                        void importDocument(e.target.files[0]);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-              </div>
-            </div>
-</>},
-              ...(session?.owner ? [{
-                id:"backups", title:"Sauvegardes", description:"Créer une archive, vérifier son contenu ou importer des copies privées.",
-                content:<BackupManager onImport={async () => { await loadList(); }} />,
-              }] : []),
-              {id:"updates",title:"Mises à jour",description:"Version de Feuillet et état de l’hébergement.",content:<>            <UpdatePanel updates={updates} />
-            {health && (
-              <div className="health-grid">
-                <span>
-                  PHP <strong>{health.php}</strong>
-                </span>
-                <span>
-                  Base <strong>{health.driver}</strong>
-                </span>
-                <span>
-                  Envoi maximal{" "}
-                  <strong>
-                    {typeof health.upload_limit === "number"
-                      ? sizeLabel(health.upload_limit)
-                      : health.upload_limit}
-                  </strong>
-                </span>
-                <span>
-                  Stockage{" "}
-                  <strong>
-                    {health.storage_writable ? "Accessible" : "À vérifier"}
-                  </strong>
-                </span>
-              </div>
-            )}
-</>},
-            ].filter(({ id }) => session?.owner !== false || !["accounts", "updates"].includes(id))} />
-            {modalError && <p className="form-error">{modalError}</p>}
-            <p className="muted">
-              Feuillet · logiciel libre. Interface avec le cœur libre de Tiptap,
-              sans abonnement.
-            </p>
-          </div>
+              </>,
+            },
+            {
+              id: "shortcuts", title: "Raccourcis",
+              description: "Retrouve tes actions fréquentes dans la barre latérale.",
+              deferred: true,
+              content: <SidebarShortcutManager list={shortcuts} pages={pages} spaces={spaces}
+                onSave={saveShortcuts} onReload={reloadShortcuts} />,
+            },
+            {
+              id: "public", title: "Accueil public",
+              description: "Choisis la page que les visiteurs découvrent à l’adresse de ton site.",
+              content: <PublicHomePanel pages={pages} saveRef={publicHomeFlush}
+                onEdit={() => void flushSettings().then(ok => { if (ok) void editPublicHome(); })} />,
+            },
+            {
+              id: "appearance", title: "Apparence",
+              description: "Choisis le thème, les couleurs et la mise en page de Feuillet.",
+              content: <GlobalAppearanceControls value={appearance} onChange={patch => void setAppearanceValues(patch, "global")} />,
+            },
+            {
+              id: "backup", title: "Import de documents",
+              description: "Un fichier TXT, Markdown, RTF ou un export HTML de Notion devient une page privée dans le carnet actif.",
+              content: <label className="small-button import-button">
+                <FileInput size={16} /> Choisir un document
+                <input type="file" aria-label="Choisir un document à importer"
+                  accept=".txt,.md,.markdown,.rtf,.html,.zip,text/plain,text/markdown,application/rtf,text/rtf"
+                  disabled={busy}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) void importDocument(file);
+                    event.target.value = "";
+                  }} />
+              </label>,
+            },
+            ...(session?.owner ? [{
+              id: "backups", title: "Sauvegardes",
+              description: "Crée une archive, vérifie son contenu ou importe des copies privées.",
+              deferred: true,
+              content: <BackupManager onImport={async () => { await loadList(); }} />,
+            }] : []),
+            {
+              id: "updates", title: "Mises à jour",
+              description: "Version de Feuillet et état de l’hébergement.",
+              content: <>
+                <UpdatePanel updates={updates} />
+                {health && <div className="health-grid">
+                  <span>PHP <strong>{health.php}</strong></span>
+                  <span>Base <strong>{health.driver}</strong></span>
+                  <span>Envoi maximal <strong>{typeof health.upload_limit === "number" ? sizeLabel(health.upload_limit) : health.upload_limit}</strong></span>
+                  <span>Stockage <strong>{health.storage_writable ? "Accessible" : "À vérifier"}</strong></span>
+                </div>}
+              </>,
+            },
+            {
+              id: "pedagogy", title: "Module pédagogique",
+              description: "Programme officiel, progression par niveau et suivi des classes.",
+              content: <div className="settings-utility-links">
+                <a className="small-button" href={pedagogyToolHref} target="_blank" rel="noopener">
+                  {session?.pedagogy_enabled ? "Ouvrir le module" : "Configurer le module"} <ExternalLink size={16} />
+                </a>
+              </div>,
+            },
+            ...(session?.owner && document.body.dataset.feedbackInboxHref ? [{
+              id: "feedback", title: "Demandes",
+              description: "Consulte les retours envoyés depuis les installations de Feuillet.",
+              content: <a className="small-button" href={document.body.dataset.feedbackInboxHref}>
+                <MessageSquare size={16} /> Ouvrir les demandes
+              </a>,
+            }] : []),
+            {
+              id: "accounts", title: "Comptes et accès",
+              description: "Attribue des droits aux utilisateurs et aux agents IA.",
+              content: <a className="small-button" href="comptes.php"><Users size={16} /> Gérer les comptes</a>,
+            },
+            {
+              id: "tools", title: "Session et corbeille",
+              description: "Gère ta connexion et retrouve les pages supprimées.",
+              content: <div className="settings-utility-links">
+                <button className="small-button" onClick={() => showModal("trash")}>
+                  <Trash2 size={16} /> Corbeille{trash.length ? ` (${trash.length})` : ""}
+                </button>
+                <button className="small-button" onClick={() => void flushSettings().then((ok) => { if (ok) void logout(); })}>
+                  <LogOut size={16} /> Se déconnecter
+                </button>
+              </div>,
+            },
+          ].filter(({ id }) => session?.owner !== false || !["accounts", "updates"].includes(id))} />
         </Modal>
       )}
     </AppContext.Provider>

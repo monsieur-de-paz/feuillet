@@ -255,8 +255,8 @@ export function UpdatePanel({ updates }: { updates: Controller }) {
           <RefreshCw size={23} />
         </div>
         <div>
-          <h3>Feuillet, toujours à jour.</h3>
-          <p>Version installée {status?.installed_version || "…"}</p>
+          <h3>Feuillet {status?.installed_version || "…"}</h3>
+          <p>Version installée</p>
         </div>
         <button
           className="small-button"

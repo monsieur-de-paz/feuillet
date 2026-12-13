@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
-import { Home, Pencil, ArrowUpRight } from "lucide-react";
+import { Pencil, ArrowUpRight } from "lucide-react";
 import { api, type Page } from "./types";
 import { Select } from "./Select";
 type HomeState = { page_id: string | null; published: boolean };
@@ -18,7 +18,9 @@ export function PublicHomePanel({
   const pending = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     if (saveRef) saveRef.current = () => pending.current;
-    return () => { if (saveRef) saveRef.current = null; };
+    return () => {
+      if (saveRef) saveRef.current = null;
+    };
   }, [saveRef]);
   useEffect(() => {
     let alive = true;
@@ -37,27 +39,18 @@ export function PublicHomePanel({
     setBusy(true);
     setError("");
     pending.current = api<HomeState>("public_home", { page_id: id || null })
-      .then(value => { setState(value); })
-      .catch(e => { setError((e as Error).message); throw e; })
+      .then((value) => {
+        setState(value);
+      })
+      .catch((e) => {
+        setError((e as Error).message);
+        throw e;
+      })
       .finally(() => setBusy(false));
     void pending.current.catch(() => {});
   }
   return (
-    <section className="public-home-panel" aria-label="Accueil public">
-      <div className="public-home-heading">
-        <Home size={23} />
-        <div>
-          <h3>Accueil public</h3>
-          <p>
-            La page affichée lorsque les visiteurs ouvrent l’adresse du site.
-          </p>
-        </div>
-      </div>
-      <p>
-        Rédige cet accueil avec les mêmes blocs que tes pages : textes, images,
-        liens et galeries. Tu choisis les pages présentées ; les autres partages
-        gardent leur propre arborescence.
-      </p>
+    <div className="public-home-panel">
       <label>
         Page d’accueil
         <Select
@@ -106,6 +99,6 @@ export function PublicHomePanel({
           {error}
         </p>
       )}
-    </section>
+    </div>
   );
 }

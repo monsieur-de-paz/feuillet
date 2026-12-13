@@ -24,6 +24,9 @@ import {
   Move,
   X,
   ZoomIn,
+  Sun,
+  Moon,
+  Circle,
 } from "lucide-react";
 import {
   api,
@@ -126,37 +129,50 @@ export function ThemeControls({
   value,
   onChange,
   onReset,
+  modeCards = false,
 }: {
   value: Appearance;
   onChange: (value: Partial<Appearance>) => void;
   onReset: () => void;
+  modeCards?: boolean;
 }) {
+  function chooseMode(mode: Appearance["mode"]) {
+    onChange({
+      mode,
+      background: mode === "oled" ? "#000000" : mode === "dark" ? "#17191d" : "#ffffff",
+      text: mode === "light" ? "#37352f" : "#eeeef0",
+    });
+  }
   return (
     <>
-      <label>
+      {modeCards ? <fieldset className="settings-theme-modes">
+        <legend>Mode d’affichage</legend>
+        <div>
+          {([
+            ["light", "Clair", Sun],
+            ["dark", "Sombre", Moon],
+            ["oled", "Noir OLED", Circle],
+          ] as const).map(([mode, label, Icon]) => (
+            <label key={mode} className="settings-theme-option" data-mode={mode}>
+              <input name="settings-theme-mode" type="radio" checked={(value.mode || "light") === mode}
+                onChange={() => chooseMode(mode)} />
+              <span className="settings-theme-art" aria-hidden="true"><Icon size={20} /><i /></span>
+              <span className="settings-theme-label">{label}<Check size={15} aria-hidden="true" /></span>
+            </label>
+          ))}
+        </div>
+      </fieldset> : <label>
         Mode d’affichage
         <Select
           aria-label="Mode d’affichage"
           value={value.mode || "light"}
-          onChange={(e) => {
-            const mode = e.target.value as Appearance["mode"];
-            onChange({
-              mode,
-              background:
-                mode === "oled"
-                  ? "#000000"
-                  : mode === "dark"
-                    ? "#17191d"
-                    : "#ffffff",
-              text: mode === "light" ? "#37352f" : "#eeeef0",
-            });
-          }}
+          onChange={(e) => chooseMode(e.target.value as Appearance["mode"])}
         >
           <option value="light">Blanc</option>
           <option value="dark">Sombre</option>
           <option value="oled">Noir OLED</option>
         </Select>
-      </label>
+      </label>}
       <label>
         Style de l’accent
         <Select
@@ -469,107 +485,64 @@ export function NotebookControls({
   return (
     <form ref={form} className="modal-form notebook-controls" onSubmit={e=>{e.preventDefault();void flush().catch(()=>{});}}
       onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node))void flush().catch(()=>{});}}>
-      <h3>Mon carnet</h3>
-      <label>
-        Titre du carnet
-        <input
-          value={draft.title}
-          required
-          maxLength={80}
-          onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-        />
-      </label>
-      <label>
-        Sous-titre du carnet
-        <input
-          value={draft.subtitle}
-          maxLength={120}
-          onChange={(e) => setDraft({ ...draft, subtitle: e.target.value })}
-        />
-      </label>
-      <label className="notebook-auto-publish">
-        <input
-          type="checkbox"
-          checked={draft.auto_publish !== false}
-          onChange={(e) =>
-            setDraft({ ...draft, auto_publish: e.target.checked })
-          }
-        />
-        Mettre à jour automatiquement les pages déjà publiques
-      </label>
-      <p className="muted">
-        Cette option synchronise les pages déjà publiques. Désactive-la pour
-        préparer un brouillon avant de le publier manuellement.
-      </p>
-      <label className="notebook-auto-publish">
-        <input
-          type="checkbox"
-          checked={!!draft.auto_publish_children}
-          onChange={(e) =>
-            setDraft({ ...draft, auto_publish_children: e.target.checked })
-          }
-        />
-        Publier automatiquement les sous-pages des pages publiques
-      </label>
-      <p className="muted">
-        L’activation publie toutes leurs sous-pages existantes et futures. Une
-        sous-page hérite alors de l’accès public de son parent. Les racines
-        privées et les réponses aux formulaires restent privées.
-      </p>
-      <label>
-        Raccourci pour masquer ou afficher la navigation
-        <span className="shortcut-settings">
-          Ctrl/Cmd + Maj +
-          <Select
-            aria-label="Touche du raccourci de navigation"
-            value={
-              draft.sidebar_shortcut === ""
-                ? ""
-                : (draft.sidebar_shortcut || "Mod+Shift+L").split("+").at(-1)
-            }
-            onChange={(e) =>
-              setDraft({
+      <div className="settings-field-grid">
+        <label>Titre du carnet
+          <input value={draft.title} required maxLength={80}
+            onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
+        </label>
+        <label>Sous-titre du carnet
+          <input value={draft.subtitle} maxLength={120}
+            onChange={(event) => setDraft({ ...draft, subtitle: event.target.value })} />
+        </label>
+      </div>
+      <fieldset className="settings-publication">
+        <legend tabIndex={-1} data-settings-search-target="publication">Publication automatique</legend>
+        <label className="settings-toggle">
+          <span><strong id="settings-sync-label">Synchroniser les pages publiques</strong>
+            <small id="settings-sync-help">Les modifications deviennent visibles dès leur enregistrement.</small></span>
+          <input type="checkbox" aria-labelledby="settings-sync-label" aria-describedby="settings-sync-help" checked={draft.auto_publish !== false}
+            onChange={(event) => setDraft({ ...draft, auto_publish: event.target.checked })} />
+        </label>
+        <label className="settings-toggle">
+          <span><strong id="settings-subpages-label">Publier les sous-pages automatiquement</strong>
+            <small id="settings-subpages-help">Les sous-pages existantes et futures héritent de l’accès public de leur parent.</small></span>
+          <input type="checkbox" aria-labelledby="settings-subpages-label" aria-describedby="settings-subpages-help" checked={!!draft.auto_publish_children}
+            onChange={(event) => setDraft({ ...draft, auto_publish_children: event.target.checked })} />
+        </label>
+      </fieldset>
+      <div className="settings-field-grid">
+        <label>
+          Raccourci de navigation
+          <span className="shortcut-settings">
+            <kbd>Ctrl/⌘ + Maj</kbd>
+            <Select aria-label="Touche du raccourci de navigation"
+              value={draft.sidebar_shortcut === "" ? "" : (draft.sidebar_shortcut || "Mod+Shift+L").split("+").at(-1)}
+              onChange={(event) => setDraft({
                 ...draft,
-                sidebar_shortcut: e.target.value
-                  ? "Mod+Shift+" + e.target.value
-                  : "",
-              })
-            }
-          >
-            <option value="">Désactivé</option>
-            {"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".split("").map((key) => (
-              <option key={key} value={key}>
-                {key}
-              </option>
-            ))}
-          </Select>
-        </span>
-      </label>
-      <label>
-        Taille maximale d’un fichier (Mo)
-        <input
-          type="number"
-          min="1"
-          max="1024"
-          step="1"
-          value={Math.round(draft.max_upload / 1048576)}
-          onChange={(e) =>
-            setDraft({ ...draft, max_upload: Number(e.target.value) * 1048576 })
-          }
-        />
-      </label>
-      <p className="muted">
-        Limite effective : {sizeLabel(Math.min(serverLimit, draft.max_upload))}.
-        PHP autorise actuellement {sizeLabel(serverLimit)} sur ce serveur. Une
-        valeur plus élevée dans Feuillet nécessite aussi un réglage PHP adapté
-        chez l’hébergeur.
-      </p>
+                sidebar_shortcut: event.target.value ? "Mod+Shift+" + event.target.value : "",
+              })}>
+              <option value="">Désactivé</option>
+              {"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".split("").map((key) => (
+                <option key={key} value={key}>{key}</option>
+              ))}
+            </Select>
+          </span>
+        </label>
+        <label>
+          Taille maximale d’un fichier (Mo)
+          <input type="number" min="1" max="1024" step="1" data-settings-search-target="upload"
+            aria-label="Taille maximale d’un fichier (Mo)" aria-describedby="settings-upload-help"
+            value={Math.round(draft.max_upload / 1048576)}
+            onChange={(event) => setDraft({ ...draft, max_upload: Number(event.target.value) * 1048576 })} />
+          <small id="settings-upload-help">Limite effective de {sizeLabel(Math.min(serverLimit, draft.max_upload))}. Le serveur autorise {sizeLabel(serverLimit)}.</small>
+        </label>
+      </div>
       {error && (
         <p className="form-error" role="alert">
           {error}
         </p>
       )}
-      <p className="settings-save-status" role="status">{busy ? "Enregistrement…" : "Les changements sont enregistrés en quittant les réglages."}</p>
+      <p className="settings-save-status" role="status">{busy ? "Enregistrement…" : ""}</p>
     </form>
   );
 }
@@ -812,93 +785,65 @@ export function CoverTools({
   );
 }
 
-export function GlobalAppearanceControls({value,onChange}:{value:Appearance;onChange:(patch:Partial<Appearance>)=>void}) { return <div className="appearance-form">            <label>
-              Police
-              <Select
-                aria-label="Police"
-                optionFonts={fonts}
-                value={value.font}
-                onChange={(e) =>
-                  void onChange({
-                    font: e.target.value as Appearance["font"],
-                  })
-                }
-              >
-                <option value="sans">Système (par défaut)</option>
-                <optgroup label="Rondes et sans empattements">
-                  <option value="nunito">Nunito</option>
-                  <option value="quicksand">Quicksand</option>
-                  <option value="lexend">Lexend</option>
-                </optgroup>
-                <optgroup label="Avec empattements">
-                  <option value="fraunces">Fraunces</option>
-                  <option value="lora">Lora</option>
-                  <option value="source-serif">Source Serif 4</option>
-                  <option value="serif">Serif du système</option>
-                </optgroup>
-                <option value="mono">Monospace du système</option>
-              </Select>
-            </label>
-            <p className="font-specimen" style={{ fontFamily: fonts[value.font] || fonts.sans }}>Écrire, créer et transmettre.</p>
-            <ThemeControls
-              value={value}
-              onChange={(patch) => void onChange(patch)}
-              onReset={() =>
-                void onChange({
-                  mode: "light",
-                  background: "#ffffff",
-                  text: "#37352f",
-                  accent: "#38795d",
-                  accentMode: "auto",
-                  accentDark: "",
-                  accentOled: "",
-                })
-              }
-            />
-            <div className="appearance-colors">
-              <ColorControl
-                label="Fond"
-                value={value.background}
-                onChange={(background) =>
-                  void onChange({ background })
-                }
-              />
-              <ColorControl
-                label="Texte"
-                value={value.text}
-                onChange={(text) => void onChange({ text })}
-              />
-              {(!value.accentMode ||
-                value.accentMode === "auto") && (
-                <ColorControl
-                  label="Accent"
-                  value={value.accent}
-                  onChange={(accent) => void onChange({ accent })}
-                />
-              )}
-            </div>
-            <label>
-              Largeur de lecture
-              <Select
-                value={value.width}
-                onChange={(e) =>
-                  void onChange({
-                    width: e.target.value as Appearance["width"],
-                  })
-                }
-              >
-                <option value="normal">Confortable</option>
-                <option value="wide">Large</option>
-              </Select>
-            </label>
-            <label className="appearance-checkbox">
-              <input
-                type="checkbox"
-                checked={value.focus}
-                onChange={(e) =>
-                  void onChange({ focus: e.target.checked })
-                }
-              />{" "}
-              Ouvrir en mode plein écran
-            </label>
-</div>; }
+export function GlobalAppearanceControls({
+  value, onChange,
+}: { value: Appearance; onChange: (patch: Partial<Appearance>) => void }) {
+  return (
+    <div className="settings-appearance">
+      <section className="settings-appearance-group" aria-labelledby="settings-appearance-theme">
+        <h4 id="settings-appearance-theme" tabIndex={-1} data-settings-search-target="theme">Thème et couleurs</h4>
+        <ThemeControls value={value} onChange={onChange} modeCards
+          onReset={() => onChange({
+            mode: "light", background: "#ffffff", text: "#37352f", accent: "#38795d",
+            accentMode: "auto", accentDark: "", accentOled: "",
+          })} />
+        <div className="appearance-colors">
+          <ColorControl label="Fond" value={value.background} onChange={(background) => onChange({ background })} />
+          <ColorControl label="Texte" value={value.text} onChange={(text) => onChange({ text })} />
+          {(!value.accentMode || value.accentMode === "auto") && (
+            <ColorControl label="Accent" value={value.accent} onChange={(accent) => onChange({ accent })} />
+          )}
+        </div>
+      </section>
+      <section className="settings-appearance-group" aria-labelledby="settings-appearance-reading">
+        <h4 id="settings-appearance-reading" tabIndex={-1} data-settings-search-target="reading">Texte et lecture</h4>
+        <div className="settings-field-grid">
+          <label>
+            Police
+            <Select aria-label="Police" optionFonts={fonts} value={value.font}
+              onChange={(event) => onChange({ font: event.target.value as Appearance["font"] })}>
+              <option value="sans">Système (par défaut)</option>
+              <optgroup label="Rondes et sans empattements">
+                <option value="nunito">Nunito</option>
+                <option value="quicksand">Quicksand</option>
+                <option value="lexend">Lexend</option>
+              </optgroup>
+              <optgroup label="Avec empattements">
+                <option value="fraunces">Fraunces</option>
+                <option value="lora">Lora</option>
+                <option value="source-serif">Source Serif 4</option>
+                <option value="serif">Serif du système</option>
+              </optgroup>
+              <option value="mono">Monospace du système</option>
+            </Select>
+          </label>
+          <label>
+            Largeur de lecture
+            <Select aria-label="Largeur de lecture" value={value.width}
+              onChange={(event) => onChange({ width: event.target.value as Appearance["width"] })}>
+              <option value="normal">Confortable</option>
+              <option value="wide">Large</option>
+            </Select>
+          </label>
+        </div>
+        <p className="font-specimen" aria-label="Aperçu de la police"
+          style={{ fontFamily: fonts[value.font] || fonts.sans }}>Écrire, créer et transmettre.</p>
+        <label className="settings-toggle">
+          <span><strong id="settings-focus-label">Mode plein écran</strong><small id="settings-focus-help">Ouvrir les pages avec la navigation repliée.</small></span>
+          <input type="checkbox" aria-labelledby="settings-focus-label" aria-describedby="settings-focus-help"
+            checked={value.focus} onChange={(event) => onChange({ focus: event.target.checked })} />
+        </label>
+      </section>
+    </div>
+  );
+}

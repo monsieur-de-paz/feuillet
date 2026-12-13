@@ -245,17 +245,6 @@ body { font-feature-settings:"ss01"; }
 .command-menu { border-radius:18px;box-shadow:var(--r-float);padding:8px; }
 .command-menu button { border-radius:10px;min-height:44px;padding:10px 12px; }
 .toast { padding:14px 20px;border-radius:15px;border:1px solid var(--r-edge);box-shadow:var(--r-float);background:var(--surface);font-size:12px;animation:rivage-open 400ms var(--r-ease) both; }
-.settings-workspace { grid-template-columns:210px minmax(0,1fr);min-height:0; }
-.settings-workspace>nav { background:var(--r-floor);padding:24px 14px;gap:7px;position:relative;isolation:isolate;border-color:var(--r-edge); }
-.settings-workspace>nav button { display:flex;align-items:center;gap:12px;position:relative;z-index:1;min-height:43px;border-radius:11px;padding:12px;font-size:12px;font-weight:500; }
-.settings-workspace>nav button svg { width:17px;height:17px;flex:0 0 auto;opacity:.7; }
-.settings-workspace>nav button[aria-selected=true] { box-shadow:0 2px 7px #00000004; }
-.settings-workspace-panel { padding:32px 36px;max-height:none; }
-.settings-intro { margin-bottom:30px; }
-.settings-intro h3 { font-family:Fraunces,Georgia,serif;font-weight:450;font-size:30px;letter-spacing:-.045em; }
-.settings-intro p { font-size:13px;line-height:1.8;margin-top:10px; }
-.settings-workspace-panel .settings-card { border-radius:17px;padding:24px;background:var(--surface); }
-.settings-workspace-panel .notebook-controls label { margin:22px 0;font-size:13px; }
 
 /* Le lecteur : même soin, davantage de silence autour du document. */
 body[style] .reader-header { top:16px;margin:16px auto 0;width:calc(100% - 40px);max-width:var(--reader-header-width,780px);min-height:65px;padding:12px 22px;border:1px solid var(--r-edge);border-radius:20px;box-shadow:0 3px 20px #00000004;backdrop-filter:blur(18px);background:color-mix(in srgb,var(--surface) 92%,transparent); }
@@ -277,7 +266,7 @@ body[style] #root>.page-cover { max-width:1320px;width:calc(100% - 40px);margin:
 .rivage-morph { position:relative;isolation:isolate; }
 .rivage-morph::before { content:"";position:absolute;left:0;top:0;pointer-events:none;z-index:0;width:var(--morph-span-x,100%);height:var(--morph-span-y,100%);background:var(--surface);clip-path:inset(var(--morph-y,0px) calc(100% - var(--morph-x,0px) - var(--morph-width,0px)) calc(100% - var(--morph-y,0px) - var(--morph-height,0px)) var(--morph-x,0px) round 11px);transition:clip-path 520ms var(--r-ease); }
 .rivage-morph>:not(.rivage-indicator) { position:relative;z-index:1; }
-.picker-tabs.rivage-morph button.selected,.settings-workspace>nav.rivage-morph button[aria-selected=true] { background:transparent;box-shadow:none; }
+.picker-tabs.rivage-morph button.selected { background:transparent;box-shadow:none; }
 .editor-tabs-scroll.rivage-morph::before { background:var(--r-inset);box-shadow:none;border-radius:10px; }
 .editor-tabs-scroll.rivage-morph .editor-tab.is-active { background:transparent; }
 @keyframes rivage-open { from { transform:translate3d(0,28px,0) scale(.94); } to { transform:translate3d(0,0,0) scale(1); } }
@@ -323,12 +312,6 @@ body[style] #root>.page-cover { max-width:1320px;width:calc(100% - 40px);margin:
  .home-page-card:first-child>h3 { font-size:28px; }
  .home-activity>:is(button,a) { padding:17px 16px;gap:12px; }
  .home-visibility { display:none; }
- .settings-workspace { grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);min-height:0; }
- .settings-workspace>nav { padding:10px;flex-direction:row;overflow-x:auto;gap:4px; }
- .settings-workspace>nav button { min-height:40px;gap:7px;padding:10px;flex-shrink:0; }
- .settings-workspace>nav button svg { width:15px;height:15px; }
- .settings-workspace-panel { padding:24px 22px;max-height:60dvh; }
- .settings-intro h3 { font-size:27px; }
  .modal { border-radius:22px; }
  .modal-heading { padding:22px 22px 20px; }
  .modal-heading h2 { font-size:20px; }
@@ -375,7 +358,7 @@ body[style] { background-color:var(--r-canvas)!important; }
 :is(.primary-button,.small-button,.icon-button,.danger-button,.feuillet-select-trigger):focus-visible { outline:2px solid CanvasText;outline-offset:4px; }
 :is(.primary-button,.small-button,.icon-button,.danger-button):active:not(:disabled) { scale:.96; }
 :is(.primary-button,.small-button,.icon-button):disabled { scale:1; }
-.home-heading h1,.settings-intro h3,.home-section>header h2,.home-page-card h3,.reader-page>h1 { text-wrap:balance; }
+.home-heading h1,.home-section>header h2,.home-page-card h3,.reader-page>h1 { text-wrap:balance; }
 .admin-home .home-heading p { font-size:15px;max-width:460px; }
 .home-section>header>span,.admin-home .home-stats,.home-page-card>span:not(.home-card-icon):not(.home-card-cover-frame),.home-visibility { font-size:12px; }
 .home-section>header h2 { font-size:19px; }
@@ -423,9 +406,7 @@ body[style] { background-color:var(--r-canvas)!important; }
 .command-list>button>svg { padding:7px;box-sizing:content-box;border:1px solid var(--r-edge);border-radius:10px;background:var(--surface); }
 .feuillet-context-menu button { min-height:44px; }
 .modal-heading h2 { font-size:23px; }
-.settings-workspace>nav button { font-size:13px; }
-.settings-intro p { font-size:14px; }
-.settings-workspace-panel .appearance-form>label,.modal-form>label { font-size:14px; }
+.modal-form>label { font-size:14px; }
 .editor-tabs-scroll,.picker-tabs,.sidebar-filters { scroll-snap-type:x proximity;scroll-padding-inline:8px; }
 .editor-tab,.picker-tabs>button,.sidebar-filters>button { scroll-snap-align:start; }
 
@@ -444,7 +425,7 @@ body[style] { background-color:var(--r-canvas)!important; }
 }
 @media(pointer:coarse),(max-width:650px) {
  .icon-button,.editor-tab-add,.reader-header .reader-edit-link,.reader-header .pwa-open,.feuillet-theme-toggle .theme-main-button,.feuillet-theme-toggle .theme-options>summary { min-width:44px;min-height:44px;height:44px; }
- .editor-tab [role=tab],.picker-tabs button,.settings-workspace>nav button,.sidebar-bottom>button { min-height:44px; }
+ .editor-tab [role=tab],.picker-tabs button,.sidebar-bottom>button { min-height:44px; }
  .feuillet-theme-toggle .theme-options button { min-height:44px; }
  .space-edit { min-width:44px;min-height:44px;opacity:1; }
  .callout>.tone-select { opacity:1;pointer-events:auto; }
