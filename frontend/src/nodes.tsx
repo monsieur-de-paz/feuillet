@@ -3,6 +3,7 @@ import { coverImageStyle } from "./cover-position";
 import { LinkIconPicker } from "./LinkIconPicker";
 import { LazyVideo } from "./LazyVideo";
 import { Select } from "./Select";
+import { calloutColors, calloutSwatches, normalizeCalloutTone } from "./callout-palette";
 import {
   Node,
   mergeAttributes,
@@ -378,8 +379,9 @@ function CalloutView({ node, updateAttributes }: NodeViewProps) {
     return () => document.removeEventListener("keydown", key);
   }, [choosingEmoji]);
   const icon = node.attrs.icon ?? "lucide:lightbulb";
+  const tone = normalizeCalloutTone(node.attrs.tone);
   return (
-    <NodeViewWrapper className={`callout tone-${node.attrs.tone}`}>
+    <NodeViewWrapper className={`callout tone-${tone}`}>
       {(admin || icon) && (
         <div contentEditable={false} className="callout-glyph">
           {admin ? (
@@ -452,14 +454,13 @@ function CalloutView({ node, updateAttributes }: NodeViewProps) {
           aria-label="Couleur de l’encadré"
           className="tone-select"
           contentEditable={false}
-          value={node.attrs.tone}
+          value={tone}
+          optionColors={calloutSwatches}
           onChange={(e) => updateAttributes({ tone: e.target.value })}
         >
-          <option value="blue">Bleu</option>
-          <option value="green">Vert</option>
-          <option value="amber">Jaune</option>
-          <option value="red">Rose</option>
-          <option value="gray">Gris</option>
+          {calloutColors.map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
         </Select>
       )}
     </NodeViewWrapper>
@@ -477,11 +478,13 @@ export const Callout = Node.create({
     return [{ tag: "aside[data-callout]" }];
   },
   renderHTML({ HTMLAttributes }) {
+    const tone = normalizeCalloutTone(HTMLAttributes.tone);
     return [
       "aside",
       mergeAttributes(HTMLAttributes, {
         "data-callout": "",
-        class: `callout tone-${HTMLAttributes.tone}`,
+        tone,
+        class: `callout tone-${tone}`,
       }),
       0,
     ];

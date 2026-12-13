@@ -292,7 +292,7 @@ final class NotionExport {
             if(!$skip&&($first=$el->firstElementChild)&&$first->tagName==='div'){
                 foreach($first->childNodes as $inline)if($inline instanceof DOMElement&&$this->has($inline,'icon')){$icon=$this->elementEmoji($inline);$skip[]=$first;break;}
             }
-            foreach(['blue'=>'blue','green'=>'green','red'=>'red','yellow'=>'amber','orange'=>'amber'] as $color=>$label)
+            foreach(['blue'=>'blue','green'=>'green','yellow'=>'amber','orange'=>'orange','red'=>'crimson','pink'=>'red','purple'=>'violet','brown'=>'brown','teal'=>'teal'] as $color=>$label)
                 if($this->has($el,'block-color-'.$color.'_background'))$tone=$label;
             return [['type'=>'callout','attrs'=>['tone'=>$tone,'icon'=>$icon],'content'=>$this->flow($el,$path,$depth+1,$skip)?:[$this->paragraph()]]];
         }

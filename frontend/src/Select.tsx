@@ -68,6 +68,7 @@ export function Select({
   const native = useRef<HTMLSelectElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false),
     [query, setQuery] = useState(""),
     [active, setActive] = useState(0);
@@ -89,11 +90,15 @@ export function Select({
     if (open && searchable) search.current?.focus({ preventScroll: true });
   }, [open]);
   useLayoutEffect(() => {
-    if (open)
-      document
-        .getElementById(`${uid}-option-${active}`)
-        ?.scrollIntoView({ block: "nearest" });
-  }, [active, open, query]);
+    const viewport = list.current;
+    const option = viewport?.children[active];
+    if (!open || !viewport || !option || active >= filtered.length) return;
+    // Scrolling the document would dismiss the picker as an outside scroll.
+    const bounds = viewport.getBoundingClientRect();
+    const item = option.getBoundingClientRect();
+    if (item.top < bounds.top) viewport.scrollTop += item.top - bounds.top;
+    else if (item.bottom > bounds.bottom) viewport.scrollTop += item.bottom - bounds.bottom;
+  }, [active, open, query, filtered.length]);
   function choose(option?: Option) {
     if (!option || option.disabled || !native.current) return;
     native.current.value = option.value;
@@ -172,7 +177,7 @@ export function Select({
     }
   }
   return (
-    <span className={`feuillet-select ${className}`}>
+    <span className={`feuillet-select ${className}`} contentEditable={props.contentEditable}>
       <select
         {...props}
         id={id ? `${id}-native` : undefined}
@@ -265,6 +270,7 @@ export function Select({
             </div>
           )}
           <div
+            ref={list}
             id={`${uid}-list`}
             role="listbox"
             aria-label={title}

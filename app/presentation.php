@@ -50,6 +50,7 @@ function show_page_presentation(): never {
 <link rel="stylesheet" href="mind-map.css?v=<?=$version?>">
 <link rel="stylesheet" href="presentation.css?v=<?=$version?>">
 <link rel="stylesheet" href="table-pins.css?v=<?=$version?>">
+<link rel="stylesheet" href="callout.css?v=<?=$version?>">
 </head><body style="<?=h($style)?>" data-base-mode="<?=h($appearance['mode'])?>">
 <header class="presentation-toolbar">
   <a data-quit href="<?=h($isEditor?'index.php?page='.rawurlencode($page['slug']).'&edit=1':reader_page_url($page))?>">Quitter</a>

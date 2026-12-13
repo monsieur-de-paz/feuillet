@@ -3,7 +3,7 @@ declare(strict_types=1);
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 
-const FEUILLET_VERSION = '0.50.3';
+const FEUILLET_VERSION = '0.50.4';
 const FEUILLET_ROOT = __DIR__ . '/..';
 
 function cfg(): array {
@@ -116,6 +116,10 @@ function button_appearance(array $a): array {
     return ['buttonLabel'=>str_limit($a['buttonLabel']??'',120),'buttonStyle'=>in_array($a['buttonStyle']??null,['solid','soft','outline','minimal'],true)?$a['buttonStyle']:'soft','buttonSize'=>in_array($a['buttonSize']??null,['compact','regular','large'],true)?$a['buttonSize']:'regular'];
 }
 function button_classes(array $a): string { $value=button_appearance($a);return 'resource-button feuillet-action action-'.$value['buttonStyle'].' action-'.$value['buttonSize']; }
+function callout_tone(mixed $value): string {
+    $tones=['gray','brown','crimson','orange','amber','green','teal','blue','violet','red'];
+    return in_array($value,$tones,true)?$value:'gray';
+}
 function pedagogy_block_attributes(mixed $attributes): array {
     $labels = is_array($attributes['labels'] ?? null) ? $attributes['labels'] : [];
     $clean = [];
@@ -168,7 +172,10 @@ function normalize_doc(mixed $doc): array {
             foreach(['href','src'] as $key)if(isset($out['attrs'][$key]))$out['attrs'][$key]=safe_url($out['attrs'][$key]);
             if($node['type']==='databaseView'){$id=str_limit($out['attrs']['dbId']??'',36);database_record($id);$out['attrs']=['dbId'=>$id,'viewConfig'=>database_view_config($id,$out['attrs']['viewConfig']??[])];}
             if($node['type']==='formView'){$id=str_limit($out['attrs']['formId']??'',36);if(!query('SELECT id FROM collection_forms WHERE id=?',[$id])->fetch())fail('Formulaire introuvable.');$out['attrs']=button_appearance($out['attrs'])+['formId'=>$id];}
-            if($node['type']==='callout'&&isset($out['attrs']['icon']))$out['attrs']['icon']=validate_icon($out['attrs']['icon']);
+            if($node['type']==='callout'){
+                if(array_key_exists('tone',$out['attrs']))$out['attrs']['tone']=callout_tone($out['attrs']['tone']);
+                if(isset($out['attrs']['icon']))$out['attrs']['icon']=validate_icon($out['attrs']['icon']);
+            }
             if($node['type']==='pageLink'){
                 if(empty($out['attrs']['pageId'])||isset($out['attrs']['label']))$out['attrs']['label']=str_limit($out['attrs']['label']??'',255)?:'Page';
                 if(empty($out['attrs']['pageId'])||isset($out['attrs']['icon']))$out['attrs']['icon']=validate_icon($out['attrs']['icon']??'📄');

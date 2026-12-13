@@ -4,6 +4,7 @@ import {
   type Node as PMNode,
   type Schema,
 } from "@tiptap/pm/model";
+import { normalizeCalloutTone } from "./callout-palette";
 
 type RecordData = Record<string, unknown>;
 type ClipboardBlock = {
@@ -100,13 +101,15 @@ function missingFile(label: string): JSONContent {
     attrs: { name: label.trim().slice(0, 240) || "Fichier Notion" },
   };
 }
+const notionCalloutTones = new Map([
+  ["yellow", "amber"],
+  ["purple", "violet"],
+  ["pink", "red"],
+  ["red", "crimson"],
+]);
 function calloutTone(value: string): string {
   const color = value.replace(/_background$/, "").replace(/^block-color-/, "");
-  return color === "orange" || color === "yellow"
-    ? "amber"
-    : ["blue", "green", "red"].includes(color)
-      ? color
-      : "gray";
+  return normalizeCalloutTone(notionCalloutTones.get(color) ?? color);
 }
 function inline(value: unknown): JSONContent[] {
   if (!Array.isArray(value)) return [];

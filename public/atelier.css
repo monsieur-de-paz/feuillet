@@ -254,9 +254,9 @@ body,.app-shell,.main-panel,.sidebar,.reader-page,.reader-header,.modal,.feuille
  --atelier-edge:color-mix(in srgb,var(--ink,#37352f) 10%,transparent);
 }
 /* Keep block controls out of the writing flow, including on narrow screens. */
-.callout>.tone-select.feuillet-select { position:absolute;right:12px;top:-14px;z-index:4;align-self:flex-start;width:auto;max-width:110px;height:auto;opacity:0;pointer-events:none;transition:opacity 140ms; }
+.callout>.tone-select.feuillet-select { position:absolute;right:12px;top:-14px;z-index:4;align-self:flex-start;width:auto;max-width:140px;height:auto;opacity:0;pointer-events:none;transition:opacity 140ms; }
 .callout>.tone-select .feuillet-select-trigger { min-height:28px;height:28px;padding:4px 9px;border-radius:7px;background:var(--surface);border:1px solid var(--atelier-edge);box-shadow:0 2px 5px #00000005;font-size:11px; }
-.callout:hover>.tone-select,.callout:focus-within>.tone-select { opacity:1;pointer-events:auto; }
+.callout:hover>.tone-select,.callout:focus-within>.tone-select,.callout>.tone-select:has(.feuillet-select-trigger[aria-expanded="true"]) { opacity:1;pointer-events:auto; }
 @media(hover:none) { .callout>.tone-select.feuillet-select { opacity:1;pointer-events:auto; } }
 /* Iteration: steady geometry, automatic settings, and a visual crop workspace. */
 body[style] .reader-header { margin-block:12px; }

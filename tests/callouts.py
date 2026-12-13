@@ -8,6 +8,26 @@ class Callouts(unittest.TestCase):
  def setUpClass(cls):h.Integration.setUpClass();cls.admin=h.Integration.admin;cls.visitor=h.Integration.visitor
  @classmethod
  def tearDownClass(cls):h.Integration.tearDownClass()
+ def test_palette_round_trips_into_reader_and_presentation(self):
+  tones=['gray','brown','crimson','orange','amber','green','teal','blue','violet','red']
+  doc={'type':'doc','content':[
+   {'type':'callout','attrs':{'tone':tone,'icon':''},'content':[{'type':'paragraph'}]}
+   for tone in [*tones, 'unknown-tone']
+  ]}
+  status,result,_=self.admin.api('save',{'title':'Palette des encadrés','content':doc})
+  self.assertEqual(status,200,result)
+  page=result['page']
+  self.assertEqual([block['attrs']['tone'] for block in page['content']['content']],[*tones,'gray'])
+  status,result,_=self.admin.api('publish',{'id':page['id'],'version':page['version']})
+  self.assertEqual(status,200,result)
+  for mode in ('read=1','present=1'):
+   with self.subTest(mode=mode):
+    status,html,_=self.visitor.request(f"index.php?page={page['id']}&{mode}")
+    self.assertEqual(status,200)
+    self.assertIn(b'href="callout.css?',html)
+    for tone in tones:
+     self.assertIn(f'class="callout tone-{tone}"'.encode(),html)
+    self.assertNotIn(b'tone-unknown-tone',html)
  def test_marks_and_optional_emoji(self):
   for icon in ['', '🧑🏽‍🚀','lucide:bot',None]:
    attrs={'tone':'gray'}

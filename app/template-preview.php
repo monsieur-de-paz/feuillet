@@ -60,6 +60,7 @@ function show_page_template_preview(): never {
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?=h($page['title'])?> · Aperçu</title>
 <link rel="stylesheet" href="reader.css?v=<?=$version?>">
+<link rel="stylesheet" href="callout.css?v=<?=$version?>">
 <link rel="stylesheet" href="typefaces.css?v=<?=$version?>">
 <link rel="stylesheet" href="presentation.css?v=<?=$version?>">
 <link rel="stylesheet" href="emoji-font.css?v=<?=$version?>">

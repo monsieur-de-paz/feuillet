@@ -1,0 +1,64 @@
+:root {
+  --callout-color-gray: #9ca3af;
+  --callout-color-brown: #a97551;
+  --callout-color-crimson: #e14f55;
+  --callout-color-orange: #ed8a38;
+  --callout-color-amber: #e3b54e;
+  --callout-color-green: #4fba88;
+  --callout-color-teal: #35b8bb;
+  --callout-color-blue: #4f97db;
+  --callout-color-violet: #9a72e3;
+  --callout-color-red: #e47885;
+}
+
+.callout.tone-gray {
+  --callout-tint: var(--callout-color-gray);
+  --callout-background: #efefea;
+}
+.callout.tone-brown {
+  --callout-tint: var(--callout-color-brown);
+  --callout-background: #f3e7dd;
+}
+.callout.tone-crimson {
+  --callout-tint: var(--callout-color-crimson);
+  --callout-background: #fde3e3;
+}
+.callout.tone-orange {
+  --callout-tint: var(--callout-color-orange);
+  --callout-background: #ffecd9;
+}
+.callout.tone-amber {
+  --callout-tint: var(--callout-color-amber);
+  --callout-background: #fbf2d8;
+}
+.callout.tone-green {
+  --callout-tint: var(--callout-color-green);
+  --callout-background: #e9f3ea;
+}
+.callout.tone-teal {
+  --callout-tint: var(--callout-color-teal);
+  --callout-background: #def4f2;
+}
+.callout.tone-blue {
+  --callout-tint: var(--callout-color-blue);
+  --callout-background: #eaf2fa;
+}
+.callout.tone-violet {
+  --callout-tint: var(--callout-color-violet);
+  --callout-background: #efe7fc;
+}
+/* Existing documents store the rose colour under this key. */
+.callout.tone-red {
+  --callout-tint: var(--callout-color-red);
+  --callout-background: #fae8e4;
+}
+
+.callout[class*="tone-"] {
+  background: var(--callout-background, #efefea);
+  color: var(--ink, #37352f);
+}
+:is([data-theme="dark"], [data-theme="oled"]) .callout[class*="tone-"] {
+  background: var(--surface, #17191d);
+  background: color-mix(in srgb, var(--callout-tint, var(--callout-color-gray)) 14%, var(--surface, #17191d));
+  color: var(--ink, #f3f4f6);
+}

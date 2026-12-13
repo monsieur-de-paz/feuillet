@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 0.50.4 — 2026-12-13
+
+- Les encadrés proposent dix couleurs, dont le rouge, l’orange, le violet, le turquoise et le marron, avec des pastilles d’aperçu.
+
 ## 0.50.3 — 2026-12-13
 
 - Dans les tableaux, un aperçu animé des nouvelles cellules apparaît pendant l’appui et suit le nombre de lignes ou de colonnes à ajouter en glissant.

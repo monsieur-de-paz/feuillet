@@ -38,7 +38,7 @@ class NotionImport(unittest.TestCase):
 
     def test_tree_attachments_and_public_reader(self):
         content = '''
-        <figure class="callout"><div><span class="icon" data-emoji="💡"></span></div><div>
+        <figure class="callout block-color-purple_background"><div><span class="icon" data-emoji="💡"></span></div><div>
         <p><strong><mark class="highlight-red">Bloc à lire</mark></strong></p></div></figure>
         <ul class="toggle"><li><details><summary><h1>Section</h1></summary>
         <ul class="toggle"><li><details><summary><h2>Niveau deux</h2></summary>
@@ -56,6 +56,7 @@ class NotionImport(unittest.TestCase):
         self.assertEqual((root['visibility'], root['icon']), ('private', '🤖'))
         callout, top, attached, missing, paragraph = root['content']['content']
         self.assertEqual((callout['type'], callout['attrs']['icon']), ('callout', '💡'))
+        self.assertEqual(callout['attrs']['tone'], 'violet')
         marks = callout['content'][0]['content'][0]['marks']
         self.assertEqual({m['type'] for m in marks}, {'bold', 'textStyle'})
         self.assertEqual((top['type'], top['content'][0]['attrs']['level']), ('toggleHeading', 1))
