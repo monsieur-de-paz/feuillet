@@ -1,13 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { MapData } from "./mind-map-model";
 import { nodeWidth, nodeHeight, linkPath } from "./mind-map-geometry";
 import { MindMapNode } from "./MindMapNode";
+import { mindMapNodeColors } from "./mind-map-colors";
 export function MindMapSectionNav({
   data,
+  surface,
   currentId,
   onNavigate,
 }: {
   data: MapData;
+  surface: string;
   currentId: string;
   onNavigate: (id: string) => void;
 }) {
@@ -19,6 +22,9 @@ export function MindMapSectionNav({
     setPan({ x: 0, y: 0 });
   }, [currentId, all]);
   const current = data.nodes.find((n) => n.id === currentId)!;
+  const colors = useMemo(() => new Map(
+    data.nodes.map((node) => [node.id, mindMapNodeColors(data, node, surface)]),
+  ), [data, surface]);
   const nearby = new Set(
     data.nodes
       .filter(
@@ -109,9 +115,8 @@ export function MindMapSectionNav({
                 key={n.id}
                 d={linkPath(data, p, n)}
                 fill="none"
-                stroke={n.line}
+                stroke={colors.get(n.id)?.line}
                 strokeWidth={4}
-                opacity={0.65}
               />
             );
           })}
@@ -137,7 +142,7 @@ export function MindMapSectionNav({
               data={data}
               node={n}
               zoom={Math.min(1, 360 / viewWidth)}
-              selected={n.id === currentId}
+              palette={colors.get(n.id)!}
               editable={false}
             />
             {n.id === currentId && (
@@ -155,7 +160,7 @@ export function MindMapSectionNav({
                   y={-nodeHeight(n, data.theme) / 2 - 13}
                   textAnchor="middle"
                   fontSize={13}
-                  fill="var(--accent-#fff)"
+                  fill="var(--accent-contrast,#fff)"
                 >
                   Vous êtes ici
                 </text>

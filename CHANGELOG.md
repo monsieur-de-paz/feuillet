@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 0.50.7 — 2026-12-14
+
+- Les cartes mentales ajustent le contraste des textes, des fonds, des branches et des repères de sélection dans les thèmes clair, sombre et OLED. Les couleurs choisies restent enregistrées.
+- Le lecteur de carte affiche un focus visible au clavier. La navigation miniature et l’export PDF bénéficient aussi du contraste adapté.
+
 ## 0.50.6 — 2026-12-14
 
 - Les cartes de formulaire rapprochent le titre du bouton d’ouverture et présentent la mention de confidentialité dans un pied de carte discret.

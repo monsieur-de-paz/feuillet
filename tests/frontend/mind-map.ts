@@ -14,6 +14,42 @@ import {
   setChildSide,
 } from "../../frontend/src/mind-map-model";
 import { nodeHeight, linkPath, underlined } from "../../frontend/src/mind-map-geometry";
+import { mindMapContrast, mindMapNodeColors, mindMapPalette } from "../../frontend/src/mind-map-colors";
+import { contrast } from "../../frontend/src/theme-colors";
+
+{
+  const surfaces = ["#F7F7F5", "#202329", "#080808", "#FFFFFF"];
+  const authored = ["#000000", "#FFFFFF", "#EEFFFF", "#220018", "#A2C0D3", "#D27435", ...colors];
+  for (const canvas of surfaces) {
+    const palette = mindMapPalette({
+      getPropertyValue: (key) => key.startsWith("--surface") ? canvas : "#777777",
+    });
+    for (const background of [palette.surface, palette.canvas, palette.soft]) {
+      for (const ink of [palette.ink, palette.muted, palette.accent]) assert.ok(contrast(ink, background) >= 4.5);
+    }
+    assert.ok(contrast(palette.accent, palette.accentInk) >= 4.5);
+    for (const theme of ["cards", "classic", "branches", "organic"]) {
+      const data = { ...makeMap(), theme };
+      for (const parent of ["", data.nodes[0].id]) {
+        for (const outline of ["auto", "box", "underline"] as const) {
+          for (const fill of authored) {
+            for (const ink of authored) {
+              const node = { ...data.nodes[1], parent, outline, fill, ink, line:fill };
+              const resolved = mindMapNodeColors(data, node, canvas);
+              assert.ok(contrast(resolved.headingInk, resolved.headingFill) >= 4.5);
+              assert.ok(contrast(resolved.ink, resolved.fill) >= 4.5);
+              assert.ok(contrast(resolved.line, canvas) >= 3);
+              if (underlined(data, node)) assert.equal(resolved.fill, canvas);
+              assert.equal(node.ink, ink);
+            }
+          }
+        }
+      }
+    }
+  }
+  assert.equal(mindMapContrast("#264653","#FFFFFF"),"#264653");
+  console.log("Mind map contrast: authored colors, all four styles, canvas themes, print and controls passed");
+}
 function makeMap(layout = "radial"): ReturnType<typeof emptyMap> {
   const labels =
     layout === "flow"

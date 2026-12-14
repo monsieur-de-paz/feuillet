@@ -1,49 +1,32 @@
 import type { Bubble, MapData } from "./mind-map-model";
-import { colors } from "./mind-map-model";
+import type { MindMapNodeColors } from "./mind-map-colors";
 import {
-  branchColor,
   nodeHeight,
   nodeWidth,
   wordLines,
   titleLines,
   underlined,
-  contrast,
 } from "./mind-map-geometry";
 export function MindMapNode({
   data,
   node: n,
   zoom,
-  selected,
+  palette,
   editable,
 }: {
   data: MapData;
   node: Bubble;
   zoom: number;
-  selected: boolean;
+  palette: MindMapNodeColors;
   editable: boolean;
 }) {
   const theme = data.theme || "cards",
     h = nodeHeight(n, theme),
     w = nodeWidth(theme),
-    color = branchColor(data, n),
-    root = !n.parent,
-    standard = colors
-      .slice(0, 6)
-      .some((c) => c.toUpperCase() === n.fill.toUpperCase());
+    root = !n.parent;
   const organic = theme === "organic" && !root && !n.row,
     classic = theme === "classic" && !root && !underlined(data, n);
-  const fill =
-    theme === "classic" && root && standard
-      ? "#FFE780"
-      : classic && standard
-        ? color
-        : n.fill;
-  const ink =
-    underlined(data, n) && n.ink.toUpperCase() === "#243A36"
-      ? "var(--ink,#243A36)"
-      : classic && n.ink.toUpperCase() === "#243A36"
-        ? contrast(fill)
-        : n.ink;
+  const { fill, line, ink, headingFill, headingInk } = palette;
   const label = titleLines(n, theme),
     note = wordLines(
       n.note || (organic ? n.content?.slice(0, 120) || "" : ""),
@@ -55,6 +38,17 @@ export function MindMapNode({
         : -(label.length - 1) * 12 + 6;
   return (
     <>
+      <rect
+        className="mm-node-state"
+        x={-w / 2 - 11}
+        y={-h / 2 - 11}
+        width={w + 22}
+        height={h + 22}
+        rx="20"
+        fill="none"
+        pointerEvents="none"
+        vectorEffect="non-scaling-stroke"
+      />
       {underlined(data, n) ? (
         <>
           <rect
@@ -64,13 +58,14 @@ export function MindMapNode({
             width={w}
             height={h}
             rx="10"
-            fill={selected ? "#6B9EB714" : "transparent"}
-            stroke={selected ? "#5b87a1" : "transparent"}
+            fill="transparent"
+            stroke="transparent"
           />
           <path
             d={`M${-w / 2},${h / 2 - 12}H${w / 2}`}
             fill="none"
-            stroke={color}
+            className="mm-node-underline"
+            stroke={line}
             strokeWidth="4.5"
             strokeLinecap="round"
           />
@@ -81,16 +76,16 @@ export function MindMapNode({
           rx={w / 2}
           ry={h / 2}
           fill={fill}
-          stroke={selected ? "#5b87a1" : color}
-          strokeWidth={selected ? 3 : 1.5}
+          stroke={line}
+          strokeWidth="2"
         />
       ) : theme === "organic" ? (
         <>
           <path
             className="mm-node-surface"
             d={`M${-w / 2 + 35},${-h / 2 + 8} C${-w / 2 - 28},${-h / 2 + 38} ${-w / 2 - 20},${h / 2 - 6} ${-w / 2 + 45},${h / 2} C${w / 2 + 26},${h / 2 + 18} ${w / 2 + 18},${-h / 2 + 22} ${w / 2 - 30},${-h / 2 + 4} Q0,${-h / 2 - 18} ${-w / 2 + 35},${-h / 2 + 8}Z`}
-            fill={root && standard ? "#E4E8E6" : fill}
-            stroke={selected ? "#5b87a1" : "transparent"}
+            fill={fill}
+            stroke={line}
             strokeWidth="2"
           />
           {organic && (
@@ -100,7 +95,8 @@ export function MindMapNode({
               width={w - 50}
               height={label.length * 24 + 16}
               rx="12"
-              fill={color}
+              className="mm-node-heading"
+              fill={headingFill}
             />
           )}
         </>
@@ -113,19 +109,20 @@ export function MindMapNode({
           height={h}
           rx={classic ? 10 : 18}
           fill={fill}
-          stroke={selected ? "#5b87a1" : color}
-          strokeWidth={selected ? 3 : 1.5}
+          stroke={line}
+          strokeWidth="2"
         />
       )}
       <text
         textAnchor="middle"
+        className="mm-node-title"
         fontSize={Math.max(
           theme === "branches" || theme === "classic" ? 20 : n.size,
           Math.min(13 / zoom, n.size * 1.2),
         )}
         fontWeight={n.bold || organic ? 700 : 450}
         fontStyle={n.italic ? "italic" : "normal"}
-        fill={organic ? contrast(color) : ink}
+        fill={headingInk}
       >
         {label.map((line, i) => (
           <tspan

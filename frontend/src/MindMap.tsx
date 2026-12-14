@@ -5,6 +5,8 @@ import {
   useLayoutEffect,
   useCallback,
   useId,
+  useMemo,
+  type CSSProperties,
 } from "react";
 import {
   Search,
@@ -31,6 +33,7 @@ import { readableImportedContent } from "./mind-map-import";
 import { MindMapImport } from "./MindMapImport";
 import { MindMapOptions } from "./MindMapOptions";
 import { MindMapNode } from "./MindMapNode";
+import { mindMapContrast, mindMapNodeColors, mindMapPalette } from "./mind-map-colors";
 import {
   touchFrame,
   touchCamera,
@@ -197,6 +200,30 @@ function MindMapCanvas({
     [pendingImport, setPendingImport] = useState<MapData | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
+  const themeAnchor = useRef<HTMLSpanElement>(null);
+  const [palette, setPalette] = useState(() => mindMapPalette());
+  useLayoutEffect(() => {
+    const root = themeAnchor.current;
+    if (!root) return;
+    const read = () => {
+      const next = mindMapPalette(getComputedStyle(root));
+      setPalette((current) => Object.keys(next).every((key) =>
+        next[key as keyof typeof next] === current[key as keyof typeof current],
+      ) ? current : next);
+    };
+    read();
+    const observer = new MutationObserver(read);
+    for (let ancestor = root.parentElement; ancestor; ancestor = ancestor.parentElement) {
+      observer.observe(ancestor, { attributes: true, attributeFilter: ["data-theme", "style", "class"] });
+    }
+    return () => observer.disconnect();
+  }, []);
+  const nodeColors = useMemo(() => new Map(
+    data.nodes.map((node) => [node.id, mindMapNodeColors(data, node, palette.canvas)]),
+  ), [data, palette.canvas]);
+  const relationColors = useMemo(() => new Map(
+    data.links.map(({ color }) => [color, mindMapContrast(color, palette.canvas, 3.2)]),
+  ), [data.links, palette.canvas]);
   useEffect(() => {
     if (!sectionId && !pendingImport && !reparentOpen && !importOpen) return;
     if (sectionId)
@@ -1228,29 +1255,22 @@ function MindMapCanvas({
       };
       data.nodes.forEach((n) => {
         const parent = data.nodes.find((p) => p.id === n.parent);
-        if (parent) edge(parent, n, branchColor(data, n));
+        if (parent) edge(parent, n, mindMapContrast(branchColor(data, n), "#FFFFFF", 3.2));
       });
       data.links.forEach((l) => {
         const a = data.nodes.find((n) => n.id === l.from),
           b = data.nodes.find((n) => n.id === l.to);
-        if (a && b) edge(a, b, l.color);
+        if (a && b) edge(a, b, mindMapContrast(l.color, "#FFFFFF", 3.2));
       });
       data.nodes.forEach((n) => {
         const theme = data.theme || "cards",
           root = !n.parent,
-          color = branchColor(data, n),
           flat = underlined(data, n),
           organic = theme === "organic" && !root && !n.row;
-        const fill =
-          theme === "classic" && root
-            ? "#FFE780"
-            : theme === "classic" && !flat
-              ? color
-              : n.fill;
-        const ink =
-          theme === "classic" && !root && !flat ? contrast(fill) : n.ink;
+        const { fill, line, ink, headingFill, headingInk } =
+          mindMapNodeColors(data, n, "#FFFFFF");
         doc.setFillColor(fill);
-        doc.setDrawColor(color);
+        doc.setDrawColor(line);
         doc.setLineWidth((flat ? 4 : 1.5) * scale);
         if (flat)
           doc.line(
@@ -1279,7 +1299,7 @@ function MindMapCanvas({
           );
         const text = doc.splitTextToSize(n.text, (width - 30) * scale);
         if (organic) {
-          doc.setFillColor(color);
+          doc.setFillColor(headingFill);
           doc.roundedRect(
             X(n.x - width / 2 + 25),
             Y(n.y - height(n) / 2 - 4),
@@ -1301,7 +1321,7 @@ function MindMapCanvas({
               : "normal",
         );
         doc.setFontSize(n.size * scale);
-        doc.setTextColor(organic ? contrast(color) : ink);
+        doc.setTextColor(headingInk);
         const ty = organic
           ? n.y - height(n) / 2 + 26
           : n.note
@@ -1340,6 +1360,18 @@ function MindMapCanvas({
       className={`mind-map ${!onChange ? "mm-readonly" : ""} ${full ? "mm-full" : ""} ${active ? "mm-gesturing" : ""} mm-${data.display} mm-theme-${data.theme || "cards"}`}
       aria-label={data.title}
       ref={sectionRef}
+      style={{
+        "--surface": palette.surface,
+        "--surface-muted": palette.canvas,
+        "--surface-soft": palette.soft,
+        "--ink": palette.ink,
+        "--heading-ink": palette.ink,
+        "--page-text": palette.ink,
+        "--muted": palette.muted,
+        "--accent": palette.accent,
+        "--page-accent": palette.accent,
+        "--accent-contrast": palette.accentInk,
+      } as CSSProperties}
       onMouseDown={(e) => e.stopPropagation()}
       contentEditable={false}
       onKeyDown={key}
@@ -1961,7 +1993,7 @@ function MindMapCanvas({
               <svg
                 width="100%"
                 height="100%"
-                role="img"
+                role="group"
                 aria-label={data.title}
               >
                 {data.theme === "organic" && (
@@ -1980,7 +2012,7 @@ function MindMapCanvas({
                         <path
                           d="M1 1L9 5L1 9"
                           fill="none"
-                          stroke={branchColor(data, n)}
+                          stroke={nodeColors.get(n.id)?.line ?? palette.accent}
                           strokeWidth="2"
                           strokeLinecap="round"
                           strokeLinejoin="round"
@@ -2008,7 +2040,7 @@ function MindMapCanvas({
                             : undefined
                         }
                         fill="none"
-                        stroke={branchColor(data, n)}
+                        stroke={nodeColors.get(n.id)?.line ?? palette.accent}
                         strokeWidth={data.theme === "branches" ? 5 : 3}
                         strokeLinecap="round"
                       />
@@ -2024,7 +2056,7 @@ function MindMapCanvas({
                         style={{ opacity: Math.min(a.presence, b.presence) }}
                         d={`M${a.x},${a.y} Q${(a.x + b.x) / 2},${Math.min(a.y, b.y) - 100} ${b.x},${b.y}`}
                         fill="none"
-                        stroke={l.color}
+                        stroke={relationColors.get(l.color)}
                         strokeWidth="2"
                         strokeDasharray="7 5"
                       />
@@ -2055,6 +2087,8 @@ function MindMapCanvas({
                       tabIndex={n.phase === "exit" ? -1 : 0}
                       aria-hidden={n.phase === "exit" || undefined}
                       aria-label={n.text}
+                      aria-description={n.note || undefined}
+                      aria-haspopup={!onChange && (n.content || n.media?.length) ? "dialog" : undefined}
                       aria-pressed={selectedIds.includes(n.id)}
                       onPointerEnter={() => {
                         if (redistributeOpen) setCentreCandidate(n.id);
@@ -2063,6 +2097,7 @@ function MindMapCanvas({
                         if (redistributeOpen) setCentreCandidate("");
                       }}
                       onKeyDown={(e) => {
+                        if (e.target !== e.currentTarget) return;
                         if (
                           redistributeOpen &&
                           (e.key === "Enter" || e.key === " ")
@@ -2100,10 +2135,23 @@ function MindMapCanvas({
                           } else if (e.key === "Enter") beginEdit(n);
                           else selectNode(n.id, e.shiftKey);
                         }
+                        if (!onChange && (e.key === "Enter" || e.key === " ")) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setSelection(n.id);
+                          focus(n);
+                          if (n.content || n.media?.length) setSectionId(n.id);
+                        }
                       }}
-                      onFocus={() => {
+                      onFocus={(event) => {
+                        if (event.target !== event.currentTarget) return;
                         if (!selectedIds.includes(n.id)) setSelection(n.id);
                         if (redistributeOpen) setCentreCandidate(n.id);
+                        const viewport = board.current?.getBoundingClientRect();
+                        const bubble = event.currentTarget.getBoundingClientRect();
+                        if (viewport && event.currentTarget.matches(":focus-visible") &&
+                          (bubble.left < viewport.left || bubble.right > viewport.right ||
+                            bubble.top < viewport.top || bubble.bottom > viewport.bottom)) focus(n);
                       }}
                       onDoubleClick={(e) => {
                         e.stopPropagation();
@@ -2232,9 +2280,7 @@ function MindMapCanvas({
                             data={data}
                             node={n}
                             zoom={zoom}
-                            selected={
-                              selectedIds.includes(n.id) || target === n.id
-                            }
+                            palette={nodeColors.get(n.id) ?? mindMapNodeColors(data, n, palette.canvas)}
                             editable={!!onChange}
                           />
                         }
@@ -3003,6 +3049,7 @@ function MindMapCanvas({
                   </div>
                   <MindMapSectionNav
                     data={data}
+                    surface={palette.surface}
                     currentId={section.id}
                     onNavigate={(id) => {
                       const idea = data.nodes.find((n) => n.id === id)!;
@@ -3322,8 +3369,10 @@ function MindMapCanvas({
       )}
     </section>
   );
-  return full
-    ? createPortal(
+  return (
+    <>
+      <span ref={themeAnchor} hidden />
+      {full ? createPortal(
         <div
           className="mm-overlay"
           role="dialog"
@@ -3334,5 +3383,7 @@ function MindMapCanvas({
         </div>,
         document.body,
       )
-    : map;
+    : map}
+    </>
+  );
 }
