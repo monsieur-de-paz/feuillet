@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { Editor } from "@tiptap/core";
+import type { Node as PMNode } from "@tiptap/pm/model";
 import type { Command } from "@tiptap/pm/state";
 import { closeHistory } from "@tiptap/pm/history";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
@@ -48,6 +49,7 @@ import {
   tableAtSelection,
   type TableAxis,
 } from "./table-selection";
+import { moveTableAxis, tableMovePlan, type TableMove } from "./table-moving";
 import "./table-controls.css";
 import { TableTemplatePicker } from "./TableTemplatePicker";
 import { TableSortPicker } from "./TableSortPicker";
@@ -65,7 +67,17 @@ type Metrics = {
   rows: { index: number; center: number; start: number; end: number }[];
   columns: { index: number; center: number; start: number; end: number }[];
 };
-type Menu = { axis: TableAxis | "cell"; x: number; y: number; index?: number; panel?: "colors" | "templates" | "sort"; template?: TableTemplate };
+type Menu = { axis: TableAxis | "cell"; x: number; y: number; index?: number; cell?: { row: number; column: number }; panel?: "colors" | "templates" | "sort"; template?: TableTemplate };
+type Track = TableMove["axis"];
+type TrackGesture = {
+  pointer: number;
+  pos: number;
+  table: PMNode;
+  first: number;
+  last: number;
+  origin: number;
+  moved: boolean;
+};
 
 function TableExpansionPreview({ metrics, axis, count }: {
   metrics: Metrics;
@@ -119,6 +131,9 @@ export function TableControls({ editor }: { editor: Editor }) {
   const tablePos = useRef<number | null>(null);
   const drag = useRef<{ pointer: number; pos: number; axis: "row" | "column"; origin: number } | null>(null);
   const consumedClick = useRef(false);
+  const trackGesture = useRef<TrackGesture | null>(null);
+  const movedTrack = useRef(false);
+  const [dropLine, setDropLine] = useState<{ axis: Track; boundary: number } | null>(null);
   const [expansion, setExpansion] = useState<{axis: "row" | "column"; count: number} | null>(null);
   const rangeAnchor = useRef<{
     pos: number;
@@ -234,10 +249,13 @@ export function TableControls({ editor }: { editor: Editor }) {
       if (!cell || !editor.view.dom.contains(cell)) return;
       const pos = fromCell(cell);
       if (pos === null) return;
+      const cellPos = editor.view.posAtDOM(cell, 0) - 1;
+      const map = TableMap.get(editor.state.doc.nodeAt(pos)!);
+      if (!map.map.includes(cellPos - pos - 1)) return;
+      const box = map.findCell(cellPos - pos - 1);
       event.preventDefault();
       event.stopPropagation();
       tablePos.current = pos;
-      const cellPos = editor.view.posAtDOM(cell, 0) - 1;
       const selection = editor.state.selection;
       let included = false;
       if (selection instanceof CellSelection)
@@ -251,7 +269,7 @@ export function TableControls({ editor }: { editor: Editor }) {
           ),
         );
       schedule();
-      setMenu({ axis: "cell", x: mouse.clientX, y: mouse.clientY });
+      setMenu({ axis: "cell", x: mouse.clientX, y: mouse.clientY, cell: { row: box.top, column: box.left } });
     };
     const outside = (event: PointerEvent) => {
       const target = event.target as Element;
@@ -348,6 +366,84 @@ export function TableControls({ editor }: { editor: Editor }) {
     // Keep the row gutter reachable for Shift-click range selection.
     setMenu({ axis, index, x: axis === "row" ? metrics!.left + 10 : rect.left, y: rect.bottom + 4 });
   }
+
+  function trackRange(axis: Track, index: number, pos: number) {
+    const state = editor.state;
+    const selection = state.selection;
+    if (selection instanceof CellSelection && tableAtSelection(state) === pos &&
+      (axis === "row" ? selection.isRowSelection() : selection.isColSelection())) {
+      const rect = selectedRect(state);
+      const first = axis === "row" ? rect.top : rect.left;
+      const end = axis === "row" ? rect.bottom : rect.right;
+      if (first <= index && index < end) return { first, last: end - 1 };
+    }
+    return { first: index, last: index };
+  }
+
+  function axisHandle(axis: Track, index: number) {
+    function destination(event: ReactPointerEvent<HTMLButtonElement>, gesture: TrackGesture) {
+      const current = measured.current;
+      if (!current || current.pos !== gesture.pos || editor.state.doc.nodeAt(gesture.pos) !== gesture.table ||
+        event.clientX < current.left - 40 || event.clientX > current.right + 32 ||
+        event.clientY < current.visibleTop - 34 || event.clientY > current.visibleBottom + 32) return null;
+      const coordinate = axis === "row" ? event.clientY : event.clientX;
+      const tracks = axis === "row" ? current.rows : current.columns;
+      const adjacent = tracks.find(({ start, end }) => start <= coordinate && coordinate < end);
+      if (!adjacent) return null;
+      const move = { axis, first: gesture.first, last: gesture.last, target: { index: adjacent.index } };
+      const plan = tableMovePlan(gesture.table, move);
+      return plan && { move, boundary: plan.boundary };
+    }
+    return {
+      onPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
+        if (event.button !== 0 || !event.isPrimary || event.shiftKey || !metrics) return;
+        const table = editor.state.doc.nodeAt(metrics.pos);
+        if (table?.type.name !== "table") return;
+        movedTrack.current = false;
+        trackGesture.current = {
+          pointer: event.pointerId, pos: metrics.pos, table,
+          ...trackRange(axis, index, metrics.pos),
+          origin: axis === "row" ? event.clientY : event.clientX, moved: false,
+        };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      },
+      onPointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
+        const gesture = trackGesture.current;
+        if (gesture?.pointer !== event.pointerId) return;
+        const coordinate = axis === "row" ? event.clientY : event.clientX;
+        if (!gesture.moved && Math.abs(coordinate - gesture.origin) < 6) return;
+        gesture.moved = true;
+        setMenu(null);
+        const drop = destination(event, gesture);
+        setDropLine((previous) => drop
+          ? previous?.axis === axis && previous.boundary === drop.boundary ? previous : { axis, boundary: drop.boundary }
+          : null);
+      },
+      onPointerUp(event: ReactPointerEvent<HTMLButtonElement>) {
+        const gesture = trackGesture.current;
+        if (gesture?.pointer !== event.pointerId) return;
+        trackGesture.current = null;
+        setDropLine(null);
+        if (!gesture.moved) return;
+        movedTrack.current = true;
+        const drop = destination(event, gesture);
+        if (drop) run(moveTableAxis(gesture.pos, drop.move));
+      },
+      onLostPointerCapture() {
+        trackGesture.current = null;
+        setDropLine(null);
+      },
+      onClick(event: MouseEvent<HTMLButtonElement>) {
+        if (!movedTrack.current || event.detail === 0 || event.shiftKey) open(event, axis, index);
+        movedTrack.current = false;
+      },
+      onContextMenu(event: MouseEvent<HTMLButtonElement>) {
+        event.preventDefault();
+        open(event, axis, index);
+      },
+    };
+  }
+
   function append(axis: "row" | "column", count = 1, position = metrics?.pos) {
     if (position === undefined) return;
     run((state, dispatch) => {
@@ -450,7 +546,27 @@ export function TableControls({ editor }: { editor: Editor }) {
       disabled: !command(editor.state),
       run: () => run(command),
     });
+    const moveActions = (axis: Track) => {
+      if (!metrics || (menu?.axis !== axis && menu?.axis !== "cell")) return [];
+      const index = menu.index ?? menu.cell?.[axis];
+      if (index === undefined) return [];
+      const range = trackRange(axis, index, metrics.pos);
+      const earlier = moveTableAxis(metrics.pos, { axis, ...range, target: { step: -1 } });
+      const later = moveTableAxis(metrics.pos, { axis, ...range, target: { step: 1 } });
+      const plural = range.first !== range.last;
+      const subject = axis === "row" ? plural ? "les lignes" : "la ligne" : plural ? "les colonnes" : "la colonne";
+      const group = `move-${axis}`;
+      return axis === "row" ? [
+        action(`Déplacer ${subject} vers le haut`, earlier, <ArrowUp />, group),
+        action(`Déplacer ${subject} vers le bas`, later, <ArrowDown />, group),
+      ] : [
+        action(`Déplacer ${subject} à gauche`, earlier, <ArrowLeft />, group),
+        action(`Déplacer ${subject} à droite`, later, <ArrowRight />, group),
+      ];
+    };
     const items: MenuAction[] = [
+      ...moveActions("row"),
+      ...moveActions("column"),
       ...(menu?.axis === "row" ? [pinAction("row",menu.index ?? 0)] :
         menu?.axis === "column" ? [pinAction("column",menu.index ?? 0)] : []),
       { label: "Trier les lignes…", icon: <ArrowDownUp />, group: "sort", run: () => setMenu({ ...menu!, panel: "sort" }) },
@@ -519,7 +635,7 @@ export function TableControls({ editor }: { editor: Editor }) {
           icon: <MoreHorizontal />,
           group: "select",
           run: () => {
-            if (select("row", rect.top)) setMenu({ ...menu, axis: "row" });
+            if (select("row", rect.top)) setMenu({ ...menu, axis: "row", index: rect.top });
           },
           danger: false,
           disabled: false,
@@ -530,7 +646,7 @@ export function TableControls({ editor }: { editor: Editor }) {
           group: "select",
           run: () => {
             if (select("column", rect.left))
-              setMenu({ ...menu, axis: "column" });
+              setMenu({ ...menu, axis: "column", index: rect.left });
           },
           danger: false,
           disabled: false,
@@ -563,8 +679,20 @@ export function TableControls({ editor }: { editor: Editor }) {
   )
     return null;
   const topVisible = metrics.top >= metrics.visibleTop;
+  const trackItems = dropLine?.axis === "row" ? metrics.rows : metrics.columns;
+  const dropAt = dropLine ? trackItems.find(({ index }) => index === dropLine.boundary)?.start ??
+    trackItems.find(({ index }) => index === dropLine.boundary - 1)?.end : undefined;
   return (
     <div className="feuillet-table-controls" contentEditable={false}>
+      {dropLine && dropAt !== undefined && (
+        <div
+          className={`table-track-drop table-track-drop-${dropLine.axis}`}
+          aria-hidden="true"
+          style={dropLine.axis === "row"
+            ? { left: metrics.left, top: dropAt, width: metrics.right - metrics.left }
+            : { left: dropAt, top: metrics.visibleTop, height: metrics.visibleBottom - metrics.visibleTop }}
+        />
+      )}
       {expansion && <TableExpansionPreview metrics={metrics} axis={expansion.axis} count={expansion.count} />}
       {metrics.rows.map((row) => (
         <button
@@ -574,9 +702,9 @@ export function TableControls({ editor }: { editor: Editor }) {
           key={row.index}
           aria-haspopup="menu"
           aria-label={`Actions de la ligne ${row.index + 1}`}
-          title={`Ligne ${row.index + 1} · Maj + clic pour étendre la sélection`}
+          title={`Ligne ${row.index + 1} · Glisser pour déplacer · Maj + clic pour étendre la sélection`}
           onMouseDown={(event) => event.preventDefault()}
-          onClick={(event) => open(event, "row", row.index)}
+          {...axisHandle("row", row.index)}
         >
           <MoreHorizontal size={15} />
         </button>
@@ -590,9 +718,9 @@ export function TableControls({ editor }: { editor: Editor }) {
             key={column.index}
             aria-haspopup="menu"
             aria-label={`Actions de la colonne ${column.index + 1}`}
-            title={`Colonne ${column.index + 1} · Maj + clic pour étendre la sélection`}
+            title={`Colonne ${column.index + 1} · Glisser pour déplacer · Maj + clic pour étendre la sélection`}
             onMouseDown={(event) => event.preventDefault()}
-            onClick={(event) => open(event, "column", column.index)}
+            {...axisHandle("column", column.index)}
           >
             <GripVertical size={15} />
           </button>

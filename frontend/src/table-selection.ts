@@ -1,4 +1,5 @@
 import type { EditorState, Transaction } from "@tiptap/pm/state";
+import type { Node as PMNode } from "@tiptap/pm/model";
 import { CellSelection, TableMap } from "@tiptap/pm/tables";
 
 export type TableAxis = "row" | "column" | "table";
@@ -20,8 +21,19 @@ export function selectTableAxis(
   index = 0,
   anchorIndex = index,
 ): Transaction | null {
-  if (tablePos < 0 || tablePos >= state.doc.content.size) return null;
-  const table = state.doc.nodeAt(tablePos);
+  const selection = tableAxisSelection(state.doc, tablePos, axis, index, anchorIndex);
+  return selection ? state.tr.setSelection(selection) : null;
+}
+
+export function tableAxisSelection(
+  doc: PMNode,
+  tablePos: number,
+  axis: TableAxis,
+  index: number,
+  anchorIndex: number,
+): CellSelection | null {
+  if (tablePos < 0 || tablePos >= doc.content.size) return null;
+  const table = doc.nodeAt(tablePos);
   if (!table || table.type.name !== "table") return null;
   const map = TableMap.get(table);
   const size = axis === "row" ? map.height : map.width;
@@ -43,13 +55,13 @@ export function selectTableAxis(
       : axis === "column"
         ? (map.height - 1) * map.width + index
         : map.map.length - 1;
-  const anchor = state.doc.resolve(start + map.map[first]);
-  const head = state.doc.resolve(start + map.map[last]);
-  const selection =
+  const anchor = doc.resolve(start + map.map[first]);
+  const head = doc.resolve(start + map.map[last]);
+  return (
     axis === "row"
       ? CellSelection.rowSelection(anchor, head)
       : axis === "column"
         ? CellSelection.colSelection(anchor, head)
-        : new CellSelection(anchor, head);
-  return state.tr.setSelection(selection);
+        : new CellSelection(anchor, head)
+  );
 }

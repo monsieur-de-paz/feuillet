@@ -7,6 +7,8 @@ import { history, undo, redo } from "@tiptap/pm/history";
 import { TableMap, CellSelection, addRowAfter, addColumnAfter, deleteRow, deleteColumn, mergeCells, splitCell } from "@tiptap/pm/tables";
 import { ColoredTableCell, ColoredTableHeader, colorTableCells, styleTable } from "../../frontend/src/table-formatting";
 import { selectTableAxis } from "../../frontend/src/table-selection";
+import { moveTableAxis, tableMovePlan } from "../../frontend/src/table-moving";
+import { PinnedTable } from "../../frontend/src/table-pinning";
 
 const editor = new Editor({element:null, extensions:[StarterKit,Table,TableRow,ColoredTableHeader,ColoredTableCell],content:{type:"doc",content:[{type:"paragraph"}]}});
 const cell = (text:string, attrs={}) => ({type:"tableCell",attrs,content:[{type:"paragraph",content:[{type:"text",text}]}]});
@@ -51,6 +53,51 @@ state.doc.check();
 assert.equal(selectTableAxis(state,0,"row",999),null);
 assert.equal(selectTableAxis(state,999999,"column",0),null);
 console.log("Tables: whole rows/columns, ranges, deletion/undo, merged cells, append and merge/split passed");
+
+{
+  const pinnedEditor = new Editor({ element: null, extensions: [StarterKit, PinnedTable, TableRow, ColoredTableHeader, ColoredTableCell], content: { type: "doc", content: [{ type: "paragraph" }] } });
+  const moveDoc = pinnedEditor.schema.nodeFromJSON({type:"doc",content:[{type:"paragraph"},{type:"table",attrs:{pinRow:null,pinColumn:1},content:[
+    {type:"tableRow",content:["A","B","C","D"].map((text,index) => ({...cell(text,{colwidth:[88 + index]}),type:"tableHeader"}))},
+    {type:"tableRow",content:[cell("E",{rowspan:2}),cell("F",{cellTone:"orange"}),cell("G",{colspan:2})]},
+    {type:"tableRow",content:[cell("H"),cell("I"),cell("J")]},
+    {type:"tableRow",content:[cell("K"),cell("L"),cell("M"),cell("N")]},
+  ]}]});
+  const at = moveDoc.firstChild!.nodeSize;
+  const original = moveDoc.nodeAt(at)!;
+  state = EditorState.create({schema:pinnedEditor.schema,doc:moveDoc,plugins:[history()]});
+  assert.deepEqual(tableMovePlan(original,{axis:"row",first:2,last:2,target:{step:-1}}),{from:1,end:3,boundary:0,length:4});
+  assert.ok(moveTableAxis(at,{axis:"row",first:2,last:2,target:{step:-1}})(state,dispatch));
+  let replacement = state.doc.nodeAt(at)!;
+  assert.equal(replacement.textContent,"EFGHIJABCDKLMN");
+  assert.equal(replacement.attrs.pinRow,2);
+  assert.equal(replacement.child(2).firstChild!.type.name,"tableHeader");
+  assert.equal(replacement.firstChild!.firstChild!.attrs.rowspan,2);
+  assert.equal(replacement.firstChild!.child(1).attrs.cellTone,"orange");
+  assert.ok((state.selection as CellSelection).isRowSelection());
+  assert.ok(undo(state,dispatch));
+  assert.ok(state.doc.eq(moveDoc));
+  assert.ok(redo(state,dispatch));
+  assert.ok(state.doc.nodeAt(at)!.eq(replacement));
+  assert.ok(undo(state,dispatch));
+
+  assert.ok(moveTableAxis(at,{axis:"column",first:2,last:2,target:{index:0}})(state,dispatch));
+  replacement = state.doc.nodeAt(at)!;
+  assert.equal(replacement.textContent,"CDABGEFIJHMNKL");
+  assert.equal(replacement.firstChild!.firstChild!.attrs.colwidth[0],90);
+  assert.equal(replacement.child(1).firstChild!.attrs.colspan,2);
+  assert.equal(replacement.attrs.pinColumn,3);
+  const structural = TableMap.get(replacement).problems?.filter(({type})=>type!=="colwidth mismatch");
+  assert.equal(structural?.length ?? 0,0);
+  assert.ok((state.selection as CellSelection).isColSelection());
+  assert.ok(undo(state,dispatch));
+  assert.ok(state.doc.eq(moveDoc));
+  assert.equal(moveTableAxis(at,{axis:"column",first:0,last:0,target:{step:-1}})(state,dispatch),false);
+  assert.equal(moveTableAxis(at,{axis:"row",first:1,last:1,target:{index:2}})(state,dispatch),false);
+  assert.ok(moveTableAxis(at,{axis:"column",first:0,last:1,target:{step:1}})(state,dispatch));
+  assert.equal(state.doc.nodeAt(at)!.firstChild!.textContent,"CDAB");
+  pinnedEditor.destroy();
+  console.log("Table moves: adjacent and drag destinations, multi-selection, intact spans, header, colors, widths, pins and undo passed");
+}
 
 state=EditorState.create({schema:editor.schema,doc,plugins:[history()]});
 select("row",1);assert.ok(colorTableCells("violet")(state,dispatch));

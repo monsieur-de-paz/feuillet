@@ -61,6 +61,10 @@ function projectionPreferences(id: string): {
 }
 export function DatabaseProjection({ id }: { id: string }) {
   const [data, setData] = useState<Projection | null>(null);
+  const databaseName = data?.database.id === id ? data.database.name : "";
+  useEffect(() => {
+    document.title = databaseName ? `${databaseName} — Projection` : "Projection des réponses — Feuillet";
+  }, [databaseName]);
   const [columns, setColumns] = useState<string[] | null>(
     () => projectionPreferences(id).columns ?? null,
   );
@@ -377,7 +381,7 @@ export function DatabaseProjection({ id }: { id: string }) {
           <span className="form-eyebrow">
             <Monitor size={14} /> Vue de projection
           </span>
-          <h1>{data?.database.name || "Réponses reçues"}</h1>
+          <h1>{databaseName || "Réponses reçues"}</h1>
           <p>Les derniers envois, et leur suivi en direct.</p>
         </div>
         <div className="projection-counter">

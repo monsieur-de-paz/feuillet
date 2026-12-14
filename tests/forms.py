@@ -21,7 +21,7 @@ class Forms(unittest.TestCase):
   self.assertIn('form-skeleton',html);self.assertIn('aria-busy="true"',html);self.assertIn('forms.css',html)
   self.assertNotIn('<h1',html);self.assertNotIn('reader-empty',html)
   self.assertEqual(html.count('class="reader-header"'),1)
-  project=self.ok(self.visitor.request('index.php?project='+self.db['id'])).decode();self.assertIn('form-skeleton',project);self.assertNotIn('Projection test',project)
+  project=self.ok(self.visitor.request('index.php?project='+self.db['id'])).decode();self.assertIn('form-skeleton',project);self.assertIn('<title>Projection des réponses — Feuillet</title>',project);self.assertNotIn('Projection test',project)
  def test_02_projection_requires_admin_and_get(self):
   self.ok(self.visitor.api('db_projection',query='&id='+self.db['id']),401)
   self.ok(self.visitor.api('db_projection',query='&id='+self.db['id']+'&token='+self.form['token']),401)

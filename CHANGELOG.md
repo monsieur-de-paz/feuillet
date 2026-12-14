@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 0.50.8 — 2026-12-14
+
+- L’onglet de projection affiche le nom de la base de données.
+- Les poignées et le menu contextuel permettent de déplacer les lignes et les colonnes d’un tableau.
+
 ## 0.50.7 — 2026-12-14
 
 - Les cartes mentales ajustent le contraste des textes, des fonds, des branches et des repères de sélection dans les thèmes clair, sombre et OLED. Les couleurs choisies restent enregistrées.

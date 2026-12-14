@@ -35,6 +35,18 @@
   width: 26px;
   height: 26px;
 }
+.table-row-handle,.table-column-handle { cursor:grab;touch-action:none; }
+.table-row-handle:active,.table-column-handle:active { cursor:grabbing; }
+.table-track-drop {
+  position:fixed;
+  z-index:1;
+  pointer-events:none;
+  border-radius:3px;
+  background:var(--accent);
+  box-shadow:0 0 0 1px var(--surface);
+}
+.table-track-drop-row { height:3px;transform:translateY(-50%); }
+.table-track-drop-column { width:3px;transform:translateX(-50%); }
 .table-axis-handle:hover,
 .table-edge-add:hover,
 .table-axis-handle:focus-visible,
