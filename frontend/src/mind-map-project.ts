@@ -37,7 +37,7 @@ export function portableMindMap(data: MapData): MapData {
   };
 }
 
-function normalizeMap(value: unknown): MapData {
+export function normalizePortableMap(value: unknown): MapData {
   if (!isRecord(value) || !Array.isArray(value.nodes) || !value.nodes.length || value.nodes.length > 300 ||
       !Array.isArray(value.links) || value.links.length > 600) throw invalid();
 
@@ -107,11 +107,11 @@ function normalizeMap(value: unknown): MapData {
 export function readMindMapProject(source: string): MapData {
   const project: unknown = JSON.parse(source.replace(/^\uFEFF/, ""));
   if (!isRecord(project) || project.format !== format || project.version !== 1) throw invalid();
-  return normalizeMap(project.map);
+  return normalizePortableMap(project.map);
 }
 
 export function writeMindMapProject(data: MapData): string {
-  return JSON.stringify({ format, version: 1, map: normalizeMap(data) }, null, 2) + "\n";
+  return JSON.stringify({ format, version: 1, map: normalizePortableMap(data) }, null, 2) + "\n";
 }
 
 const escapeMarkdown = (text: string) => text.replace(/[\\`*_{}\[\]<>#!|~&]/g, "\\$&");

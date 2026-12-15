@@ -78,6 +78,7 @@ import { portableMindMap } from "./mind-map-project";
 type PortableMapActions = {
   downloadProject: (data: MapData) => string;
   downloadMarkdown: (data: MapData) => void;
+  saveDraft?: (data: MapData) => void;
 };
 
 export type { MapData, Bubble } from "./mind-map-model";
@@ -751,6 +752,7 @@ function MindMapCanvas({
   }
 
   const editInput = useRef<HTMLTextAreaElement>(null);
+  const cancelledEdit = useRef(false);
   const mountEditInput = useCallback((el: HTMLTextAreaElement | null) => {
     editInput.current = el;
     if (el) {
@@ -768,6 +770,7 @@ function MindMapCanvas({
   }, [editing, full]);
   const beginEdit = (n: Bubble, field: "text" | "note" = "text") => {
     if (!onChange) return;
+    cancelledEdit.current = false;
     setSelection(n.id);
     setEditField(field);
     setDraft(n[field] || "");
@@ -796,23 +799,24 @@ function MindMapCanvas({
         false,
       );
   };
+  const editedMap = (value: string): MapData => ({
+    ...latest.current,
+    nodes: latest.current.nodes.map((node) =>
+      node.id === editing
+        ? { ...node, [editField]: value.trim() || (editField === "text" ? "Nouvelle idée" : "") }
+        : node,
+    ),
+  });
   const finishEdit = () => {
-    if (!editing) return;
-    commit(
-      {
-        ...latest.current,
-        nodes: latest.current.nodes.map((n) =>
-          n.id === editing
-            ? {
-                ...n,
-                [editField]:
-                  draft.trim() || (editField === "text" ? "Nouvelle idée" : ""),
-              }
-            : n,
-        ),
-      },
-      "text:" + editing,
-    );
+    if (!editing || cancelledEdit.current) return;
+    commit(editedMap(draft), "text:" + editing);
+    setEditing("");
+  };
+  const cancelEdit = () => {
+    if (portable?.saveDraft) {
+      cancelledEdit.current = true;
+      portable.saveDraft(latest.current);
+    }
     setEditing("");
   };
   const addIndependent = (at?: { x: number; y: number }) => {
@@ -1128,7 +1132,7 @@ function MindMapCanvas({
       } else if (gesture.current || wire) {
         cancel();
         setMessage("Liaison annulée.");
-      } else if (editing) setEditing("");
+      } else if (editing) cancelEdit();
       else if (styleOpen) setStyleOpen(false);
       else setFull(false);
       return;
@@ -2361,13 +2365,17 @@ function MindMapCanvas({
                                 fontWeight: n.bold ? 700 : 450,
                               }}
                               onFocus={(e) => e.currentTarget.select()}
-                              onChange={(e) => setDraft(e.target.value)}
+                              onChange={(e) => {
+                                const value = e.target.value;
+                                setDraft(value);
+                                portable?.saveDraft?.(editedMap(value));
+                              }}
                               onBlur={finishEdit}
                               onPointerDown={(e) => e.stopPropagation()}
                               onKeyDown={(e) => {
                                 e.stopPropagation();
                                 if (e.key === "Escape") {
-                                  setEditing("");
+                                  cancelEdit();
                                   board.current?.focus();
                                 }
                                 if (e.key === "Tab" && !e.shiftKey) {

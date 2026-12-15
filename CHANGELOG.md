@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 0.52.1 — 2026-12-15
+
+- L’atelier public de cartes mentales sauvegarde la dernière carte dans le navigateur, y compris le texte en cours de saisie. Elle se rouvre automatiquement après la fermeture de l’onglet.
+
 ## 0.52.0 — 2026-12-15
 
 - Les visiteurs disposent d’un atelier de cartes mentales local. Ils peuvent créer et modifier une carte, télécharger son fichier `.feuillet-map`, le rouvrir plus tard, exporter la carte en PDF ou Markdown et la passer en plein écran.
