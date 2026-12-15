@@ -25,7 +25,7 @@ $tool=$_GET['tool']??'';
 $toolTitles=['clock'=>'Horloge géante','maps'=>'Cartes mentales','pedagogy'=>'Progression pédagogique','files'=>'Dépôt de fichiers',
     'visitors'=>'Outils','draw'=>'Roue du destin','public-maps'=>'Cartes mentales'];
 $toolRequest=!$wheelsRequest&&is_string($tool)&&isset($toolTitles[$tool]);
-$visitorDirectory=$toolRequest&&in_array($tool,['visitors','public-maps'],true);
+$visitorDirectory=$toolRequest&&$tool==='visitors';
 $toolUnavailable=false;
 if($toolRequest){
     header('X-Robots-Tag: noindex');
@@ -114,7 +114,7 @@ try{
 <div class="form-sheet" aria-hidden="true"><?php for($i=0;$i<3;$i++):?><div class="skeleton-field"><i class="skeleton-piece skeleton-label"></i><i class="skeleton-piece skeleton-input"></i></div><?php endfor;?><i class="skeleton-piece skeleton-button"></i></div>
 </main><noscript><p class="form-noscript">Active JavaScript pour ouvrir ce formulaire et envoyer ta réponse.</p></noscript>
 <?php elseif($toolUnavailable):?><?=render_reader_empty(true)?>
-<?php elseif($visitorDirectory):?><?=render_visitor_tools($tool)?>
+<?php elseif($visitorDirectory):?><?=render_visitor_tools()?>
 <?php elseif($toolRequest):?><main aria-busy="true" class="tool-opening">Ouverture de l’outil…</main>
 <?php elseif($wheelsRequest):?><main aria-busy="true" class="wheel-workspace">Ouverture de l’espace des roues…</main>
 <?php elseif($selected):?>
@@ -123,7 +123,7 @@ try{
 <?php else:?><?=render_reader_empty()?><?php endif;?>
 </div>
 <?php if($read):?><?=render_powered_by()?><?php endif;?>
-<?php if(!$read&&($formRequest||$projectionRequest||$wheelsRequest||$tool==='draw')):?><?=visitor_launcher_template()?><?php endif;?>
+<?php if(!$read&&($formRequest||$projectionRequest||$wheelsRequest||in_array($tool,['draw','public-maps'],true))):?><?=visitor_launcher_template()?><?php endif;?>
 <?php if(($formRequest||$projectionRequest)&&!$read):?><script src="theme-colors.js?v=<?=h(FEUILLET_VERSION)?>"></script><script src="theme.js?v=<?=h(FEUILLET_VERSION)?>"></script><?php endif;?>
 <?php if(!$read):?><script type="module" src="assets/app.js?v=<?=h(FEUILLET_VERSION)?>"></script><?php else:?><script src="theme-colors.js?v=<?=h(FEUILLET_VERSION)?>" defer></script><script src="theme.js?v=<?=h(FEUILLET_VERSION)?>" defer></script><script type="module" src="assets/mind-map-reader.js?v=<?=h(FEUILLET_VERSION)?>"></script><script src="reading.js?v=<?=h(FEUILLET_VERSION)?>" defer></script><script src="atelier.js?v=<?=h(FEUILLET_VERSION)?>-<?=filemtime(__DIR__.'/atelier.js')?>" defer></script><?php endif;?>
 <?php if(!$print):?><script src="table-pins.js?v=<?=h(FEUILLET_VERSION)?>" defer></script><?php endif;?>

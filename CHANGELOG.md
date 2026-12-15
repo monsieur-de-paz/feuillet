@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 0.52.0 — 2026-12-15
+
+- Les visiteurs disposent d’un atelier de cartes mentales local. Ils peuvent créer et modifier une carte, télécharger son fichier `.feuillet-map`, le rouvrir plus tard, exporter la carte en PDF ou Markdown et la passer en plein écran.
+- L’atelier remplace le catalogue de cartes publiées. Les cartes intégrées à des pages restent accessibles dans ces pages.
+- Dans l’onglet Partager du dépôt, le choix du fichier reprend la recherche, les dossiers et le filtre par extension de la bibliothèque.
+
 ## 0.51.1 — 2026-12-15
 
 - Le dépôt de fichiers rejoint le lanceur Outils de l’administrateur. Son écran de dépôt est centré et un anneau lumineux indique la progression réelle de l’envoi.

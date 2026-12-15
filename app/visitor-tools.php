@@ -5,7 +5,7 @@ function visitor_tool_catalog(): array {
     return [
         'clock'=>['title'=>'Horloge géante','description'=>'Projeter l’heure','icon'=>'clock3'],
         'draw'=>['title'=>'Roue du destin','description'=>'Tirer au sort sur cet appareil','icon'=>'disc3'],
-        'public-maps'=>['title'=>'Cartes mentales','description'=>'Explorer les cartes publiées','icon'=>'git-fork'],
+        'public-maps'=>['title'=>'Cartes mentales','description'=>'Créer et exporter une carte','icon'=>'git-fork'],
     ];
 }
 
@@ -16,8 +16,6 @@ function visitor_tools_validate(mixed $input): array {
         $mode=$input[$id]??'off';
         $out[$id]=in_array($mode,['off','link','menu'],true)?$mode:'off';
     }
-    $pages=is_array($input['map_pages']??null)?$input['map_pages']:[];
-    $out['map_pages']=array_values(array_unique(array_filter(array_slice($pages,0,100),fn($id)=>is_string($id)&&preg_match('/^[0-9a-f-]{36}$/D',$id))));
     return $out;
 }
 
@@ -61,28 +59,6 @@ function visitor_launcher_template(): string {
         .visitor_launcher_icon('x').'</button></form></header>'.$tiles.'</div></dialog></template>';
 }
 
-function visitor_map_pages(): array {
-    $selected=visitor_tools()['map_pages'];
-    if(!$selected)return [];
-    $all=page_rows();
-    $pages=[];
-    foreach($selected as $id){
-        $row=$all[$id]??null;
-        if(!$row||$row['deleted_at']||!$row['published']||$row['visibility']!=='public'||!ancestors_active($row,$all))continue;
-        $page=row_page($row,true);
-        $pages[]=['title'=>$page['title'],'href'=>'index.php?read=1&page='.rawurlencode($id)];
-    }
-    return $pages;
-}
-
-function render_visitor_tools(string $tool): string {
-    if($tool==='visitors')return '<main class="utility-workspace"><h1>Outils</h1>'.visitor_launcher_tiles().'</main>';
-    $html='<main class="utility-workspace"><h1>Cartes mentales</h1><div class="utility-list">';
-    $pages=visitor_map_pages();
-    foreach($pages as $page){
-        $html.='<a class="utility-card" href="'.h($page['href']).'">'.visitor_launcher_icon('git-fork')
-            .'<span><strong>'.h($page['title']).'</strong></span><span aria-hidden="true">↗</span></a>';
-    }
-    if(!$pages)$html.='<p>Aucune page de carte mentale n’est disponible pour le moment.</p>';
-    return $html.'</div></main>';
+function render_visitor_tools(): string {
+    return '<main class="utility-workspace"><h1>Outils</h1>'.visitor_launcher_tiles().'</main>';
 }

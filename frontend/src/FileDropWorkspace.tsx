@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Check, Copy, Download, FileUp, Link2, LockKeyhole, QrCode } from "lucide-react";
-import { api, sizeLabel, uploadLibraryFile, type FileRecord } from "./types";
+import { Check, Copy, Download, FileUp, FileText, Link2, LockKeyhole, QrCode, Settings2 } from "lucide-react";
+import { api, sizeLabel, thumbUrl, uploadLibraryFile, type FileRecord } from "./types";
 import { errorText } from "./database-types";
+import { LibraryNavigator, LibrarySearchField, fileExtension } from "./LibraryNavigator";
 
 type Transfer = {
   token: string; file_id: string; name: string | null; expires_at: number;
@@ -56,6 +57,43 @@ function TransferQR({ url }: { url: string }) {
   </div>;
 }
 
+function TransferFile({ file }: { file: FileRecord }) {
+  const extension = fileExtension(file.name);
+  return <>
+    <span className="transfer-file-icon" aria-hidden="true">
+      {file.mime.startsWith("image/") ? <img src={thumbUrl(file.id, 96)} alt="" loading="lazy" decoding="async" /> : <FileText size={21} />}
+    </span>
+    <span className="transfer-file-label"><strong>{file.name}</strong>
+      <small>{[extension.toUpperCase(), sizeLabel(file.size)].filter(Boolean).join(" · ")}</small>
+    </span>
+  </>;
+}
+
+function TransferFilePicker({ files, onPick, disabled }: {
+  files: FileRecord[]; onPick: (id: string) => void; disabled: boolean;
+}) {
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(24);
+  return <section className="transfer-file-picker" aria-label="Bibliothèque de fichiers">
+    <LibrarySearchField value={query} onChange={value => { setQuery(value); setLimit(24); }} />
+    <LibraryNavigator files={files} query={query} requested={null}>
+      {visible => <>
+        <div className="transfer-file-results">
+          {visible.slice(0, limit).map(file => (
+            <button type="button" className="transfer-file-result" key={file.id} disabled={disabled}
+              aria-label={`Choisir ${file.name}`} onClick={() => onPick(file.id)}>
+              <TransferFile file={file} /><span className="transfer-file-pick">Choisir</span>
+            </button>
+          ))}
+        </div>
+        {visible.length > limit && <button className="small-button" type="button" onClick={() => setLimit(limit + 24)}>
+          Afficher plus de fichiers
+        </button>}
+      </>}
+    </LibraryNavigator>
+  </section>;
+}
+
 function UploadProgress({ progress, name }: { progress: number; name: string }) {
   const gradient = useId();
   const percent = Math.floor(Math.max(0, Math.min(1, progress)) * 100);
@@ -94,6 +132,7 @@ export function FileDropWorkspace({ maxSize }: { maxSize: number }) {
   const [files, setFiles] = useState<FileRecord[]>([]);
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [selected, setSelected] = useState(initialFile);
+  const [changingFile, setChangingFile] = useState(false);
   const [hours, setHours] = useState("168");
   const [code, setCode] = useState("");
   const [limit, setLimit] = useState("");
@@ -112,6 +151,8 @@ export function FileDropWorkspace({ maxSize }: { maxSize: number }) {
   const nameRef = useRef<HTMLInputElement>(null);
   const linkRef = useRef<HTMLInputElement>(null);
   const focusNewLink = useRef(false);
+  const focusSelectedFile = useRef(false);
+  const selectedFileButton = useRef<HTMLButtonElement>(null);
   const working = useRef(false);
 
   useEffect(() => {
@@ -145,6 +186,12 @@ export function FileDropWorkspace({ maxSize }: { maxSize: number }) {
     focusNewLink.current = false;
     linkRef.current?.focus();
   }, [expanded]);
+
+  useEffect(() => {
+    if (!focusSelectedFile.current) return;
+    focusSelectedFile.current = false;
+    selectedFileButton.current?.focus({ preventScroll: true });
+  }, [selected, changingFile]);
 
   async function perform(work: () => Promise<void>) {
     if (working.current) return;
@@ -207,6 +254,7 @@ export function FileDropWorkspace({ maxSize }: { maxSize: number }) {
     });
   }
 
+  const selectedFile = files.find(file => file.id === selected);
   return <main className="utility-workspace drop-workspace" data-view={view}>
     <div className="utility-heading"><h1>Dépôt de fichiers</h1></div>
     <nav className="utility-switch" aria-label="Dépôt de fichiers">
@@ -251,39 +299,51 @@ export function FileDropWorkspace({ maxSize }: { maxSize: number }) {
             </button>
           </div>}
           {lastFile && <button className="small-button drop-share-file" type="button" onClick={() => {
-            setSelected(lastFile.id); setView("share"); setNotice("");
+            setSelected(lastFile.id); setChangingFile(false); setView("share"); setNotice("");
           }}><Link2 size={16} aria-hidden="true" /> Partager ce fichier</button>}
         </div>}
     </form> : <>
       <form className="utility-panel utility-fields" onSubmit={createTransfer} aria-busy={busy}>
         <h2>Créer un lien de téléchargement</h2>
-        <label>Fichier de la bibliothèque
-          <select required disabled={busy} value={selected} onChange={event => setSelected(event.target.value)}>
-            <option value="">Choisir un fichier…</option>
-            {files.map(file => <option key={file.id} value={file.id}>{file.name} · {sizeLabel(file.size)}</option>)}
-          </select>
-        </label>
-        <div className="utility-grid">
-          <label>Expire après
-            <select value={hours} onChange={event => setHours(event.target.value)} disabled={busy}>
-              <option value="1">1 heure</option><option value="24">1 jour</option>
-              <option value="72">3 jours</option><option value="168">7 jours</option>
-              <option value="336">14 jours</option><option value="720">30 jours</option>
-            </select>
-          </label>
-          <label>Nombre maximal de téléchargements
-            <input type="number" min={1} max={10000} placeholder="Illimité" value={limit} onChange={event => setLimit(event.target.value)} disabled={busy} />
-          </label>
-        </div>
-        <label>Code d’accès facultatif
-          <input type="password" autoComplete="new-password" value={code} minLength={6} maxLength={64}
-            onChange={event => setCode(event.target.value)} placeholder="Au moins 6 caractères" disabled={busy} />
-        </label>
-        <label>Message au destinataire, facultatif
-          <textarea rows={2} maxLength={400} value={message} onChange={event => setMessage(event.target.value)} disabled={busy} />
-        </label>
-        <p className="utility-caption">Toute personne disposant du lien peut télécharger le fichier. Si tu ajoutes un code d’accès, envoie-le séparément.</p>
-        <button className="utility-primary" disabled={!shareReady || busy || !selected}><Link2 size={16} aria-hidden="true" /> Créer le lien</button>
+        {selectedFile && <div className="transfer-file-selection">
+          <TransferFile file={selectedFile} />
+          <button ref={selectedFileButton} className="small-button" type="button" aria-expanded={changingFile} disabled={busy}
+            onClick={() => setChangingFile(!changingFile)}>{changingFile ? "Fermer la recherche" : "Changer de fichier"}</button>
+        </div>}
+        {!shareReady && !error && <p className="utility-caption" role="status">Ouverture de la bibliothèque…</p>}
+        {shareReady && (!selectedFile || changingFile) && <TransferFilePicker files={files} disabled={busy}
+          onPick={id => { focusSelectedFile.current = true; setSelected(id); setChangingFile(false); }} />}
+        {selectedFile && <>
+          <div className="transfer-link-options">
+            <label>Expire après
+              <select value={hours} onChange={event => setHours(event.target.value)} disabled={busy}>
+                <option value="1">1 heure</option><option value="24">1 jour</option>
+                <option value="72">3 jours</option><option value="168">7 jours</option>
+                <option value="336">14 jours</option><option value="720">30 jours</option>
+              </select>
+            </label>
+            <details className="transfer-advanced" onInvalid={event => { event.currentTarget.open = true; }}>
+              <summary><Settings2 size={17} aria-hidden="true" /> Protection et options du lien</summary>
+              <div className="utility-fields">
+                <div className="utility-grid">
+                  <label>Code d’accès facultatif
+                    <input type="password" autoComplete="new-password" value={code} minLength={6} maxLength={64}
+                      onChange={event => setCode(event.target.value)} placeholder="Au moins 6 caractères" disabled={busy} />
+                  </label>
+                  <label>Nombre maximal de téléchargements
+                    <input type="number" min={1} max={10000} placeholder="Illimité" value={limit}
+                      onChange={event => setLimit(event.target.value)} disabled={busy} />
+                  </label>
+                </div>
+                <label>Message au destinataire, facultatif
+                  <textarea rows={2} maxLength={400} value={message} onChange={event => setMessage(event.target.value)} disabled={busy} />
+                </label>
+              </div>
+            </details>
+          </div>
+          <p className="utility-caption">Toute personne disposant du lien peut télécharger le fichier. Si tu ajoutes un code d’accès, envoie-le séparément.</p>
+          <button className="utility-primary" disabled={!shareReady || busy || changingFile}><Link2 size={16} aria-hidden="true" /> Créer le lien</button>
+        </>}
       </form>
       <section className="utility-shares" aria-label="Liens de téléchargement">
         <h2>Liens de téléchargement</h2>

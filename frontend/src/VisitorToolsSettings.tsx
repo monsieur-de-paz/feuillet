@@ -1,32 +1,26 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ArrowUpRight } from "lucide-react";
-import type { Page } from "./types";
 
 const tools = [
   ["clock", "Horloge géante", "Horloge et réglages d’affichage sur l’appareil."],
   ["draw", "Roue du destin", "Liste saisie par le visiteur. Les tirages restent dans son navigateur."],
-  ["public-maps", "Cartes mentales", "Lecture des pages publiées sélectionnées ci-dessous."],
+  ["public-maps", "Cartes mentales", "Création locale, reprise par fichier et exports PDF et Markdown."],
 ] as const;
 type Tool = (typeof tools)[number][0];
 type Mode = "off" | "link" | "menu";
-export type VisitorTools = Partial<Record<Tool, Mode>> & { map_pages?: string[] };
+export type VisitorTools = Partial<Record<Tool, Mode>>;
 
-export function VisitorToolsSettings({ value, pages, onSave, flushRef }: {
+export function VisitorToolsSettings({ value, onSave, flushRef }: {
   value?: VisitorTools;
-  pages: Page[];
   onSave: (value: VisitorTools) => Promise<void>;
   flushRef: RefObject<(() => Promise<void>) | null>;
 }) {
   const [draft, setDraft] = useState<VisitorTools>(value ?? {});
   const [saved, setSaved] = useState<VisitorTools>(value ?? {});
-  const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(false);
   const saving = useRef<Promise<void> | null>(null);
-  const selected = draft.map_pages ?? [];
-  const visible = pages.filter(page => page.visibility === "public" && page.published_at &&
-    page.title.toLocaleLowerCase("fr").includes(query.trim().toLocaleLowerCase("fr")));
   const dirty = draft !== saved;
 
   useEffect(() => {
@@ -71,22 +65,6 @@ export function VisitorToolsSettings({ value, pages, onSave, flushRef }: {
         Ouvrir le lien <ArrowUpRight size={16} aria-hidden="true" />
       </a>}
     </div>)}
-    {draft["public-maps"] && draft["public-maps"] !== "off" && <fieldset className="utility-map-choice">
-      <legend>Pages à proposer dans le catalogue</legend>
-      <label>Rechercher une page publiée <input value={query} onChange={event => setQuery(event.target.value)} /></label>
-      <div tabIndex={0} role="group" aria-label="Liste des pages publiées">
-        {visible.map(page => <label key={page.id}>
-          <input type="checkbox" checked={selected.includes(page.id)} disabled={busy || (selected.length >= 100 && !selected.includes(page.id))}
-            onChange={event => {
-              setDraft(current => ({ ...current, map_pages: event.target.checked
-                ? [...selected, page.id] : selected.filter(id => id !== page.id) }));
-              setNotice(false);
-            }} /> {page.title}
-        </label>)}
-        {!visible.length && <small>Aucune page publiée trouvée.</small>}
-      </div>
-      <small>{selected.length} page{selected.length === 1 ? "" : "s"} sélectionnée{selected.length === 1 ? "" : "s"}</small>
-    </fieldset>}
     <div className="utility-actions">
       <button className="utility-primary" disabled={!dirty || busy}>{busy ? "Enregistrement…" : "Appliquer les accès visiteurs"}</button>
       {notice && <span role="status">Accès visiteurs enregistrés.</span>}

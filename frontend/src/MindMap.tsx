@@ -73,6 +73,13 @@ import {
   zoomAt,
 } from "./mind-map-model";
 export { makeMap, arrange } from "./mind-map-model";
+import { portableMindMap } from "./mind-map-project";
+
+type PortableMapActions = {
+  downloadProject: (data: MapData) => string;
+  downloadMarkdown: (data: MapData) => void;
+};
+
 export type { MapData, Bubble } from "./mind-map-model";
 type Gesture = {
   kind: "pan" | "node" | "wire";
@@ -87,12 +94,14 @@ type Gesture = {
 export function MindMap({
   data,
   onChange,
+  portable,
 }: {
   data: MapData;
   onChange?: (d: MapData) => void;
+  portable?: PortableMapActions;
 }) {
   return data.nodes.length ? (
-    <MindMapCanvas data={data} onChange={onChange} />
+    <MindMapCanvas data={data} onChange={onChange} portable={portable} />
   ) : (
     <MindMapStart data={data} onChange={onChange} />
   );
@@ -188,9 +197,11 @@ function MindMapStart({
 function MindMapCanvas({
   data,
   onChange,
+  portable,
 }: {
   data: MapData;
   onChange?: (d: MapData) => void;
+  portable?: PortableMapActions;
 }) {
   const [redistributeOpen, setRedistributeOpen] = useState(false);
   const [centreCandidate, setCentreCandidate] = useState("");
@@ -421,8 +432,9 @@ function MindMapCanvas({
     }
     future.current = [];
     lastEdit.current = { kind, time: now };
-    latest.current = next;
-    onChange(next);
+    const nextMap = portable ? portableMindMap(next) : next;
+    latest.current = nextMap;
+    onChange(nextMap);
     setHistoryTick((t) => t + 1);
   };
   const undo = () => {
@@ -703,6 +715,41 @@ function MindMapCanvas({
       prior?.focus?.({ preventScroll: true });
     };
   }, [full]);
+  const nativeFullscreen = useRef(false);
+  const usesNativeFullscreen = !!portable;
+  useEffect(() => {
+    if (!full || !usesNativeFullscreen) return;
+    const onFullscreenChange = () => {
+      if (nativeFullscreen.current && !document.fullscreenElement) {
+        nativeFullscreen.current = false;
+        setFull(false);
+      }
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+      if (nativeFullscreen.current && document.fullscreenElement === document.documentElement)
+        void document.exitFullscreen().catch(() => {});
+      nativeFullscreen.current = false;
+    };
+  }, [full, usesNativeFullscreen]);
+
+  function toggleFullscreen() {
+    if (full) {
+      setFull(false);
+      return;
+    }
+    const root = document.documentElement;
+    if (usesNativeFullscreen && !document.fullscreenElement && root.requestFullscreen) {
+      nativeFullscreen.current = true;
+      void root.requestFullscreen().then(() => {
+        if (!nativeFullscreen.current && document.fullscreenElement === root)
+          return document.exitFullscreen();
+      }).catch(() => { nativeFullscreen.current = false; });
+    }
+    setFull(true);
+  }
+
   const editInput = useRef<HTMLTextAreaElement>(null);
   const mountEditInput = useCallback((el: HTMLTextAreaElement | null) => {
     editInput.current = el;
@@ -1475,21 +1522,30 @@ function MindMapCanvas({
               <button type="button" onClick={() => setImportOpen(true)}>
                 Importer MD / TEX
               </button>
-              <button
+              {!portable && <button
                 type="button"
                 data-mm-options
                 onClick={() => setOptionsOpen(true)}
                 aria-label="Options de la carte"
               >
                 ⋯
-              </button>
+              </button>}
             </>
           )}
-          <button type="button" onClick={() => void pdf()}>
+          {portable && <>
+            <button type="button" onClick={() => setMessage(portable.downloadProject(latest.current))}>
+              Télécharger le projet
+            </button>
+            <button type="button" aria-label="Exporter en Markdown" onClick={() => {
+              portable.downloadMarkdown(latest.current);
+              setMessage("Markdown exporté.");
+            }}>↓ Markdown</button>
+          </>}
+          <button type="button" aria-label="Exporter en PDF" onClick={() => void pdf()}>
             ↓ PDF
           </button>
-          <button type="button" onClick={() => setFull(!full)}>
-            {full ? "Fermer ×" : "Agrandir ↗"}
+          <button type="button" onClick={toggleFullscreen}>
+            {portable ? (full ? "Quitter le plein écran" : "Plein écran ↗") : (full ? "Fermer ×" : "Agrandir ↗")}
           </button>
         </div>
       </header>
@@ -1603,7 +1659,7 @@ function MindMapCanvas({
             </button>
             {onChange && (
               <>
-                <select
+                {!portable && <select
                   aria-label="Présentation de la carte"
                   value={data.display}
                   onChange={(e) => commit({ ...data, display: e.target.value })}
@@ -1611,7 +1667,7 @@ function MindMapCanvas({
                   <option value="button">Bouton d’ouverture</option>
                   <option value="preview">Aperçu dans la page</option>
                   <option value="page">Carte entière</option>
-                </select>
+                </select>}
                 <button
                   type="button"
                   className="mm-add-primary"
@@ -2781,11 +2837,11 @@ function MindMapCanvas({
                         onChange={(e) => update({ url: e.target.value })}
                       />
                     </label>
-                    <IdeaMediaEditor
+                    {!portable && <IdeaMediaEditor
                       key={selected.id}
                       items={selected.media || []}
                       onChange={(media) => update({ media })}
-                    />
+                    />}
                     <button
                       type="button"
                       onClick={() => setSectionId(selected.id)}

@@ -106,7 +106,7 @@ class FileTransfers(unittest.TestCase):
                 db.execute("UPDATE file_transfers SET expires_at=1 WHERE token=?", (expired,))
             self.expect(self.guest.request("transfer.php?key=" + expired), 404)
 
-    def test_guest_visibility_and_public_snapshots(self):
+    def test_guest_visibility_and_portable_map_route(self):
         self.expect(self.guest.request("index.php?tool=draw"), 404)
         self.expect(self.guest.request("index.php?tool=visitors"), 404)
         def page(title):
@@ -137,10 +137,15 @@ class FileTransfers(unittest.TestCase):
         self.assertIn(b'data-feuillet-tool="clock"', self.expect(self.guest.request("index.php?tool=clock")))
         self.assertIn(b'data-feuillet-tool="draw"', self.expect(self.guest.request("index.php?tool=draw")))
         maps = self.expect(self.guest.request("index.php?tool=public-maps"))
-        self.assertIn(b"Carte publique", maps)
+        self.assertIn(b'data-feuillet-tool="public-maps"', maps)
+        self.assertIn(b'assets/app.js', maps)
+        self.assertNotIn(b"Carte publique", maps)
         self.assertNotIn(b"Titre confidentiel", maps)
+        page = self.expect(self.guest.request("index.php?read=1&page=" + public["id"]))
+        self.assertIn(b"Carte publique", page)
         guest_settings = self.expect(self.guest.api("settings"))["notebook"]["visitor_tools"]
         self.assertNotIn("map_pages", guest_settings)
+        self.expect(self.guest.api("files"), 401)
         self.expect(self.guest.api("wheel_workspace"), 401)
         self.expect(self.guest.api("db_list"), 401)
         self.expect(self.admin.api("settings", {"notebook": {"visitor_tools": {}}}))

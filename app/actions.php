@@ -32,7 +32,7 @@ function api_dispatch(string $action): never {
     if($action==='spaces'&&$method==='GET')json_out(['spaces'=>list_spaces(!admin())]);
     if($action==='settings'&&$method==='GET'){
         $notebook=notebook_settings();
-        if(!admin()&&isset($notebook['visitor_tools']['map_pages']))unset($notebook['visitor_tools']['map_pages']);
+        if(isset($notebook['visitor_tools']))$notebook['visitor_tools']=visitor_tools_validate($notebook['visitor_tools']);
         json_out(['appearance'=>global_appearance(),'notebook'=>$notebook,'server_upload_limit'=>server_upload_limit()]);
     }
     if($action==='search'){

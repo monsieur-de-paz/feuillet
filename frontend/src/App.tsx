@@ -9,7 +9,7 @@ import { PageSearch, type SearchResult } from "./PageSearch";
 import { MindMapLibrary } from "./MindMapLibrary";
 import { ToolLauncher, mapsToolHref, pedagogyToolHref } from "./ToolLauncher";
 import type { MapData } from "./mind-map-model";
-import { LibraryNavigator } from "./LibraryNavigator";
+import { LibraryNavigator, LibrarySearchField } from "./LibraryNavigator";
 import { GlobalAppearanceControls } from "./Customization";
 import { SettingsWorkspace } from "./SettingsWorkspace";
 import { VisitorToolsSettings } from "./VisitorToolsSettings";
@@ -3919,15 +3919,10 @@ export default function App() {
                   {modalError}
                 </p>
               )}
-              <div className="library-search">
-                <Search size={17} />
-                <input
-                  aria-label="Rechercher un fichier"
-                  placeholder="Nom ou extension (.svg, .zip…)"
-                  value={fileQuery}
-                  onChange={(e) => { setSearchFileId(""); setFileQuery(e.target.value); }}
-                />
-              </div>
+              <LibrarySearchField value={fileQuery} onChange={value => {
+                setSearchFileId("");
+                setFileQuery(value);
+              }} />
               {fileLoading ? (
                 <div className="loading-row">
                   <Spinner /> Chargement des fichiers…
@@ -3936,10 +3931,6 @@ export default function App() {
                 <LibraryNavigator files={searchFileId ? files.filter((file) => file.id === searchFileId) : files} query={fileQuery} requested={requested} mapsHref={mapsToolHref(activeSpace)} onOpenPage={async id=>{if(await save()){setModal(null);void openPage(id);}}}>{visibleFiles=>(<div className="library-list">
                   {visibleFiles
                     .filter((f) => {
-                      if (
-                        !f.name.toLowerCase().includes(fileQuery.toLowerCase())
-                      )
-                        return false;
                       if (["cover", "icon", "image"].includes(requested || ""))
                         return f.mime.startsWith("image/");
                       if (requested === "pdf")
@@ -4498,7 +4489,7 @@ export default function App() {
               id: "visitor-tools", title: "Outils visiteurs",
               description: "Choisis les outils accessibles sans connexion et où les visiteurs peuvent les trouver.",
               deferred: true,
-              content: <VisitorToolsSettings value={notebook.visitor_tools} pages={pages} flushRef={visitorToolsFlush}
+              content: <VisitorToolsSettings value={notebook.visitor_tools} flushRef={visitorToolsFlush}
                 onSave={async value => {
                   const result = await api("settings", { notebook: { visitor_tools: value } });
                   setNotebook(result.notebook);

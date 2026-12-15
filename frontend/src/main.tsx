@@ -14,6 +14,7 @@ import "./navigation-workspace.css";
 import { DatabaseProjection } from "./DatabaseProjection";
 import { SessionClock } from "./SessionClock";
 import { VisitorWheel } from "./VisitorWheel";
+import { VisitorMaps } from "./VisitorMaps";
 import type { VisitorTools } from "./VisitorToolsSettings";
 import { MapsWorkspace } from "./MapsWorkspace";
 import { PedagogyWorkspace } from "./PedagogyWorkspace";
@@ -118,6 +119,8 @@ if (target)
         <SessionClock />
       ) : document.body.dataset.feuilletTool === "draw" ? (
         <PublicFormScreen><VisitorWheel /></PublicFormScreen>
+      ) : document.body.dataset.feuilletTool === "public-maps" ? (
+        <PublicFormScreen><VisitorMaps /></PublicFormScreen>
       ) : document.body.dataset.feuilletTool === "maps" ? (
         <PublicFormScreen editorTool>
           <MapsWorkspace />

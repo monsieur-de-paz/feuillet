@@ -16,6 +16,7 @@ import {
 import { nodeHeight, linkPath, underlined } from "../../frontend/src/mind-map-geometry";
 import { mindMapContrast, mindMapNodeColors, mindMapPalette } from "../../frontend/src/mind-map-colors";
 import { contrast } from "../../frontend/src/theme-colors";
+import { mindMapMarkdown, readMindMapProject, writeMindMapProject } from "../../frontend/src/mind-map-project";
 
 {
   const surfaces = ["#F7F7F5", "#202329", "#080808", "#FFFFFF"];
@@ -341,3 +342,41 @@ assert.ok(!readableImportedContent(String.raw`\begin{center}\textbf{Ancien impor
 console.log('PASS reference TeX evaluation: nested formatting, centered title, tables, layout removal, readable legacy content and clean Markdown');
 
 assert.doesNotThrow(()=>readableImportedContent(String.raw`\textbf{Ancien contenu incomplet`));
+
+{
+  const original = startMap(emptyMap(), "Révision [technologie]");
+  const root = original.nodes[0];
+  const idea = {
+    ...root, id: "atelier", parent: root.id, text: "Vérifier *le fichier*", x: 123.5, y: -80,
+    note: "Sous-idée", url: "https://example.test/ressource", fill: "#3B82F6",
+  };
+  const draft = { ...original, theme: "classic", layout: "tree", styleLayouts: { classic: "tree" },
+    nodes: [root, idea], links: [{ from: root.id, to: idea.id, color: "#73988B" }],
+    scenes: { "classic:tree": { signature: "ab12", positions: { atelier: { x: 123.5, y: -80 } } } },
+  };
+  const source = writeMindMapProject(draft);
+  const reopened = readMindMapProject(source);
+  assert.equal(writeMindMapProject(reopened), source);
+  assert.equal(reopened.centerId, root.id);
+  assert.equal(reopened.nodes[1].parent, root.id);
+  assert.equal(reopened.nodes[1].fill, "#3B82F6");
+  assert.deepEqual(reopened.scenes?.["classic:tree"].positions.atelier, { x: 123.5, y: -80 });
+  const md = mindMapMarkdown(reopened);
+  assert.ok(md.includes("# Révision \\[technologie\\]"));
+  assert.ok(md.includes("  - Vérifier \\*le fichier\\*"));
+  assert.ok(md.includes("[Lien](<https://example.test/ressource>)"));
+  assert.ok(md.includes("## Liens transversaux"));
+
+  const malformed = JSON.parse(source);
+  malformed.map.nodes[1].url = "javascript:alert(1)";
+  malformed.map.nodes[1].media = [{ kind: "file", fileId: "private" }];
+  const safe = readMindMapProject(JSON.stringify(malformed));
+  assert.equal(safe.nodes[1].url, "");
+  assert.equal(safe.nodes[1].media, undefined);
+  malformed.map.nodes[0].parent = idea.id;
+  assert.throws(() => readMindMapProject(JSON.stringify(malformed)), /incompatible/);
+  malformed.map.nodes[0].parent = "missing";
+  assert.throws(() => readMindMapProject(JSON.stringify(malformed)), /incompatible/);
+  assert.throws(() => readMindMapProject(JSON.stringify({ version: 2, map: draft })), /incompatible/);
+  console.log("Portable mind maps: editable round trip, Markdown, URL and attachment isolation, and invalid ancestry passed");
+}
