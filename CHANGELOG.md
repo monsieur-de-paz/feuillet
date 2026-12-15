@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 0.51.0 — 2026-12-15
+
+- Le dépôt de fichiers s’installe comme une application distincte. L’administrateur peut renommer un fichier avant de l’envoyer dans la bibliothèque.
+- Partage d’un fichier par lien ou QR code avec expiration, code facultatif, limite de téléchargements, compteur et révocation.
+- L’administrateur peut ouvrir aux visiteurs l’horloge, une roue locale et un catalogue de pages de cartes mentales choisies. Chaque outil peut être désactivé, accessible par lien direct ou affiché dans le menu Outils.
+
 ## 0.50.8 — 2026-12-14
 
 - L’onglet de projection affiche le nom de la base de données.

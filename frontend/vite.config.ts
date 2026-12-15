@@ -17,7 +17,7 @@ export default defineConfig(({ mode }) => {
       emptyOutDir: true,
       minify: "esbuild",
       rollupOptions: {
-        input: {app:"src/main.tsx", "mind-map-reader":"src/mind-map-reader.tsx"},
+        input: {app:"src/main.tsx", "mind-map-reader":"src/mind-map-reader.tsx", "file-drop":"src/file-drop.tsx"},
         output: {
           entryFileNames: "[name].js",
           chunkFileNames: "[name]-[hash].js",

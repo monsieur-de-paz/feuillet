@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__."/theme-colors.php";
 require_once __DIR__."/customization.php";
+require_once __DIR__."/visitor-tools.php";
 require_once __DIR__."/notebooks.php";
 require_once __DIR__."/accounts.php";
 require_once __DIR__."/pedagogy.php";

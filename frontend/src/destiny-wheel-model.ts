@@ -17,6 +17,27 @@ export type WheelData = {
   total: number;
   groups: { key: string; label: string; value: CellValue }[];
 };
+export function localWheelState(manual: WheelEntry[], state: WheelData["state"] = {
+  revision: 0, excluded: [], history: [], pending: null,
+}): WheelData {
+  return { entries: manual.filter(entry => !state.excluded.includes(entry.id)), total: manual.length, state, groups: [] };
+}
+
+export function localWheelAction(manual: WheelEntry[], current: WheelData, action: string,
+    extra: Record<string, unknown>): WheelData {
+  const state = { ...current.state, revision: current.state.revision + 1 };
+  if (action === "wheel_reset") return localWheelState(manual);
+  if (action === "wheel_spin" && current.entries.length && !state.pending) {
+    const chosen = current.entries[Math.floor(Math.random() * current.entries.length)];
+    state.pending = { ...chosen, drawId: String(state.revision), at: new Date().toISOString() };
+  } else if (action === "wheel_decide" && state.pending && state.pending.drawId === extra.drawId) {
+    if (extra.decision === "remove") state.excluded = [...state.excluded, state.pending.id];
+    state.history = [{ ...state.pending, decision: String(extra.decision) }, ...state.history].slice(0, 100);
+    state.pending = null;
+  }
+  return localWheelState(manual, state);
+}
+
 export function wheelTarget(rotation: number, index: number, count: number) {
   const target = (360 - ((index + 0.5) * 360) / count) % 360;
   return rotation + ((360 - (rotation % 360)) % 360) + 360 * 5 + target;

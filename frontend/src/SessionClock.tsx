@@ -111,7 +111,7 @@ export function SessionClock() {
 
   return <main className="session-clock" ref={stage} data-clock-style={settings.theme} data-clock-font={settings.font} aria-label="Horloge géante">
     <header>
-      <a className="clock-home" href="index.php?dashboard=1"><ArrowLeft size={17} /> Feuillet</a>
+      <a className="clock-home" href={document.body.dataset.toolAdmin === "1" ? "index.php?dashboard=1" : "index.php?read=1"}><ArrowLeft size={17} /> Feuillet</a>
       <span className="clock-tool-title"><Clock3 size={18} /> Horloge géante</span>
       <div>
         <button className="icon-button" aria-label="Options de l’horloge" aria-expanded={config} onClick={() => setConfig(!config)}><Settings2 size={20} /></button>

@@ -4,6 +4,7 @@ Options -Indexes
     AddType text/javascript .js .mjs
     AddType application/wasm .wasm
     AddType text/css .css
+    AddType application/manifest+json .webmanifest
 </IfModule>
 
 # Defense in depth against accidental FTP copies of secrets and repository metadata.

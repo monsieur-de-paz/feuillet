@@ -145,6 +145,32 @@ export async function api<T = any>(
   return data;
 }
 
+/** Track actual bytes sent without buffering a second copy of the file. */
+export function uploadLibraryFile(file: File, name: string, onProgress: (sent: number) => void): Promise<FileRecord> {
+  const body = new FormData();
+  body.set("file", file);
+  body.set("name", name);
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", "api.php?action=upload");
+    request.responseType = "json";
+    request.setRequestHeader("X-CSRF-Token", csrf);
+    request.upload.onprogress = event => {
+      if (event.lengthComputable) onProgress(event.loaded / event.total);
+    };
+    request.onload = () => {
+      const result = request.response;
+      if (request.status >= 200 && request.status < 300 && result?.file) {
+        resolve(result.file);
+        return;
+      }
+      reject(new ApiError(result?.error || "Le serveur n’a pas confirmé le dépôt.", request.status, result?.code || "upload_error"));
+    };
+    request.onerror = () => reject(new Error("Le dépôt a été interrompu. Vérifie la connexion et réessaie."));
+    request.send(body);
+  });
+}
+
 export type Appearance = {
   font: "sans" | "serif" | "mono" | "quicksand" | "fraunces" | "nunito" | "lexend" | "lora" | "source-serif";
   mode: "light" | "dark" | "oled";
@@ -192,6 +218,7 @@ export type Category = {
   deleted_at: string | null;
 };
 export type Notebook = {
+  visitor_tools?: import("./VisitorToolsSettings").VisitorTools;
   title: string;
   subtitle: string;
   max_upload: number;

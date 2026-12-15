@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { ChevronDown, Maximize, Minimize, Settings2, X } from "lucide-react";
 import { api, setCsrf } from "./types";
 import type { ProjectionProperty } from "./ProjectionRules";
-import { wheelLabel, wheelTarget, type WheelData } from "./destiny-wheel-model";
+import { localWheelAction, localWheelState, wheelLabel, wheelTarget, type WheelData, type WheelEntry } from "./destiny-wheel-model";
 import {
   animateWheel,
   wheelDuration,
@@ -39,6 +39,7 @@ export function DestinyWheel({
   initialGroup,
   onClose,
   savedId,
+  localEntries,
   title,
   screenRef,
 }: {
@@ -48,6 +49,7 @@ export function DestinyWheel({
   initialGroup: string;
   onClose: () => void;
   savedId?: string;
+  localEntries?: WheelEntry[];
   title?: string;
   screenRef: RefObject<HTMLDivElement | null>;
 }) {
@@ -77,6 +79,7 @@ export function DestinyWheel({
   const usable = properties.filter(
     (p) => !["files", "formula", "rollup", "relation"].includes(p.type),
   );
+  const personalWheel = Boolean(localEntries);
   const preferenceKey = "feuillet:destiny-choice:" + id + ":" + source;
   const preferences = () => {
     try {
@@ -249,12 +252,15 @@ export function DestinyWheel({
     }
   }
   useEffect(() => {
-    void fetchState();
+    if (localEntries) {
+      setData(localWheelState(localEntries));
+      paintRotation(0);
+    } else void fetchState();
     return () => {
       generation.current++;
       controller.current?.abort();
     };
-  }, [id, source, property, groupBy, group, savedId]);
+  }, [id, source, property, groupBy, group, savedId, localEntries]);
   useEffect(() => {
     const prior = document.activeElement as HTMLElement | null;
     const restored = new Map<HTMLElement, boolean>();
@@ -317,6 +323,12 @@ export function DestinyWheel({
       });
     } catch {}
   }
+  async function changeWheel(action: string, data: WheelData, extra: Record<string, unknown>) {
+    if (localEntries) return localWheelAction(localEntries, data, action, extra);
+    const session = await api("session");
+    setCsrf(session.csrf);
+    return api<WheelData>(action, { ...scopeRef.current, revision: data.state.revision, ...extra });
+  }
   async function act(action: string, extra: Record<string, unknown> = {}) {
     if (!data || inFlight.current) return;
     inFlight.current = true;
@@ -327,13 +339,7 @@ export function DestinyWheel({
       sound("prepare");
     }
     try {
-      const session = await api("session");
-      setCsrf(session.csrf);
-      const next = await api<WheelData>(action, {
-        ...scopeRef.current,
-        revision: data.state.revision,
-        ...extra,
-      });
+      const next = await changeWheel(action, data, extra);
       if (attempt !== generation.current) return;
       lastEntries.current = next.entries;
       setAvailableGroups(next.groups);
@@ -659,11 +665,11 @@ export function DestinyWheel({
             <details className="destiny-options">
               <summary>
                 <Settings2 size={16} />{" "}
-                {savedId ? "Réglages du tirage" : "Données et animation"}{" "}
+                {savedId || personalWheel ? "Réglages du tirage" : "Données et animation"}{" "}
                 <ChevronDown size={15} />
               </summary>
               <div className="destiny-options-content">
-                {!savedId && (
+                {!savedId && !personalWheel && (
                   <div className="destiny-config">
                     <label>
                       Donnée à tirer
@@ -878,7 +884,7 @@ export function DestinyWheel({
             </button>
           )}
           <small>
-            {savedId
+            {personalWheel ? "Les tirages restent dans cet onglet." : savedId
               ? "Tirages et exclusions enregistrés pour cette roue."
               : "Une roue indépendante pour chaque colonne, groupe et formulaire."}
           </small>

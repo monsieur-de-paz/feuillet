@@ -49,6 +49,7 @@ function notebook_settings(): array {
 }
 function notebook_validate(array $input): array {
     $out=notebook_settings();
+    if(array_key_exists('visitor_tools',$input))$out['visitor_tools']=visitor_tools_validate($input['visitor_tools']);
     if(array_key_exists('auto_publish',$input)){if(!is_bool($input['auto_publish']))fail('Le réglage de publication doit être un booléen.');$out['auto_publish']=$input['auto_publish'];}
     if(array_key_exists('auto_publish_children',$input)){if(!is_bool($input['auto_publish_children']))fail('Le réglage des sous-pages doit être un booléen.');$out['auto_publish_children']=$input['auto_publish_children'];}
     if(array_key_exists('sidebar_shortcut',$input)){if(!is_string($input['sidebar_shortcut'])||($input['sidebar_shortcut']!==''&&!preg_match('/^Mod\+Shift\+[A-Z0-9]$/D',$input['sidebar_shortcut'])))fail('Raccourci de navigation invalide.');$out['sidebar_shortcut']=$input['sidebar_shortcut'];}

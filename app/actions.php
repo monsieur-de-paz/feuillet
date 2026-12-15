@@ -6,6 +6,7 @@ function api_dispatch(string $action): never {
     start_session();
     $method=$_SERVER['REQUEST_METHOD']??'GET';
     if(str_starts_with($action,'update_')){require_once __DIR__.'/updates.php';updates_dispatch($action,$method);}
+    if(str_starts_with($action,'transfer_')){require_once __DIR__.'/file-transfers.php';file_transfers_dispatch($action,$method);}
     if(str_starts_with($action,'pedagogy_'))pedagogy_dispatch($action,$method);
     if(function_exists('database_dispatch'))database_dispatch($action,$method);
     $postActions=['sidebar_shortcuts','create_from_template','save_page_template','apply_page_template','delete_page_template','restore_history_change','backup_create','backup_verify','backup_restore','backup_delete','blocks_copy','blocks_transfer','blocks_restore','login','logout','save','publish','visibility','duplicate','trash','restore','move','restore_revision','upload','import','quiz','spaces','save_space','delete_space','settings','rename_file','link_preview','image_import','import_markdown','import_document','save_category','delete_category','restore_category','homepage','public_home','save_share_path','video_resolve'];
@@ -29,7 +30,11 @@ function api_dispatch(string $action): never {
     if($action==='pages')json_out(list_pages());
     if($action==='categories')json_out(['categories'=>categories_list(!admin(),admin())]);
     if($action==='spaces'&&$method==='GET')json_out(['spaces'=>list_spaces(!admin())]);
-    if($action==='settings'&&$method==='GET')json_out(['appearance'=>global_appearance(),'notebook'=>notebook_settings(),'server_upload_limit'=>server_upload_limit()]);
+    if($action==='settings'&&$method==='GET'){
+        $notebook=notebook_settings();
+        if(!admin()&&isset($notebook['visitor_tools']['map_pages']))unset($notebook['visitor_tools']['map_pages']);
+        json_out(['appearance'=>global_appearance(),'notebook'=>$notebook,'server_upload_limit'=>server_upload_limit()]);
+    }
     if($action==='search'){
         $search=search_normalize(str_limit($_GET['q']??'',120));$category=str_limit($_GET['category_id']??'',36);$found=[];
         foreach(list_pages()['pages'] as $metadata){
@@ -106,7 +111,23 @@ function api_dispatch(string $action): never {
     if($action==='library_videos'){require_once __DIR__.'/library.php';json_out(library_videos());}
     if($action==='library_links'){require_once __DIR__.'/library.php';json_out(library_links());}
     if($action==='files')json_out(['files'=>array_map('file_info',query('SELECT * FROM files ORDER BY created_at DESC')->fetchAll())]);
-    if($action==='upload'){if(empty($_FILES['file']))fail('Aucun fichier reçu. La limite d’envoi a peut-être été dépassée.',413);json_out(['file'=>receive_file($_FILES['file'])]);}
+    if($action==='upload'){
+        if(empty($_FILES['file']))fail('Aucun fichier reçu. La limite d’envoi a peut-être été dépassée.',413);
+        $file=$_FILES['file'];
+        if(isset($_POST['name'])){
+            $name=$_POST['name'];
+            if(!is_string($name)||!mb_check_encoding($name,'UTF-8')||preg_match('~[\x00-\x1f\x7f/\\\\]~',$name))fail('Nom de fichier invalide.');
+            $name=trim($name);
+            if($name===''||$name==='.'||$name==='..'||mb_strlen($name)>240)fail('Nom de fichier invalide.');
+            if(pathinfo($name,PATHINFO_EXTENSION)===''&&!str_ends_with($name,'.')){
+                $extension=pathinfo((string)$file['name'],PATHINFO_EXTENSION);
+                if($extension!=='')$name.='.'. $extension;
+                if(mb_strlen($name)>240)fail('Nom de fichier trop long.');
+            }
+            $file['name']=$name;
+        }
+        json_out(['file'=>receive_file($file)]);
+    }
     if($action==='history'){
         $p=get_page(str_limit($_GET['id']??'',36));$history=query('SELECT id,title,version,created_at FROM revisions WHERE page_id=? ORDER BY version DESC',[$p['id']])->fetchAll();json_out(['history'=>$history]);
     }

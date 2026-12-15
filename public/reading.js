@@ -444,6 +444,7 @@
       url.searchParams.has("edit") ||
       url.searchParams.has("form") ||
       url.searchParams.has("project") ||
+      url.searchParams.has("tool") ||
       url.searchParams.has("dashboard") ||
       url.searchParams.has("print") ||
       url.hash

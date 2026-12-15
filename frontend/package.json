@@ -1,6 +1,6 @@
 {
   "name": "feuillet-web",
-  "version": "0.50.8",
+  "version": "0.51.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -24,6 +24,7 @@
     "jspdf": "^4.2.1",
     "lucide-react": "^0.468.0",
     "pdfjs-dist": "5.4.296",
+    "qrcode-generator": "2.0.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

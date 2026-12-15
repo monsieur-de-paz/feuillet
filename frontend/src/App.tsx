@@ -12,6 +12,7 @@ import type { MapData } from "./mind-map-model";
 import { LibraryNavigator } from "./LibraryNavigator";
 import { GlobalAppearanceControls } from "./Customization";
 import { SettingsWorkspace } from "./SettingsWorkspace";
+import { VisitorToolsSettings } from "./VisitorToolsSettings";
 import { EditorTabs } from "./EditorTabs";
 import {
   useUpdates,
@@ -57,6 +58,7 @@ import {
   LogIn,
   X,
   FileInput,
+  Link2,
   MessageSquare,
   Users,
   Download,
@@ -425,6 +427,7 @@ export default function App() {
   const modalRef = useRef<string | null>(null);
 
   const [session, setSession] = useState<Session | null>(null);
+  const visitorToolsFlush = useRef<(() => Promise<void>) | null>(null);
   const notebookFlush = useRef<(() => Promise<void>) | null>(null);
   const publicHomeFlush = useRef<(() => Promise<void>) | null>(null);
   const updates = useUpdates(
@@ -1150,7 +1153,7 @@ export default function App() {
     showModal("databases");
   }
   async function flushSettings() {
-    try { await notebookFlush.current?.(); await publicHomeFlush.current?.();
+    try { await notebookFlush.current?.(); await publicHomeFlush.current?.(); await visitorToolsFlush.current?.();
       try { await appearanceSave.current; } catch { appearanceSave.current=api("settings",{appearance:appearanceRef.current});await appearanceSave.current; }
       return true; }
     catch(error) { setModalError((error as Error).message); return false; }
@@ -1330,9 +1333,13 @@ export default function App() {
         location.assign("acces.php");
         return;
       }
-      const returnTool = new URLSearchParams(location.search).get("return_tool");
-      if (returnTool === "clock" || returnTool === "maps" || returnTool === "pedagogy") {
-        location.assign(`index.php?tool=${returnTool}`);
+      const route = new URLSearchParams(location.search);
+      const returnTool = route.get("return_tool");
+      if (returnTool === "clock" || returnTool === "maps" || returnTool === "pedagogy" || returnTool === "files") {
+        const toolRoute = new URLSearchParams({ tool: returnTool });
+        const returnFile = route.get("return_file");
+        if (returnTool === "files" && returnFile) toolRoute.set("file", returnFile);
+        location.assign(`index.php?${toolRoute}`);
         return;
       }
       if (new URLSearchParams(location.search).has("share")) {
@@ -3799,6 +3806,9 @@ export default function App() {
           }}
         >
           <div className="file-library">
+            {!requested && <a className="small-button" href="index.php?tool=files" target="_blank" rel="noopener">
+              <FileInput size={16} aria-hidden="true" /> Déposer ou partager un fichier <ExternalLink size={14} aria-hidden="true" />
+            </a>}
             {(requested === "icon" ||
               requested === "cover" ||
               requested === "image") && (
@@ -3987,6 +3997,9 @@ export default function App() {
                         </button>
                         {!requested && <button className="icon-button" type="button" aria-label={`Aperçu de ${file.name}`}
                           data-file-preview={file.id} data-file-name={file.name}><ExternalLink size={16} /></button>}
+                        {!requested && <a href={`index.php?tool=files&file=${encodeURIComponent(file.id)}`}
+                          target="_blank" rel="noopener" className="icon-button" title="Partager ce fichier"
+                          aria-label={`Partager ${file.name}`}><Link2 size={16} aria-hidden="true" /></a>}
                         {requested ? (
                           <button
                             className="small-button"
@@ -4480,6 +4493,16 @@ export default function App() {
               description: "Choisis la page que les visiteurs découvrent à l’adresse de ton site.",
               content: <PublicHomePanel pages={pages} saveRef={publicHomeFlush}
                 onEdit={() => void flushSettings().then(ok => { if (ok) void editPublicHome(); })} />,
+            },
+            {
+              id: "visitor-tools", title: "Outils visiteurs",
+              description: "Choisis les outils accessibles sans connexion et où les visiteurs peuvent les trouver.",
+              deferred: true,
+              content: <VisitorToolsSettings value={notebook.visitor_tools} pages={pages} flushRef={visitorToolsFlush}
+                onSave={async value => {
+                  const result = await api("settings", { notebook: { visitor_tools: value } });
+                  setNotebook(result.notebook);
+                }} />,
             },
             {
               id: "appearance", title: "Apparence",

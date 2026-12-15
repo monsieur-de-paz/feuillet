@@ -64,7 +64,7 @@ const categories = [
     name: "Outils et accès",
     short: "Outils et accès",
     icon: ShieldCheck,
-    panels: ["pedagogy", "feedback", "accounts", "tools"],
+    panels: ["visitor-tools", "pedagogy", "feedback", "accounts", "tools"],
   },
 ];
 
@@ -77,6 +77,7 @@ const panelIcons = {
   backup: Download,
   backups: HardDrive,
   updates: RefreshCcw,
+  "visitor-tools": Globe,
   pedagogy: Boxes,
   feedback: MessageSquare,
   accounts: ShieldCheck,
@@ -94,6 +95,7 @@ const keywords: Record<string, string> = {
   backup: "notion HTML ZIP markdown TXT RTF",
   backups: "restauration export archive",
   updates: "github version installation serveur PHP base de données stockage",
+  "visitor-tools": "public accès visiteur horloge géante roue du destin cartes mentales masque menu",
   pedagogy: "cours progression scolaire niveau classe programme",
   feedback: "retours signalements tickets bug orthographe idées",
   accounts: "connexion administrateur utilisateurs droits agent jeton",

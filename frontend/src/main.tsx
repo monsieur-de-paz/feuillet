@@ -13,6 +13,8 @@ import "../../public/forms.css";
 import "./navigation-workspace.css";
 import { DatabaseProjection } from "./DatabaseProjection";
 import { SessionClock } from "./SessionClock";
+import { VisitorWheel } from "./VisitorWheel";
+import type { VisitorTools } from "./VisitorToolsSettings";
 import { MapsWorkspace } from "./MapsWorkspace";
 import { PedagogyWorkspace } from "./PedagogyWorkspace";
 import "./session-tools.css";
@@ -29,6 +31,7 @@ import {
 } from "./ThemeToggle";
 function PublicFormScreen({ children, editorTool = false }: { children: React.ReactNode; editorTool?: boolean }) {
   const [base, setBase] = useState(defaultAppearance);
+  const [publicTools, setPublicTools] = useState(false);
   const [brand, setBrand] = useState({
     title: "Feuillet.",
     icon: "feuillet",
@@ -44,6 +47,7 @@ function PublicFormScreen({ children, editorTool = false }: { children: React.Re
       .then((settings) => {
         if (!alive) return;
         setBase({ ...defaultAppearance, ...settings.appearance });
+        setPublicTools(Object.values((settings.notebook.visitor_tools ?? {}) as VisitorTools).includes("menu"));
         setBrand({
           title: settings.notebook.title,
           icon: settings.notebook.icon,
@@ -96,6 +100,7 @@ function PublicFormScreen({ children, editorTool = false }: { children: React.Re
               setPreference(value);
             }}
           />
+          {!editorTool && publicTools && <a className="reader-edit-link" href="index.php?tool=visitors">Outils</a>}
           {!editorTool && <a className="reader-edit-link" href="index.php?edit=1">Connexion</a>}
         </div>
       </header>
@@ -111,6 +116,8 @@ if (target)
     <React.StrictMode>
       {document.body.dataset.feuilletTool === "clock" ? (
         <SessionClock />
+      ) : document.body.dataset.feuilletTool === "draw" ? (
+        <PublicFormScreen><VisitorWheel /></PublicFormScreen>
       ) : document.body.dataset.feuilletTool === "maps" ? (
         <PublicFormScreen editorTool>
           <MapsWorkspace />

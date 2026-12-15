@@ -92,6 +92,7 @@ Le code Feuillet est sous licence MIT. Les dépendances conservent leurs licence
 | prosemirror-tables@1.8.5 | MIT | [Licence](licenses/npm/prosemirror-tables_1.8.5.txt) |
 | prosemirror-transform@1.12.2 | MIT | [Licence](licenses/npm/prosemirror-transform_1.12.2.txt) |
 | prosemirror-view@1.42.6 | MIT | [Licence](licenses/npm/prosemirror-view_1.42.6.txt) |
+| qrcode-generator@2.0.4 | MIT | [Licence](licenses/npm/qrcode-generator_2.0.4.txt) |
 | raf@3.4.1 | MIT | [Licence](licenses/npm/raf_3.4.1.txt) |
 | react-dom@19.3.0 | MIT | [Licence](licenses/npm/react-dom_19.3.0.txt) |
 | react@19.3.0 | MIT | [Licence](licenses/npm/react_19.3.0.txt) |
