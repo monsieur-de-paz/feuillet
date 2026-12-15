@@ -1,6 +1,6 @@
 /* Feuillet: public reading copies only. No API, media or administrator document cache. */
 const base = new URL("./", self.location),
-  VERSION = "0.51.0",
+  VERSION = "0.51.1",
   PREFIX = "feuillet-" + encodeURIComponent(base.pathname) + "-",
   SHELL = PREFIX + "shell-" + VERSION,
   PAGES = PREFIX + "public-pages-v2",
@@ -11,6 +11,8 @@ const assets = [
   "rivage.css",
   "forms.css",
   "utilities.css",
+  "tool-launcher.css",
+  "visitor-launcher.js",
   "atelier.js",
   "offline.html",
   "offline.js",

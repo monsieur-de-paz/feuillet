@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 function visitor_tool_catalog(): array {
     return [
-        'clock'=>['title'=>'Horloge géante','description'=>'Projeter l’heure et personnaliser son affichage.','icon'=>'clock-3'],
-        'draw'=>['title'=>'Roue du destin','description'=>'Saisir une liste et tirer au sort sur cet appareil.','icon'=>'disc-3'],
-        'public-maps'=>['title'=>'Cartes mentales','description'=>'Explorer les cartes des pages sélectionnées.','icon'=>'git-fork'],
+        'clock'=>['title'=>'Horloge géante','description'=>'Projeter l’heure','icon'=>'clock3'],
+        'draw'=>['title'=>'Roue du destin','description'=>'Tirer au sort sur cet appareil','icon'=>'disc3'],
+        'public-maps'=>['title'=>'Cartes mentales','description'=>'Explorer les cartes publiées','icon'=>'git-fork'],
     ];
 }
 
@@ -32,8 +32,33 @@ function visitor_tool_access(string $tool): bool {
 }
 
 function visitor_tools_header(): string {
-    if(!visitor_tool_access('visitors'))return '';
-    return '<a class="reader-edit-link" href="index.php?tool=visitors">Outils</a>';
+    $template=visitor_launcher_template();
+    if($template==='')return '';
+    return '<a class="reader-edit-link" href="index.php?tool=visitors" data-visitor-launcher aria-haspopup="dialog" aria-expanded="false">Outils</a>'.$template;
+}
+
+function visitor_launcher_icon(string $icon): string {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="icons.svg#'.h($icon).'"/></svg>';
+}
+
+function visitor_launcher_tiles(): string {
+    $settings=visitor_tools();$tiles='';
+    foreach(visitor_tool_catalog() as $id=>$item){
+        if($settings[$id]!=='menu')continue;
+        $look=match($id){'draw'=>'wheel','public-maps'=>'maps',default=>$id};
+        $tiles.='<a class="tool-tile tool-tile-'.h($look).'" href="index.php?tool='.h($id).'" target="_blank" rel="noopener" aria-label="'.h($item['title'].' (nouvel onglet)').'">'
+            .'<span class="tool-tile-icon" aria-hidden="true">'.visitor_launcher_icon($item['icon']).visitor_launcher_icon('arrow-up-right').'</span>'
+            .'<strong>'.h($item['title']).'</strong><small>'.h($item['description']).'</small></a>';
+    }
+    return $tiles===''?'':'<div class="tool-launcher" aria-label="Applications Feuillet">'.$tiles.'</div>';
+}
+
+function visitor_launcher_template(): string {
+    $tiles=visitor_launcher_tiles();
+    if($tiles==='')return '';
+    return '<template data-visitor-launcher-template><dialog class="tool-launcher-dialog" aria-label="Outils"><div class="tool-launcher-dialog-body">'
+        .'<header class="tool-launcher-dialog-head"><h2>Outils</h2><form method="dialog"><button class="tool-launcher-close" aria-label="Fermer" autofocus>'
+        .visitor_launcher_icon('x').'</button></form></header>'.$tiles.'</div></dialog></template>';
 }
 
 function visitor_map_pages(): array {
@@ -51,19 +76,13 @@ function visitor_map_pages(): array {
 }
 
 function render_visitor_tools(string $tool): string {
-    $maps=$tool==='public-maps';
-    $items=$maps?visitor_map_pages():[];
-    if(!$maps){
-        $settings=visitor_tools();
-        foreach(visitor_tool_catalog() as $id=>$item){
-            if($settings[$id]==='menu')$items[]=$item+['href'=>'index.php?tool='.$id];
-        }
+    if($tool==='visitors')return '<main class="utility-workspace"><h1>Outils</h1>'.visitor_launcher_tiles().'</main>';
+    $html='<main class="utility-workspace"><h1>Cartes mentales</h1><div class="utility-list">';
+    $pages=visitor_map_pages();
+    foreach($pages as $page){
+        $html.='<a class="utility-card" href="'.h($page['href']).'">'.visitor_launcher_icon('git-fork')
+            .'<span><strong>'.h($page['title']).'</strong></span><span aria-hidden="true">↗</span></a>';
     }
-    $html='<main class="utility-workspace"><h1>'.($maps?'Cartes mentales':'Outils').'</h1><div class="utility-list">';
-    foreach($items as $item){
-        $icon=$item['icon']??'git-fork';
-        $html.='<a class="utility-card" href="'.h($item['href']).'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><use href="icons.svg#'.h($icon).'"/></svg><span><strong>'.h($item['title']).'</strong>'.(isset($item['description'])?'<small>'.h($item['description']).'</small>':'').'</span><span aria-hidden="true">↗</span></a>';
-    }
-    if(!$items)$html.='<p>Aucune page de carte mentale n’est disponible pour le moment.</p>';
+    if(!$pages)$html.='<p>Aucune page de carte mentale n’est disponible pour le moment.</p>';
     return $html.'</div></main>';
 }

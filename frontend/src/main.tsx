@@ -100,7 +100,7 @@ function PublicFormScreen({ children, editorTool = false }: { children: React.Re
               setPreference(value);
             }}
           />
-          {!editorTool && publicTools && <a className="reader-edit-link" href="index.php?tool=visitors">Outils</a>}
+          {!editorTool && publicTools && <a className="reader-edit-link" href="index.php?tool=visitors" data-visitor-launcher aria-haspopup="dialog" aria-expanded="false">Outils</a>}
           {!editorTool && <a className="reader-edit-link" href="index.php?edit=1">Connexion</a>}
         </div>
       </header>

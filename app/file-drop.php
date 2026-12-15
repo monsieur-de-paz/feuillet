@@ -12,6 +12,7 @@ function show_file_drop(string $csrf): never {
 <link rel="icon" href="favicon.svg"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#303030">
 <link rel="stylesheet" href="utilities.css?v=<?=$version?>">
+<link rel="stylesheet" href="file-drop.css?v=<?=$version?>">
 <link rel="stylesheet" href="theme-toggle.css?v=<?=$version?>">
 <link rel="stylesheet" href="pwa.css?v=<?=$version?>">
 <link rel="stylesheet" href="typefaces.css?v=<?=$version?>">

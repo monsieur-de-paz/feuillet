@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 0.51.1 — 2026-12-15
+
+- Le dépôt de fichiers rejoint le lanceur Outils de l’administrateur. Son écran de dépôt est centré et un anneau lumineux indique la progression réelle de l’envoi.
+- Le bouton Outils du lecteur ouvre le même lanceur en fenêtre sur la page, avec les seuls outils autorisés dans le menu.
+- La roue du destin des visiteurs propose des cartes modifiables et une liste de texte qui partagent les mêmes entrées.
+
 ## 0.51.0 — 2026-12-15
 
 - Le dépôt de fichiers s’installe comme une application distincte. L’administrateur peut renommer un fichier avant de l’envoyer dans la bibliothèque.

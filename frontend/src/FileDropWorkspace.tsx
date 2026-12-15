@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, CloudUpload, Copy, Download, FileUp, Link2, LockKeyhole, QrCode } from "lucide-react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Check, Copy, Download, FileUp, Link2, LockKeyhole, QrCode } from "lucide-react";
 import { api, sizeLabel, uploadLibraryFile, type FileRecord } from "./types";
 import { errorText } from "./database-types";
 
@@ -53,6 +53,35 @@ function TransferQR({ url }: { url: string }) {
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     }}><Download size={16} aria-hidden="true" /> Enregistrer le QR code</button>
+  </div>;
+}
+
+function UploadProgress({ progress, name }: { progress: number; name: string }) {
+  const gradient = useId();
+  const percent = Math.floor(Math.max(0, Math.min(1, progress)) * 100);
+  const saving = percent === 100;
+
+  return <div className="drop-upload-progress" data-saving={saving}>
+    <div className="drop-meter" role="progressbar" aria-label="Progression de l’envoi"
+      aria-valuenow={percent} aria-valuetext={saving ? "Fichier envoyé, enregistrement en cours" : undefined}>
+      <div className="drop-meter-halo" aria-hidden="true" />
+      <svg className="drop-meter-ring" viewBox="0 0 160 160" aria-hidden="true">
+        <defs>
+          <linearGradient id={gradient} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop className="drop-ring-start" offset="0%" />
+            <stop className="drop-ring-peak" offset="52%" />
+            <stop className="drop-ring-end" offset="100%" />
+          </linearGradient>
+        </defs>
+        <circle className="drop-meter-track" cx="80" cy="80" r="63" />
+        <circle className="drop-meter-value" cx="80" cy="80" r="63" pathLength="100"
+          stroke={`url(#${gradient})`} strokeDasharray="100" style={{ strokeDashoffset: 100 - percent }} />
+      </svg>
+      <span className="drop-meter-orbit" aria-hidden="true" />
+      <span className="drop-meter-number" aria-hidden="true">{percent}<small> %</small></span>
+    </div>
+    <p className="drop-meter-phase" role="status">{saving ? "Enregistrement dans la bibliothèque…" : "Envoi du fichier…"}</p>
+    <small className="drop-meter-filename">{name}</small>
   </div>;
 }
 
@@ -149,7 +178,6 @@ export function FileDropWorkspace({ maxSize }: { maxSize: number }) {
         const file = await uploadLibraryFile(localFile, name, setProgress);
         setLocalFile(null);
         setLastFile(file);
-        setNotice(`« ${file.name} » a été ajouté à la bibliothèque.`);
       } finally { setProgress(null); }
     });
   }
@@ -180,9 +208,7 @@ export function FileDropWorkspace({ maxSize }: { maxSize: number }) {
   }
 
   return <main className="utility-workspace drop-workspace" data-view={view}>
-    <div className="utility-heading">
-      <div><span className="utility-emblem"><CloudUpload aria-hidden="true" /></span><h1>Dépôt de fichiers</h1></div>
-    </div>
+    <div className="utility-heading"><h1>Dépôt de fichiers</h1></div>
     <nav className="utility-switch" aria-label="Dépôt de fichiers">
       <button type="button" disabled={busy} aria-pressed={view === "upload"} onClick={() => { setView("upload"); setError(""); setNotice(""); }}>
         <FileUp size={17} aria-hidden="true" /> Déposer
@@ -192,39 +218,42 @@ export function FileDropWorkspace({ maxSize }: { maxSize: number }) {
       </button>
     </nav>
     {error && <p className="utility-error" role="alert">{error}</p>}
-    {notice && <p className="utility-notice" role="status"><Check size={17} aria-hidden="true" /> {notice}</p>}
-    {view === "upload" ? <form className="utility-panel utility-fields" onSubmit={upload} aria-busy={busy}>
+    {notice && view === "share" && <p className="utility-notice" role="status"><Check size={17} aria-hidden="true" /> {notice}</p>}
+    {view === "upload" ? <form className="utility-panel utility-fields" onSubmit={upload}>
       <input ref={inputRef} className="utility-file-input" type="file" tabIndex={-1} aria-label="Choisir le fichier à déposer"
         onChange={event => { choose(event.target.files?.[0]); event.target.value = ""; }} />
-      <button className="utility-drop-zone" type="button" disabled={busy} data-dragging={dragging}
-        onClick={() => inputRef.current?.click()} onDragOver={event => {
-          if (!event.dataTransfer.types.includes("Files")) return;
-          event.preventDefault();
-          setDragging(!busy);
-        }} onDragLeave={() => setDragging(false)} onDrop={event => {
-          event.preventDefault();
-          setDragging(false);
-          if (!busy) choose(event.dataTransfer.files[0]);
-        }}>
-        <FileUp size={26} aria-hidden="true" />
-        <strong>{localFile ? localFile.name : lastFile ? "Déposer un autre fichier" : "Choisir ou déposer un fichier"}</strong>
-        <small>{localFile ? `${sizeLabel(localFile.size)} · Cliquer pour remplacer` : maxSize ? `Jusqu’à ${sizeLabel(maxSize)}` : "Vers ta bibliothèque Feuillet"}</small>
-      </button>
-      {localFile && <div className="drop-file-actions">
-        <label>Nom dans la bibliothèque
-          <input ref={nameRef} value={name} onChange={event => setName(event.target.value)} required maxLength={240} disabled={busy} />
-        </label>
-        <button className="utility-primary" disabled={!name.trim() || busy}>
-          {busy ? "Envoi en cours…" : "Envoyer dans la bibliothèque"}
-        </button>
-      </div>}
-      {progress !== null && <div className="drop-progress">
-        <progress value={progress < 1 ? progress : undefined} max={1} aria-label="Progression de l’envoi" />
-        <small>{progress < 1 ? `${Math.floor(progress * 100)} %` : "Enregistrement…"}</small>
-      </div>}
-      {lastFile && <button className="small-button drop-share-file" type="button" onClick={() => {
-        setSelected(lastFile.id); setView("share"); setNotice("");
-      }}><Link2 size={16} aria-hidden="true" /> Partager ce fichier</button>}
+      {progress !== null ? <UploadProgress progress={progress} name={name} />
+        : <div className="drop-selection">
+          {lastFile && <p className="drop-complete" role="status">
+            <span className="drop-complete-icon" aria-hidden="true"><Check size={18} /></span>
+            « {lastFile.name} » a été ajouté à la bibliothèque.
+          </p>}
+          <button className="utility-drop-zone" type="button" disabled={busy} data-dragging={dragging}
+            data-selected={!!localFile} onClick={() => inputRef.current?.click()} onDragOver={event => {
+              if (!event.dataTransfer.types.includes("Files")) return;
+              event.preventDefault();
+              setDragging(!busy);
+            }} onDragLeave={() => setDragging(false)} onDrop={event => {
+              event.preventDefault();
+              setDragging(false);
+              if (!busy) choose(event.dataTransfer.files[0]);
+            }}>
+            <span className="drop-file-emblem" aria-hidden="true"><FileUp size={28} /></span>
+            <strong>{localFile ? localFile.name : lastFile ? "Déposer un autre fichier" : "Choisir ou déposer un fichier"}</strong>
+            <small>{localFile ? `${sizeLabel(localFile.size)} · Cliquer pour remplacer` : maxSize ? `Jusqu’à ${sizeLabel(maxSize)}` : "Vers ta bibliothèque Feuillet"}</small>
+          </button>
+          {localFile && <div className="drop-file-actions">
+            <label>Nom dans la bibliothèque
+              <input ref={nameRef} value={name} onChange={event => setName(event.target.value)} required maxLength={240} disabled={busy} />
+            </label>
+            <button className="utility-primary" disabled={!name.trim() || busy}>
+              Envoyer dans la bibliothèque
+            </button>
+          </div>}
+          {lastFile && <button className="small-button drop-share-file" type="button" onClick={() => {
+            setSelected(lastFile.id); setView("share"); setNotice("");
+          }}><Link2 size={16} aria-hidden="true" /> Partager ce fichier</button>}
+        </div>}
     </form> : <>
       <form className="utility-panel utility-fields" onSubmit={createTransfer} aria-busy={busy}>
         <h2>Créer un lien de téléchargement</h2>
