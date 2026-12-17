@@ -44,6 +44,7 @@ export type Page = {
 export type FileRecord = {
   id: string;
   name: string;
+  description?: string;
   mime: string;
   size: number;
   url: string;

@@ -18,7 +18,8 @@ class Editor(unittest.TestCase):
   self.ok(self.admin.api('publish',{'id':p['id'],'version':p['version']}))
   html=self.ok(self.visitor.request('index.php?page='+p['id']+'&read=1')).decode()
   self.assertEqual(html.count('<details class="toggle-heading">'),3)
-  for i in [1,2,3]:self.assertIn(f'<summary><h{i} class="content-heading"><strong>TITRE_{i}</strong></h{i}></summary>',html)
+  self.assertEqual(html.count('<summary class="toggle-heading-summary">'),3)
+  for i in [1,2,3]:self.assertIn(f'<h{i} class="content-heading"><strong>TITRE_{i}</strong></h{i}></summary>',html)
   self.assertEqual(html.count('CONTENU_DEPLIABLE'),3)
   self.assertNotIn('floating-insert',html)
  def test_02_nested_content_retained(self):

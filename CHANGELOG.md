@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 0.53.0 — 2026-12-17
+
+- Le bandeau de lecture publique regroupe les réglages de thème, les outils, l’application et la connexion dans un menu centré. Le lanceur visiteur s’adapte aux petits écrans.
+- La loupe ouvre la recherche dans les titres, le texte publié et les fichiers de l’arborescence partagée.
+- L’outil Prise de notes propose les blocs de rédaction de Feuillet et télécharge la note en Markdown par le bouton Enregistrer, Ctrl + S ou Cmd + S.
+- La bibliothèque permet de modifier le nom et la description d’un fichier. Les descriptions sont consultables dans la recherche de l’administration et dans la recherche des partages publics qui référencent le fichier.
+
 ## 0.52.1 — 2026-12-15
 
 - L’atelier public de cartes mentales sauvegarde la dernière carte dans le navigateur, y compris le texte en cours de saisie. Elle se rouvre automatiquement après la fermeture de l’onglet.

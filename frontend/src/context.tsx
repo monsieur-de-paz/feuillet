@@ -13,6 +13,7 @@ export type AppContextType = {
   ) => Promise<void>;
   uploadedFile: (file: FileRecord) => void;
   admin: boolean;
+  localNotes?: boolean;
   pages: Page[];
   currentId: string;
   openPage: (id: string) => void;

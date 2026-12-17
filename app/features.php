@@ -17,11 +17,11 @@ function page_templates_schema(PDO $pdo): void {
 }
 
 function migrate_schema(PDO $pdo): void {
-    try { if($pdo->query("SELECT value FROM app_settings WHERE name='schema_version'")->fetchColumn()==='3'){if(function_exists('databases_schema'))databases_schema($pdo);access_accounts_schema($pdo);page_templates_schema($pdo);pedagogy_schema($pdo);feedback_schema($pdo);migrate_notebooks($pdo);return;} } catch(PDOException) {}
+    try { if($pdo->query("SELECT value FROM app_settings WHERE name='schema_version'")->fetchColumn()==='4'){if(function_exists('databases_schema'))databases_schema($pdo);access_accounts_schema($pdo);page_templates_schema($pdo);pedagogy_schema($pdo);feedback_schema($pdo);migrate_notebooks($pdo);return;} } catch(PDOException) {}
     $mysql=$pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql';$suffix=$mysql?' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4':'';
     $pdo->exec("CREATE TABLE IF NOT EXISTS spaces (id VARCHAR(36) PRIMARY KEY,name VARCHAR(120) NOT NULL,icon VARCHAR(64) NOT NULL,sort_order INTEGER NOT NULL DEFAULT 0)$suffix");
     $pdo->exec("CREATE TABLE IF NOT EXISTS app_settings (name VARCHAR(80) PRIMARY KEY,value TEXT NOT NULL)$suffix");
-    foreach(['pages'=>['space_id'=>'VARCHAR(36) NULL','icon_id'=>'VARCHAR(36) NULL','appearance'=>'TEXT NULL','category_id'=>'VARCHAR(36) NULL','cover_position'=>'TEXT NULL'],'files'=>['attribution'=>'TEXT NULL']] as $table=>$columns){
+    foreach(['pages'=>['space_id'=>'VARCHAR(36) NULL','icon_id'=>'VARCHAR(36) NULL','appearance'=>'TEXT NULL','category_id'=>'VARCHAR(36) NULL','cover_position'=>'TEXT NULL'],'files'=>['attribution'=>'TEXT NULL','description'=>'TEXT NULL']] as $table=>$columns){
         $existing=$mysql?array_column($pdo->query("SHOW COLUMNS FROM $table")->fetchAll(PDO::FETCH_ASSOC),'Field'):array_column($pdo->query("PRAGMA table_info($table)")->fetchAll(PDO::FETCH_ASSOC),'name');
         foreach($columns as $column=>$type)if(!in_array($column,$existing,true)){
             try{$pdo->exec("ALTER TABLE $table ADD COLUMN $column $type");}catch(PDOException $e){$again=$mysql?array_column($pdo->query("SHOW COLUMNS FROM $table")->fetchAll(PDO::FETCH_ASSOC),'Field'):array_column($pdo->query("PRAGMA table_info($table)")->fetchAll(PDO::FETCH_ASSOC),'name');if(!in_array($column,$again,true))throw $e;}
@@ -37,7 +37,7 @@ function migrate_schema(PDO $pdo): void {
     }
     if(function_exists('databases_schema'))databases_schema($pdo);access_accounts_schema($pdo);page_templates_schema($pdo);pedagogy_schema($pdo);feedback_schema($pdo);
     migrate_notebooks($pdo);
-    $pdo->exec($mysql?"INSERT INTO app_settings (name,value) VALUES ('schema_version','3') ON DUPLICATE KEY UPDATE value='3'":"INSERT INTO app_settings (name,value) VALUES ('schema_version','3') ON CONFLICT(name) DO UPDATE SET value='3'");
+    $pdo->exec($mysql?"INSERT INTO app_settings (name,value) VALUES ('schema_version','4') ON DUPLICATE KEY UPDATE value='4'":"INSERT INTO app_settings (name,value) VALUES ('schema_version','4') ON CONFLICT(name) DO UPDATE SET value='4'");
 }
 /** One-time, lossless conversion of unassigned pages into a real, renameable notebook. */
 function migrate_notebooks(PDO $pdo): void {
@@ -105,23 +105,60 @@ function spaces_mutate(array $in,bool $delete=false): array {
     }
     return ['spaces'=>list_spaces(),'id'=>$id];
 }
+function file_description(mixed $value): string {
+    return trim(str_limit($value,2000));
+}
 function rename_file(array $in): array {
-    $id=str_limit($in['id']??'',36);$f=query('SELECT * FROM files WHERE id=?',[$id])->fetch();if(!$f)fail('Fichier introuvable.',404);
-    $name=str_limit(preg_replace('/[\x00-\x1f\x7f]/u','',basename(str_replace('\\','/',(string)($in['name']??'')))),240);if(!$name||$name==='.'||$name==='..')fail('Nom de fichier invalide.');
-    $ext=pathinfo($f['name'],PATHINFO_EXTENSION);$given=pathinfo($name,PATHINFO_EXTENSION);if(!$given&&$ext)$name.='.'.$ext;elseif(strtolower($given)!==strtolower($ext))fail('Conserve l’extension du fichier.');
-    $rewrite=function(array $node)use(&$rewrite,$id,$name,$f):array{if(($node['attrs']['fileId']??null)===$id){if(($node['type']??'')==='fileBlock')$node['attrs']['name']=$name;foreach(['alt','title'] as $key)if(($node['attrs'][$key]??null)===$f['name'])$node['attrs'][$key]=$name;}foreach($node['content']??[] as $i=>$child)$node['content'][$i]=$rewrite($child);return $node;};
-    $pdo=db();$pdo->beginTransaction();try{
-        query('UPDATE files SET name=? WHERE id=?',[$name,$id]);
-        foreach(page_rows() as $row){$doc=json_decode($row['content'],true);$new=$rewrite($doc);$snapshot=$row['published']?json_decode($row['published'],true):null;$newSnapshot=$snapshot;if($snapshot)$newSnapshot['content']=$rewrite($snapshot['content']);
-            if(encoded($new)!==encoded($doc)||encoded($newSnapshot)!==encoded($snapshot)){
-                if($newSnapshot&&($newSnapshot['version']??0)===(int)$row['version'])$newSnapshot['version']=(int)$row['version']+1;
-                query('UPDATE pages SET content=?,published=?,version=version+1,updated_at=? WHERE id=?',[encoded($new),$newSnapshot?encoded($newSnapshot):null,now(),$row['id']]);
+    $id=str_limit($in['id']??'',36);
+    $pdo=db();$pdo->beginTransaction();
+    try{
+        query('UPDATE files SET id=id WHERE id=?',[$id]);
+        $file=query('SELECT * FROM files WHERE id=?',[$id])->fetch();
+        if(!$file)fail('Fichier introuvable.',404);
+        $name=$file['name'];
+        if(array_key_exists('name',$in)){
+            $name=str_limit(preg_replace('/[\x00-\x1f\x7f]/u','',basename(str_replace('\\','/',str_limit($in['name'],240)))),240);
+            if($name===''||$name==='.'||$name==='..')fail('Nom de fichier invalide.');
+            $ext=pathinfo($file['name'],PATHINFO_EXTENSION);$given=pathinfo($name,PATHINFO_EXTENSION);
+            if(!$given&&$ext)$name.='.'. $ext;
+            elseif(strtolower($given)!==strtolower($ext))fail('Conserve l’extension du fichier.');
+            if(mb_strlen($name)>240)fail('Nom de fichier trop long.');
+        }
+        $description=array_key_exists('description',$in)?file_description($in['description']):($file['description']??'');
+        query('UPDATE files SET name=?,description=? WHERE id=?',[$name,$description,$id]);
+        if($name!==$file['name']){
+            $rewrite=function(array $node)use(&$rewrite,$id,$name,$file):array {
+                if(($node['attrs']['fileId']??null)===$id){
+                    if(($node['type']??'')==='fileBlock')$node['attrs']['name']=$name;
+                    foreach(['alt','title'] as $key)if(($node['attrs'][$key]??null)===$file['name'])$node['attrs'][$key]=$name;
+                }
+                foreach($node['content']??[] as $i=>$child)$node['content'][$i]=$rewrite($child);
+                return $node;
+            };
+            foreach(page_rows() as $row){
+                $doc=json_decode($row['content'],true);
+                $new=$rewrite($doc);
+                $snapshot=$row['published']?json_decode($row['published'],true):null;
+                $updatedSnapshot=$snapshot;
+                if($snapshot)$updatedSnapshot['content']=$rewrite($snapshot['content']);
+                if($new===$doc&&$updatedSnapshot===$snapshot)continue;
+                if($updatedSnapshot&&($updatedSnapshot['version']??0)===(int)$row['version'])$updatedSnapshot['version']=(int)$row['version']+1;
+                $changed=query('UPDATE pages SET content=?,published=?,version=version+1,updated_at=? WHERE id=? AND version=?',[
+                    encoded($new),$updatedSnapshot?encoded($updatedSnapshot):null,now(),$row['id'],$row['version']
+                ])->rowCount();
+                if($changed!==1)fail('Une page a changé pendant le renommage. Réessaie.',409,'conflict');
+            }
+            foreach(query('SELECT id,snapshot FROM revisions')->fetchAll() as $row){
+                $snapshot=json_decode($row['snapshot'],true);
+                $content=$rewrite($snapshot['content']);
+                if($content===$snapshot['content'])continue;
+                $snapshot['content']=$content;
+                query('UPDATE revisions SET snapshot=? WHERE id=?',[encoded($snapshot),$row['id']]);
             }
         }
-        foreach(query('SELECT id,snapshot FROM revisions')->fetchAll() as $r){$snapshot=json_decode($r['snapshot'],true);$snapshot['content']=$rewrite($snapshot['content']);query('UPDATE revisions SET snapshot=? WHERE id=?',[encoded($snapshot),$r['id']]);}
         $pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
-    return ['file'=>file_info(query('SELECT * FROM files WHERE id=?',[$id])->fetch()),'pages'=>list_pages()['pages']];
+    return ['file'=>file_info(query('SELECT * FROM files WHERE id=?',[$id])->fetch(),true),'pages'=>list_pages()['pages']];
 }
 function commons_fetch(string $url,int $maximum=2097152): string {
     $parts=parse_url($url);if(($parts['scheme']??'')!=='https'||!in_array($parts['host']??'',['commons.wikimedia.org','upload.wikimedia.org','thumb.wikimedia.org'],true)||isset($parts['user'])||isset($parts['pass'])||isset($parts['port']))fail('Adresse de ressource refusée.');

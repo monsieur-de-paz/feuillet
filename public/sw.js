@@ -1,6 +1,6 @@
 /* Feuillet: public reading copies only. No API, media or administrator document cache. */
 const base = new URL("./", self.location),
-  VERSION = "0.52.1",
+  VERSION = "0.53.0",
   PREFIX = "feuillet-" + encodeURIComponent(base.pathname) + "-",
   SHELL = PREFIX + "shell-" + VERSION,
   PAGES = PREFIX + "public-pages-v2",
@@ -20,6 +20,7 @@ const assets = [
   "pwa.js",
   "pwa.css",
   "reader.css",
+  "page-search.css",
   "typefaces.css",
   "gallery.css",
   "database-workbench.css",

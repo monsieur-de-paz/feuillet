@@ -3,7 +3,7 @@ declare(strict_types=1);
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 
-const FEUILLET_VERSION = '0.52.1';
+const FEUILLET_VERSION = '0.53.0';
 const FEUILLET_ROOT = __DIR__ . '/..';
 
 function cfg(): array {
@@ -348,7 +348,7 @@ function file_public(string $id): bool {
     foreach($all as $row){if($row['deleted_at']||$row['visibility']!=='public'||!$row['published']||!ancestors_active($row,$all))continue;$p=json_decode($row['published'],true);if(($p['cover_id']??null)===$id||($p['icon_id']??null)===$id||in_array($id,files_in($p['content']??[]),true))return true;}
     return false;
 }
-function file_info(array $row): array { $row['attribution']=json_decode($row['attribution']??'null',true);unset($row['path']);$row['size']=(int)$row['size'];$row['url']='media.php?id='.rawurlencode($row['id']);return $row; }
+function file_info(array $row,bool $withDescription=false): array { if($withDescription)$row['description']=$row['description']??'';else unset($row['description']);$row['attribution']=json_decode($row['attribution']??'null',true);unset($row['path']);$row['size']=(int)$row['size'];$row['url']='media.php?id='.rawurlencode($row['id']);return $row; }
 function ini_bytes(string $s): int { $n=(float)$s;return (int)($n*match(strtolower(substr(trim($s),-1))){'g'=>1073741824,'m'=>1048576,'k'=>1024,default=>1}); }
 function upload_limit(): int { return min(server_upload_limit(),(int)notebook_settings()['max_upload']); }
 function receive_file(array $f): array { return persist_file($f,true); }

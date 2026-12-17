@@ -941,7 +941,7 @@ function LinkResourceView({
   const refreshPreview = async (force = false) => {
     const url = node.attrs.href;
     if (
-      !app.admin ||
+      !app.admin || app.localNotes ||
       node.type.name !== "bookmark" ||
       !url?.startsWith("https://")
     )
@@ -2086,8 +2086,24 @@ function QuizView({ node, updateAttributes }: NodeViewProps) {
     updateAttributes({ questions: next });
   };
   async function submit() {
-    setBusy(true);
     setError("");
+    if (app.localNotes) {
+      const results = questions.map(question => {
+        const answer = answers[question.id];
+        const expected = question.type === "short"
+          ? (question.answers || []).join(", ")
+          : question.correct.map(index => question.options[index]).join(", ");
+        const normalize = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
+        const correct = question.type === "short"
+          ? typeof answer === "string" && (question.answers || []).some(item => normalize(item) === normalize(answer))
+          : Array.isArray(answer) && answer.length > 0 && answer.length === question.correct.length &&
+            question.correct.every(index => answer.includes(index));
+        return { id: question.id, correct, expected, explanation: question.explanation };
+      });
+      setResult({ results, total: results.length, score: results.filter(item => item.correct).length });
+      return;
+    }
+    setBusy(true);
     try {
       setResult(
         await api("quiz", {

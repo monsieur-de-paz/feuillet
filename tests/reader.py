@@ -124,4 +124,35 @@ class Reader(unittest.TestCase):
   changed = self.state(page, state['token'])
   self.assertNotEqual(changed['token'], state['token'])
   self.assertIn('<li>Comparer plusieurs objets</li>', changed['html'])
+ def test_scoped_search_includes_only_published_text_and_associated_file_descriptions(self):
+  self.ok(self.admin.api('settings', {'notebook':{'auto_publish':False,'auto_publish_children':False}}))
+  upload=lambda name: self.ok(self.admin.upload('upload',name,b'Document de test','text/plain'))['file']
+  visible=upload('avant.txt'); private=upload('prive.txt'); foreign=upload('ailleurs.txt'); draft=upload('brouillon.txt')
+  for file,description in [(visible,'Procédure d’étalonnage azimutal'),(private,'Recherche privee inedite'),(foreign,'Recherche hors partage'),(draft,'Recherche brouillon')]:
+   self.ok(self.admin.api('rename_file',{'id':file['id'],'description':description}))
+  rename=self.ok(self.admin.api('rename_file',{'id':visible['id'],'name':'instrumentation'}))['file']
+  self.assertEqual(rename['name'],'instrumentation.txt');self.assertEqual(rename['description'],'Procédure d’étalonnage azimutal')
+  self.ok(self.visitor.api('rename_file',{'id':visible['id'],'description':'intrus'}),401)
+  text=lambda label:{'type':'paragraph','content':[{'type':'text','text':label}]}
+  attachment=lambda file:{'type':'fileBlock','attrs':{'fileId':file['id'],'name':file['name'],'mime':'text/plain'}}
+  root=self.publish(self.page('Racine instrumentation',[text('Sommaire')]))
+  child=self.ok(self.admin.api('save',{'parent_id':root['id'],'title':'Un capteur','content':{'type':'doc','content':[text('Le signal du gyroscope est étalonné.'),attachment(visible)]}}))['page']
+  child=self.publish(child)
+  self.ok(self.admin.api('save',{**child,'content':{'type':'doc','content':[text('Texte absent du partage'),attachment(draft)]}}))
+  self.ok(self.admin.api('save',{'parent_id':root['id'],'title':'Branche privée','content':{'type':'doc','content':[attachment(private)]}}))
+  elsewhere=self.publish(self.page('Autre racine',[attachment(foreign)]))
+  def search(client,query,scope=root['id'],page=child['id']):
+   from urllib.parse import urlencode
+   return self.ok(client.request('api.php?'+urlencode({'action':'reader_search','page':page,'root':scope,'q':query})))['results']
+  for client in (self.visitor,self.admin):
+   self.assertEqual([item['id'] for item in search(client,'gyroscope etalonne')],[child['id']])
+   hit=search(client,'etalonnage azimutal')[0]
+   self.assertEqual((hit['id'],hit['page_id'],hit['title']),(visible['id'],child['id'],'instrumentation.txt'))
+   self.assertIn('root='+root['id'],hit['url'])
+   for query in ('privee inedite','hors partage','recherche brouillon','texte absent du partage'):
+    self.assertEqual(search(client,query),[])
+   self.ok(client.request('api.php?action=reader_search&page='+child['id']+'&root='+elsewhere['id']),404)
+  self.assertEqual(self.ok(self.admin.api('workspace_search',query='&q=azimutal&type=file'))['results'][0]['file_id'],visible['id'])
+  self.assertNotIn('description',self.ok(self.visitor.api('file_info',query='&id='+visible['id']))['file'])
+  self.assertIn(b'data-reader-search',self.ok(self.visitor.request('index.php?read=1&page='+child['id']+'&root='+root['id'])))
 if __name__=='__main__':unittest.main(argv=[__file__,*h.REMAINING],verbosity=2)

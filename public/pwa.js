@@ -5,7 +5,7 @@
  const command=async(command)=>{const w=await worker(),c=new MessageChannel();return new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Le stockage local ne répond pas.')),3000);c.port1.onmessage=()=>{clearTimeout(timer);resolve()};w.postMessage({command},[c.port2])})};
  const status=async()=>{const w=await worker(),channel=new MessageChannel();return new Promise(resolve=>{channel.port1.onmessage=e=>resolve(e.data);w.postMessage({command:'status'},[channel.port2]);setTimeout(()=>resolve({enabled:false,pages:0}),2000)})};
  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event});
- const addButton=()=>{if(document.body.dataset.feuilletTool==='files')return;const bar=document.querySelector('.reader-header-actions,.topbar-actions');if(!bar||bar.querySelector('[data-pwa-open]'))return;const b=document.createElement('button');b.type='button';b.className='pwa-open';b.dataset.pwaOpen='1';b.textContent='Application';b.title='Installer Feuillet et gérer le hors connexion';bar.append(b)};
+ const addButton=()=>{if(document.body.dataset.feuilletTool==='files')return;const bar=document.querySelector('.reader-header-actions,.topbar-actions');if(!bar||bar.matches('[data-reader-command-bar]')||bar.querySelector('[data-pwa-open]'))return;const b=document.createElement('button');b.type='button';b.className='pwa-open';b.dataset.pwaOpen='1';b.textContent='Application';b.title='Installer Feuillet et gérer le hors connexion';bar.append(b)};
  new MutationObserver(addButton).observe(document.documentElement,{childList:true,subtree:true});addButton();
  document.addEventListener('click',async event=>{if(event.target.closest('[data-file-drop-install]')){
  const dialog=document.createElement('dialog');dialog.className='pwa-dialog';
@@ -16,9 +16,10 @@
  install.onclick=async()=>{await installPrompt?.prompt();installPrompt=null;dialog.close();};
  return;
  }
- if(!event.target.closest('[data-pwa-open]'))return;
+ const trigger=event.target.closest('[data-pwa-open]');if(!trigger)return;
+ const options=trigger.closest('.reader-command-dialog');options?.close();
  const d=document.createElement('dialog');d.className='pwa-dialog';d.innerHTML='<h2>Feuillet sur cet appareil</h2><p>Installe Feuillet depuis le menu de Chrome ou Edge. Sur iPhone et iPad : Partager → Sur l’écran d’accueil.</p><button data-install>Installer Feuillet</button><h3>Lecture hors connexion</h3><p>Conserve le texte et la mise en forme des pages publiques consultées sur cet appareil (40 pages maximum, 24 heures). Les médias et l’édition administrateur nécessitent une connexion.</p><p>Utilise cette option sur un appareil de confiance. Hors ligne, Feuillet ne peut pas vérifier qu’une page vient d’être rendue privée.</p><p role="status"></p><div class="pwa-actions"><button data-enable>Activer sur cet appareil</button><button data-clear>Effacer et désactiver</button><button data-close>Fermer</button></div>';
- document.body.append(d);d.showModal();d.addEventListener('close',()=>d.remove());const label=d.querySelector('[role=status]');
+ document.body.append(d);d.showModal();d.addEventListener('close',()=>{d.remove();if(options)document.querySelector('[data-reader-options]')?.focus({preventScroll:true});});const label=d.querySelector('[role=status]');
  const refresh=async()=>{try{const s=await status();label.textContent=s.enabled?`Activé · ${s.pages} page(s) enregistrée(s).`:'La conservation des pages est désactivée.';}catch(e){label.textContent=e.message}};
  d.querySelector('[data-close]').onclick=()=>d.close();d.querySelector('[data-install]').disabled=!installPrompt;
  d.querySelector('[data-install]').onclick=async()=>{await installPrompt?.prompt();installPrompt=null;d.querySelector('[data-install]').disabled=true};

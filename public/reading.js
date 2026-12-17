@@ -125,7 +125,7 @@
   let displayedUrl = new URL(location.href);
   const userBusy = () =>
     [...document.querySelectorAll("audio,video")].some((e) => !e.paused) ||
-    document.querySelector("form.quiz:focus-within") ||
+    document.querySelector("dialog[open], form.quiz:focus-within") ||
     document.querySelector('form.quiz[data-touched="1"]') ||
     document.activeElement?.tagName === "IFRAME" ||
     Boolean(window.getSelection()?.toString());

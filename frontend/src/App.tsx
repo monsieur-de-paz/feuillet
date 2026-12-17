@@ -422,6 +422,10 @@ export default function App() {
   const [imageTab, setImageTab] = useState<"files" | "internet">("files");
   const [renaming, setRenaming] = useState<FileRecord | null>(null);
   const [newFileName, setNewFileName] = useState("");
+  const [newFileDescription, setNewFileDescription] = useState<string>();
+  const [fileDetailsLoading, setFileDetailsLoading] = useState(false);
+  const renameFromLibrary = useRef(false);
+  const fileEditSequence = useRef(0);
   const imageCallback = useRef<((file: FileRecord) => void) | null>(null);
   const renameCallback = useRef<((file: FileRecord) => void) | null>(null);
   const modalRef = useRef<string | null>(null);
@@ -1673,30 +1677,54 @@ export default function App() {
     });
     if (action === "internet") setImageTab("internet");
   }
+  function closeFileDetails() {
+    fileEditSequence.current++;
+    setModal(renameFromLibrary.current ? "files" : null);
+    setModalError("");
+  }
   function renameFile(file: FileRecord, onRename?: (file: FileRecord) => void) {
+    const sequence = ++fileEditSequence.current;
     renameCallback.current = onRename || null;
+    renameFromLibrary.current = modal === "files";
     setRenaming(file);
     setNewFileName(file.name);
-    showModal("rename-file");
+    setNewFileDescription(file.description);
+    setFileDetailsLoading(file.description === undefined);
+    void showModal("rename-file");
+    if (file.description === undefined) {
+      void api<{ file: FileRecord }>("file_info", undefined, { id: file.id })
+        .then(({ file: stored }) => {
+          if (fileEditSequence.current !== sequence) return;
+          setNewFileName(stored.name);
+          setNewFileDescription(stored.description ?? "");
+        })
+        .catch(error => {
+          if (fileEditSequence.current === sequence) setModalError(error.message);
+        })
+        .finally(() => {
+          if (fileEditSequence.current === sequence) setFileDetailsLoading(false);
+        });
+    }
   }
   async function submitRename(e: React.FormEvent) {
     e.preventDefault();
-    if (!renaming || !(await save())) return;
+    if (!renaming || fileDetailsLoading || !(await save())) return;
     await perform(async () => {
-      const result = await api("rename_file", {
+      const result = await api<{ file: FileRecord }>("rename_file", {
         id: renaming.id,
         name: newFileName,
+        ...(newFileDescription !== undefined ? { description: newFileDescription } : {}),
       });
-      setFiles((prev) =>
-        prev.map((f) => (f.id === renaming.id ? result.file : f)),
-      );
-      await loadList();
-      if (draftRef.current)
-        await openPage(String(draftRef.current.id), true, true);
+      setFiles((prev) => prev.map((file) => file.id === renaming.id ? result.file : file));
+      if (result.file.name !== renaming.name) {
+        setFileQuery(value => value === renaming.name ? result.file.name : value);
+        await loadList();
+        if (draftRef.current) await openPage(String(draftRef.current.id), true, true);
+      }
       renameCallback.current?.(result.file);
       renameCallback.current = null;
-      setModal(null);
-      notify("Le fichier a été renommé, y compris dans ses pages.");
+      closeFileDetails();
+      notify("Fiche du fichier enregistrée.");
     });
   }
   async function importInternet(image: InternetImage) {
@@ -3354,24 +3382,30 @@ export default function App() {
         </Modal>
       )}
       {modal === "rename-file" && renaming && (
-        <Modal title="Renommer le fichier" onClose={() => setModal(null)}>
+        <Modal title="Modifier le fichier" onClose={closeFileDetails}>
           <form className="modal-form" onSubmit={submitRename}>
             <label>
               Nom du fichier
               <input
                 required
                 value={newFileName}
-                maxLength={255}
+                maxLength={240}
+                disabled={fileDetailsLoading}
                 onChange={(e) => setNewFileName(e.target.value)}
               />
             </label>
-            <p className="muted">
-              Le contenu et les liens du fichier restent identiques. Le nouveau
-              nom apparaîtra aussi dans ses pages.
-            </p>
-            {modalError && <p className="form-error">{modalError}</p>}
-            <button className="primary-button" disabled={busy}>
-              {busy ? <Spinner /> : <Check size={16} />} Enregistrer le nom
+            <label>
+              Description
+              <textarea rows={4} maxLength={2000}
+                value={newFileDescription ?? ""}
+                disabled={newFileDescription === undefined || busy}
+                placeholder="Ajoute quelques mots pour retrouver le fichier"
+                onChange={(event) => setNewFileDescription(event.target.value)} />
+            </label>
+            <p className="muted">Les visiteurs peuvent trouver cette description dans la recherche des pages publiées qui contiennent le fichier.</p>
+            {modalError && <p className="form-error" role="alert">{modalError}</p>}
+            <button className="primary-button" disabled={busy || fileDetailsLoading}>
+              {busy || fileDetailsLoading ? <Spinner /> : <Check size={16} />} Enregistrer
             </button>
           </form>
         </Modal>
@@ -3958,6 +3992,7 @@ export default function App() {
                         )}
                         <div className="library-file-name">
                           <strong>{file.name}</strong>
+                          {!!file.description && <span className="library-file-description">{file.description}</span>}
                           <MediaCredit credit={file.attribution} />
                           <small>
                             {sizeLabel(file.size)} · {file.mime}
@@ -3981,7 +4016,8 @@ export default function App() {
                         />
                         <button
                           className="icon-button"
-                          title={`Renommer ${file.name}`}
+                          title={`Modifier ${file.name}`}
+                          aria-label={`Modifier ${file.name}`}
                           onClick={() => renameFile(file)}
                         >
                           <Pencil size={15} />

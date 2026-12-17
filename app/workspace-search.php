@@ -78,11 +78,12 @@ function workspace_search(string $queryText, string $type): array {
     };
     $fileNames=[];$posters=[];
     if ($type==='' || in_array($type,['image','audio','video','file','row','database'],true)) {
-        foreach (query('SELECT id,name,mime FROM files ORDER BY created_at DESC,id') as $file) {
+        foreach (query('SELECT id,name,mime,description FROM files ORDER BY created_at DESC,id') as $file) {
             $fileNames[$file['id']]=$file['name'];
             $kind=explode('/',$file['mime'],2)[0];
             if (!in_array($kind,['image','audio','video'],true)) $kind='file';
-            $add($kind,$file['id'],$file['name'],$file['mime'],['file_id'=>$file['id'],'mime'=>$file['mime']]);
+            $description=$file['description']??'';
+            $add($kind,$file['id'],$file['name'],$description!==''?str_limit($description,170):$file['mime'],['file_id'=>$file['id'],'mime'=>$file['mime']],$description);
         }
     }
     if ($type==='' || in_array($type,['page','link','video','map'],true)) {

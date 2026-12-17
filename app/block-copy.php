@@ -106,7 +106,7 @@ final class BlockCopy {
             if(!is_file($source)||is_link($source))fail('Un fichier copié est absent du stockage.',409,'copy_missing');
             $this->paths[]=$path;if(!copy($source,$path)||filesize($path)!==(int)$f['size'])fail('Impossible de dupliquer un fichier. Vérifie l’espace disponible.',500);
             chmod($path,0600);$id=uuid();$this->fileMap[$old]=$id;
-            query('INSERT INTO files (id,name,mime,size,path,created_at,attribution) VALUES (?,?,?,?,?,?,?)',[$id,$f['name'],$f['mime'],$f['size'],$disk,now(),$f['attribution']??null]);
+            query('INSERT INTO files (id,name,mime,size,path,created_at,attribution,description) VALUES (?,?,?,?,?,?,?,?)',[$id,$f['name'],$f['mime'],$f['size'],$disk,now(),$f['attribution']??null,$f['description']??null]);
         }
         $this->databaseMap=database_import($this->databases,$this->fileMap,$this->pageMap);
     }

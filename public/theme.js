@@ -11,5 +11,5 @@
   document.querySelectorAll('[data-theme-value]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.themeValue==='inherit'?value===null:b.dataset.themeValue===value)));
  }
  document.addEventListener('click',event=>{const main=event.target.closest('[data-theme-main]'),option=event.target.closest('[data-theme-value]');if(!main&&!option)return;const value=main?(document.body.dataset.theme==='light'?'dark':'light'):option.dataset.themeValue;try{localStorage.setItem(key,value)}catch{}option?.closest('details')?.removeAttribute('open');apply()});
- window.addEventListener('storage',event=>{if((event.key===key||event.key===null))apply()});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(preference()==='system')apply()});window.FeuilletReaderTheme={setBase(style,mode){baseStyle=style;baseMode=mode;apply()}};apply();
+ window.addEventListener('storage',event=>{if((event.key===key||event.key===null))apply()});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(preference()==='system')apply()});window.FeuilletReaderTheme={refresh:apply,setBase(style,mode){baseStyle=style;baseMode=mode;apply()}};apply();
 })();

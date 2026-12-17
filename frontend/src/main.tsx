@@ -11,6 +11,8 @@ import "../../public/atelier.js";
 import { PoweredBy } from "./PoweredBy";
 import "../../public/forms.css";
 import "./navigation-workspace.css";
+import "./visitor-notes.css";
+import "../../public/page-search.css";
 import { DatabaseProjection } from "./DatabaseProjection";
 import { SessionClock } from "./SessionClock";
 import { VisitorWheel } from "./VisitorWheel";
@@ -30,6 +32,8 @@ import {
   storeThemePreference,
   type ThemePreference,
 } from "./ThemeToggle";
+import { VisitorNotes } from "./VisitorNotes";
+
 function PublicFormScreen({ children, editorTool = false }: { children: React.ReactNode; editorTool?: boolean }) {
   const [base, setBase] = useState(defaultAppearance);
   const [publicTools, setPublicTools] = useState(false);
@@ -121,6 +125,8 @@ if (target)
         <PublicFormScreen><VisitorWheel /></PublicFormScreen>
       ) : document.body.dataset.feuilletTool === "public-maps" ? (
         <PublicFormScreen><VisitorMaps /></PublicFormScreen>
+      ) : document.body.dataset.feuilletTool === "notes" ? (
+        <VisitorNotes />
       ) : document.body.dataset.feuilletTool === "maps" ? (
         <PublicFormScreen editorTool>
           <MapsWorkspace />

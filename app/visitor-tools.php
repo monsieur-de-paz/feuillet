@@ -5,6 +5,7 @@ function visitor_tool_catalog(): array {
     return [
         'clock'=>['title'=>'Horloge géante','description'=>'Projeter l’heure','icon'=>'clock3'],
         'draw'=>['title'=>'Roue du destin','description'=>'Tirer au sort sur cet appareil','icon'=>'disc3'],
+        'notes'=>['title'=>'Prise de notes','description'=>'Écrire et télécharger en Markdown','icon'=>'notebook-pen'],
         'public-maps'=>['title'=>'Cartes mentales','description'=>'Créer et exporter une carte','icon'=>'git-fork'],
     ];
 }
@@ -48,14 +49,14 @@ function visitor_launcher_tiles(): string {
             .'<span class="tool-tile-icon" aria-hidden="true">'.visitor_launcher_icon($item['icon']).visitor_launcher_icon('arrow-up-right').'</span>'
             .'<strong>'.h($item['title']).'</strong><small>'.h($item['description']).'</small></a>';
     }
-    return $tiles===''?'':'<div class="tool-launcher" aria-label="Applications Feuillet">'.$tiles.'</div>';
+    return $tiles===''?'':'<div class="tool-launcher visitor-tool-grid" aria-label="Applications Feuillet">'.$tiles.'</div>';
 }
 
 function visitor_launcher_template(): string {
     $tiles=visitor_launcher_tiles();
     if($tiles==='')return '';
-    return '<template data-visitor-launcher-template><dialog class="tool-launcher-dialog" aria-label="Outils"><div class="tool-launcher-dialog-body">'
-        .'<header class="tool-launcher-dialog-head"><h2>Outils</h2><form method="dialog"><button class="tool-launcher-close" aria-label="Fermer" autofocus>'
+    return '<template data-visitor-launcher-template><dialog class="tool-launcher-dialog visitor-tools-dialog" aria-label="Outils"><div class="tool-launcher-dialog-body">'
+        .'<header class="tool-launcher-dialog-head"><h2>Outils</h2><form method="dialog"><button class="tool-launcher-close" aria-label="Fermer les outils" autofocus>'
         .visitor_launcher_icon('x').'</button></form></header>'.$tiles.'</div></dialog></template>';
 }
 

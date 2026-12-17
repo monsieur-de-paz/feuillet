@@ -4,6 +4,7 @@ import { ArrowUpRight } from "lucide-react";
 const tools = [
   ["clock", "Horloge géante", "Horloge et réglages d’affichage sur l’appareil."],
   ["draw", "Roue du destin", "Liste saisie par le visiteur. Les tirages restent dans son navigateur."],
+  ["notes", "Prise de notes", "Éditeur dans le navigateur, avec export Markdown."],
   ["public-maps", "Cartes mentales", "Création locale, reprise par fichier et exports PDF et Markdown."],
 ] as const;
 type Tool = (typeof tools)[number][0];

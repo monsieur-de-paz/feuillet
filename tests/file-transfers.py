@@ -115,21 +115,23 @@ class FileTransfers(unittest.TestCase):
         self.expect(self.admin.api("publish", {"id": public["id"], "version": public["version"]}))
         private = page("Titre confidentiel")
         visitor_tools = {
-            "clock": "link", "draw": "menu", "public-maps": "menu", "map_pages": [public["id"], private["id"]]
+            "clock": "link", "draw": "menu", "public-maps": "menu", "notes": "menu", "map_pages": [public["id"], private["id"]]
         }
         self.expect(self.guest.api("settings", {"notebook": {"visitor_tools": visitor_tools}}), 401)
         self.expect(self.admin.api("settings", {"notebook": {"visitor_tools": visitor_tools}}))
         reader = self.expect(self.guest.request("index.php?read=1"))
         self.assertIn(b'?tool=visitors', reader)
         self.assertIn(b'data-visitor-launcher-template', reader)
-        self.assertIn(b'class="tool-launcher-dialog" aria-label="Outils"', reader)
+        self.assertIn(b'class="tool-launcher-dialog visitor-tools-dialog" aria-label="Outils"', reader)
         menu = self.expect(self.guest.request("index.php?tool=visitors"))
         self.assertIn(b'?tool=draw', menu)
         self.assertIn(b'?tool=public-maps', menu)
+        self.assertIn(b'?tool=notes', menu)
+        self.assertIn(b'data-feuillet-tool="notes"', self.expect(self.guest.request("index.php?tool=notes")))
         self.assertNotIn(b'?tool=clock', menu)
         self.assertNotIn(b'?tool=clock', reader)
         self.assertNotIn(b'?tool=files', reader)
-        self.assertIn(b'class="tool-launcher"', menu)
+        self.assertIn(b'class="tool-launcher visitor-tool-grid"', menu)
         sprite = (harness.ROOT / "public" / "icons.svg").read_bytes()
         for icon in re.findall(rb'icons.svg#([-a-z0-9]+)', menu):
             self.assertIn(b'id="' + icon + b'"', sprite)
@@ -151,6 +153,8 @@ class FileTransfers(unittest.TestCase):
         self.expect(self.admin.api("settings", {"notebook": {"visitor_tools": {}}}))
         self.expect(self.guest.request("index.php?tool=draw"), 404)
         self.expect(self.guest.request("index.php?tool=public-maps"), 404)
+        self.expect(self.guest.request("index.php?tool=notes"), 404)
+        self.assertIn(b'data-feuillet-tool="notes"', self.expect(self.admin.request("index.php?tool=notes")))
         self.assertNotIn(b'?tool=visitors', self.expect(self.guest.request("index.php?read=1")))
 
 

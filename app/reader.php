@@ -39,5 +39,29 @@ function render_reader_header_contents(?array $page): string {
     $url='index.php?edit=1';
     if(!$page&&share_path_valid($share))$url.='&share='.rawurlencode($share);
     elseif($id)$url.='&page='.rawurlencode($id);
-    return $navigation.'<div class="reader-header-actions">'.render_reader_theme_toggle().visitor_tools_header().'<a class="reader-edit-link" href="'.h($url).'">'.(admin()?'Modifier':'Connexion').'</a></div>';
+    if(!empty($_GET['form'])||!empty($_GET['project']))return $navigation.'<div class="reader-header-actions">'.render_reader_theme_toggle().visitor_tools_header().'<a class="reader-edit-link" href="'.h($url).'">'.(admin()?'Modifier':'Connexion').'</a></div>';
+    return $navigation.render_reader_actions($page,$url);
+}
+
+function render_reader_actions(?array $page,string $editUrl): string {
+    $launcher=visitor_launcher_template();
+    $actionLink=fn(string $icon,string $label,string $extra)=>'<span class="reader-command-symbol">'.visitor_launcher_icon($icon).'</span><span>'.h($label).'</span>'.visitor_launcher_icon($extra);
+    $themes='';
+    foreach(['system'=>'Système','light'=>'Clair','dark'=>'Sombre','oled'=>'Noir OLED','inherit'=>'Carnet'] as $value=>$label){
+        $themes.='<button type="button" data-theme-value="'.$value.'" aria-pressed="false">'.h($label).'</button>';
+    }
+    $search=$page?'<button type="button" class="reader-action-icon" data-reader-search="'.h(reader_root_id()??'').'" aria-label="Rechercher dans les pages partagées" aria-haspopup="dialog" aria-expanded="false" title="Rechercher">'.visitor_launcher_icon('search').'</button>':'';
+    return '<div class="reader-header-actions reader-command-bar" data-reader-command-bar>'.$search
+        .'<button type="button" class="reader-action-icon reader-action-more" data-reader-options aria-label="Options de lecture" aria-haspopup="dialog" aria-expanded="false" title="Options de lecture">'.visitor_launcher_icon('ellipsis').'</button>'
+        .'<dialog class="tool-launcher-dialog reader-command-dialog" aria-label="Options de lecture">'
+        .'<div class="tool-launcher-dialog-body"><header class="tool-launcher-dialog-head"><h2>Options de lecture</h2>'
+        .'<form method="dialog"><button class="tool-launcher-close" aria-label="Fermer les options">'.visitor_launcher_icon('x').'</button></form></header>'
+        .'<div class="reader-theme-section"><div class="reader-theme-section-head"><strong id="reader-theme-heading">Apparence</strong>'
+        .'<button type="button" class="reader-theme-quick" data-theme-main aria-label="Activer le mode sombre"><span class="theme-symbols" aria-hidden="true">'.visitor_launcher_icon('moon').visitor_launcher_icon('sun').'</span></button></div>'
+        .'<div class="reader-theme-choices" role="group" aria-labelledby="reader-theme-heading">'.$themes.'</div></div>'
+        .'<div class="reader-command-list">'
+        .($launcher?'<a class="reader-command" href="index.php?tool=visitors" data-visitor-launcher aria-haspopup="dialog" aria-expanded="false">'.$actionLink('boxes','Outils','chevron-right').'</a>':'')
+        .'<button type="button" class="reader-command" data-pwa-open aria-haspopup="dialog">'.$actionLink('app-window','Application','chevron-right').'</button>'
+        .'<a class="reader-command" href="'.h($editUrl).'">'.$actionLink(admin()?'pencil':'log-in',admin()?'Modifier la page':'Connexion','chevron-right').'</a>'
+        .'</div></div></dialog>'.$launcher.'</div>';
 }

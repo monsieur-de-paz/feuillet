@@ -35,6 +35,11 @@ function api_dispatch(string $action): never {
         if(isset($notebook['visitor_tools']))$notebook['visitor_tools']=visitor_tools_validate($notebook['visitor_tools']);
         json_out(['appearance'=>global_appearance(),'notebook'=>$notebook,'server_upload_limit'=>server_upload_limit()]);
     }
+    if($action==='reader_search'){
+        require_once __DIR__.'/reader-search.php';
+        session_write_close();
+        json_out(reader_search());
+    }
     if($action==='search'){
         $search=search_normalize(str_limit($_GET['q']??'',120));$category=str_limit($_GET['category_id']??'',36);$found=[];
         foreach(list_pages()['pages'] as $metadata){
@@ -47,7 +52,7 @@ function api_dispatch(string $action): never {
         }
         json_out(['pages'=>$found]);
     }
-    if($action==='file_info'){$file=query('SELECT * FROM files WHERE id=?',[str_limit($_GET['id']??'',36)])->fetch();if(!$file||(!admin()&&!file_public($file['id'])))fail('Fichier introuvable.',404);json_out(['file'=>file_info($file)]);}
+    if($action==='file_info'){$file=query('SELECT * FROM files WHERE id=?',[str_limit($_GET['id']??'',36)])->fetch();if(!$file||(!admin()&&!file_public($file['id'])))fail('Fichier introuvable.',404);json_out(['file'=>file_info($file,admin())]);}
     if($action==='page')json_out(['page'=>get_page(str_limit($_GET['id']??'',190),!empty($_GET['published']))]);
     if($action==='render'){
         require_once __DIR__.'/render.php';$public=!admin()||!empty($_GET['published']);$p=get_page(str_limit($_GET['id']??'',190),$public);json_out(['html'=>render_document($p['content'],$p['id'],$public)]);
@@ -110,7 +115,7 @@ function api_dispatch(string $action): never {
     if($action==='file_usage')json_out(media_usage(str_limit($_GET['id']??'',36)));
     if($action==='library_videos'){require_once __DIR__.'/library.php';json_out(library_videos());}
     if($action==='library_links'){require_once __DIR__.'/library.php';json_out(library_links());}
-    if($action==='files')json_out(['files'=>array_map('file_info',query('SELECT * FROM files ORDER BY created_at DESC')->fetchAll())]);
+    if($action==='files')json_out(['files'=>array_map(fn($file)=>file_info($file,true),query('SELECT * FROM files ORDER BY created_at DESC')->fetchAll())]);
     if($action==='upload'){
         if(empty($_FILES['file']))fail('Aucun fichier reçu. La limite d’envoi a peut-être été dépassée.',413);
         $file=$_FILES['file'];

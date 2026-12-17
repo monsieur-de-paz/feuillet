@@ -46,7 +46,7 @@ Une page ajoute `space_id:string|null`, `icon_id:string|null`, `appearance:<Part
 
 ### Fichiers et attributions
 
-`POST action=rename_file {id,name}` renomme un fichier existant. L'extension originale est conservée (ajoutée si omise, une autre extension est refusée). Le chemin physique et l'ID restent fixes. Les libellés `fileBlock.name` et les légendes d'image reprenant le nom original sont mis à jour dans les brouillons, snapshots publiés et révisions. Les pages modifiées reçoivent une nouvelle version ; réponse `{file,pages}`. Rafraîchir la page active et sa version avant une nouvelle sauvegarde pour éviter un conflit. Les légendes personnalisées différentes du nom de fichier restent intactes.
+`POST action=rename_file {id,name?,description?}` met à jour la fiche d’un fichier. L’extension d’origine est ajoutée si elle est omise et doit être conservée. La description est du texte de 2 000 caractères maximum. Le renommage met à jour les libellés de fichier et les textes d’image qui reprenaient son nom dans les brouillons, les versions publiées et les révisions. Une modification de description seule laisse les versions des pages intactes. Réponse `{file,pages}`.
 
 `GET action=file_info&id=<id>` renvoie `{file:{id,name,mime,size,url,attribution}}`. Les visiteurs ne peuvent obtenir cette information que si le fichier est référencé dans une page publiée active, sinon 404. Aucune URL de stockage physique n'est transmise.
 
@@ -122,6 +122,8 @@ La propriété `appearance.accent` reste la couleur source, y compris lorsque `m
 Pour un lecteur anonyme, `pages`, `spaces`, `categories` et `search` utilisent `root=<UUID ou slug publié>`. Sans `root` ou `page`, leurs listes sont vides. `page` et `render` prennent la page demandée comme racine si aucune autre n’est fournie. Une racine privée/inexistante reçoit 404 ; une page extérieure à la branche reçoit également 404 dans ce contexte. L’API d’administration garde l’ensemble des pages et brouillons.
 
 `reader-state.php?page=…&root=…&token=…` et l’index en lecture forcent la visibilité publique même avec une session admin. Les liens de sous-pages et galeries ajoutent la racine aux URLs. Les références `/page` et galeries manuelles sont nettoyées de leurs IDs hors branche dans le JSON public. Le fil d’Ariane commence sur la racine, sans lien vers un accueil ni parent extérieur. Un lien public direct vers une autre page peut toutefois établir une autre racine : ce paramètre n’est pas une autorisation secrète ou un accès par groupe. Les bases explicitement publiques et les médias continuent à suivre leur propre politique de visibilité.
+
+`GET action=reader_search&page=…&root=…&q=…` recherche dans les pages publiées de la branche consultée, y compris avec une session administrateur. Les résultats incluent les fichiers référencés par ces pages et les fichiers affichés dans les tableaux publics intégrés. Les réponses aux formulaires restent privées. Sans texte de recherche, l’API propose les pages du partage. La réponse `{results}` contient au plus 30 entrées.
 
 La table `spaces` et `space_id` conservent leur nom pour la compatibilité, l’interface affiche Carnets. La migration `notebooks_migrated` conserve les pages, catégories et versions en remplaçant les scopes NULL par un carnet réel. Les exports ne contiennent plus `settings.homepage_id` ; le champ d’une ancienne sauvegarde est ignoré et ses pages sont importées comme pages ordinaires privées.
 

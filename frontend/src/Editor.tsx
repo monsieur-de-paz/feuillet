@@ -6,6 +6,7 @@ import {
 } from "./BlockClipboard";
 import { normalizeNotionClipboard } from "./notion-clipboard";
 import { EditorFileDrop } from "./EditorFileDrop";
+import { NotesAttachment } from "./NotesAttachment";
 import { ColoredTableCell, ColoredTableHeader } from "./table-formatting";
 import { TableControls } from "./TableControls";
 import { PinnedTable } from "./table-pinning";
@@ -172,6 +173,7 @@ export type EditorRequest =
   | "bookmark"
   | "buttonLink"
   | "mapLibrary";
+export type NotesRequest = EditorRequest | "gallery" | "form" | "database" | "page";
 type Props = {
   content: Doc;
   admin: boolean;
@@ -180,6 +182,7 @@ type Props = {
   onReady?: (editor: Editor) => void;
   onTemplates?: () => void;
   pedagogyEnabled?: boolean;
+  notes?: (kind: NotesRequest, editor: Editor) => void;
 };
 export default function CourseEditor({
   content,
@@ -189,6 +192,7 @@ export default function CourseEditor({
   onReady,
   onTemplates,
   pedagogyEnabled = false,
+  notes,
 }: Props) {
   const app = useApp();
   const pageCompetencies = usePageCompetencies(admin && pedagogyEnabled, app.currentId);
@@ -205,6 +209,7 @@ export default function CourseEditor({
     manual: boolean;
   } | null>(null);
   const [active, setActive] = useState(0);
+  const [mountedEditor, setMountedEditor] = useState<Editor | null>(null);
   const [selection, setSelection] = useState(0);
   const [bubble, setBubble] = useState<{ left: number; top: number } | null>(
     null,
@@ -230,6 +235,7 @@ export default function CourseEditor({
     extensions: [
       BlockSelection,
       BlockMotion,
+      ...(notes ? [NotesAttachment] : []),
       StarterKit.configure({
         link: {
           openOnClick: !admin,
@@ -280,8 +286,10 @@ export default function CourseEditor({
     content: editableDocument(content) as any,
     editable: admin,
     immediatelyRender: true,
+    onCreate: ({ editor: ready }) => setMountedEditor(ready),
     editorProps: {
       handlePaste: (view, event) => {
+        if (notes) return false;
         if (!admin || !event.clipboardData) return false;
         const copied = normalizeNotionClipboard(
           event.clipboardData,
@@ -304,7 +312,8 @@ export default function CourseEditor({
       attributes: {
         class: "course-content",
         spellcheck: "true",
-        "aria-label": "Contenu de la page",
+        "aria-label": notes ? "Contenu de la note" : "Contenu de la page",
+        ...(notes ? { role: "textbox", "aria-multiline": "true" } : {}),
       },
       handleKeyDown: (_view, event) => {
         if (
@@ -401,6 +410,7 @@ export default function CourseEditor({
     const update = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
+        if (editor.isDestroyed) return;
         const sel = editor.state.selection;
         const focused = document.activeElement;
         if (
@@ -642,10 +652,11 @@ export default function CourseEditor({
     {
       id: "page",
       label: "Page",
-      description: "Créer une vraie sous-page",
+      description: notes ? "Insérer une nouvelle section dans la note" : "Créer une vraie sous-page",
       keywords: "page souspage nouvelle creer",
       icon: <FileText />,
       run: async (ed) => {
+        if (notes) { notes("page", ed); return; }
         if (creatingPage.current) return;
         creatingPage.current = true;
         try {
@@ -730,6 +741,7 @@ export default function CourseEditor({
     ).map((c) => ({
       ...c,
       run: (ed: Editor) => {
+        if (notes) { notes(c.id, ed); return; }
         if (c.id === "image") {
           app.chooseImage("image", (file) => {
             if (!ed.isDestroyed)
@@ -762,10 +774,10 @@ export default function CourseEditor({
     {
       id: "database",
       label: "Base de données",
-      description: "Une base personnalisée à afficher dans la page",
+      description: notes ? "Créer un tableau de données local" : "Une base personnalisée à afficher dans la page",
       keywords: "base database tableau table données",
       icon: <DatabaseIcon />,
-      run: (ed) =>
+      run: (ed) => notes ? notes("database", ed) :
         app.chooseDatabase((dbId) => {
           if (!ed.isDestroyed)
             insertNode(ed, { type: "databaseView", attrs: { dbId } });
@@ -774,10 +786,10 @@ export default function CourseEditor({
     {
       id: "form",
       label: "Formulaire",
-      description: "Recueillir des réponses reliées à une base",
+      description: notes ? "Insérer le lien d’un formulaire existant" : "Recueillir des réponses reliées à une base",
       keywords: "formulaire form réponses enquête",
       icon: <ClipboardList />,
-      run: (ed) =>
+      run: (ed) => notes ? notes("form", ed) :
         app.chooseForm((formId) => {
           if (!ed.isDestroyed)
             insertNode(ed, { type: "formView", attrs: { formId } });
@@ -801,11 +813,11 @@ export default function CourseEditor({
     },
     {
       id: "mind-map-library",
-      label: "Carte mentale de la bibliothèque",
-      description: "Insérer une copie d’une carte existante",
+      label: notes ? "Importer une carte mentale" : "Carte mentale de la bibliothèque",
+      description: notes ? "Choisir un fichier .feuillet-map" : "Insérer une copie d’une carte existante",
       keywords: "carte mentale mindmap réutiliser insérer bibliothèque",
       icon: <LayoutGrid />,
-      run: (ed) => onRequest("mapLibrary", ed),
+      run: (ed) => (notes || onRequest)("mapLibrary", ed),
     },
     {
       id: "map",
@@ -822,10 +834,10 @@ export default function CourseEditor({
     {
       id: "gallery",
       label: "Galerie",
-      description: "Une collection de pages en cartes",
+      description: notes ? "Disposer des images côte à côte" : "Une collection de pages en cartes",
       keywords: "galerie cartes collection notes ressources",
       icon: <LayoutGrid />,
-      run: (ed) =>
+      run: (ed) => notes ? notes("gallery", ed) :
         insertNode(ed, {
           type: "gallery",
           attrs: {
@@ -1514,7 +1526,7 @@ export default function CourseEditor({
       className={`editor-shell ${admin ? "editable" : "readonly"}`}
       data-selection={selection}
     >
-      {admin && (
+      {admin && !notes && (
         <div
           className="editor-history"
           role="toolbar"
@@ -1557,7 +1569,7 @@ export default function CourseEditor({
           onClick={addBlock}
         >
           <Plus size={20} />
-          <span>Ajouter un bloc</span>
+          <span>{notes ? "Ajouter" : "Ajouter un bloc"}</span>
         </button>
       )}
       {help && (
@@ -1612,7 +1624,7 @@ export default function CourseEditor({
           setContext({ x: event.clientX, y: event.clientY });
         }}
       >
-        {admin && editor && (
+        {admin && editor && mountedEditor === editor && (
           <BlockMover
             editor={editor}
             wrap={contentRef}
@@ -1634,11 +1646,11 @@ export default function CourseEditor({
             }}
           />
         )}
-        {admin && editor && (
+        {admin && editor && mountedEditor === editor && (
           <>
             <BlockClipboard editor={editor} />
             <BlockMarquee editor={editor} wrap={contentRef} />
-            <EditorFileDrop editor={editor} wrap={contentRef} />
+            {!notes && <EditorFileDrop editor={editor} wrap={contentRef} />}
           </>
         )}
         {blockMenu && (

@@ -97,8 +97,8 @@ function reader_scope_request(string $fallback=''): void {
         $GLOBALS['feuillet_reader_scope'][$id]=true;foreach($children[$id]??[] as $child)$pending[]=$child;
     }
 }
-function reader_page_url(array $page): string {
-    return 'index.php?page='.rawurlencode($page['slug']??$page['id']).'&read=1'.(!empty($GLOBALS['feuillet_student_preview'])?'&student=1':'').(reader_root_id()?'&root='.rawurlencode(reader_is_home()&&$page['id']!==reader_root_id()?$page['id']:reader_root_id()):'');
+function reader_page_url(array $page,bool $keepRoot=false): string {
+    return 'index.php?page='.rawurlencode($page['slug']??$page['id']).'&read=1'.(!empty($GLOBALS['feuillet_student_preview'])?'&student=1':'').(reader_root_id()?'&root='.rawurlencode(!$keepRoot&&reader_is_home()&&$page['id']!==reader_root_id()?$page['id']:reader_root_id()):'');
 }
 function render_powered_by(): string {
     return '<footer class="feuillet-credit"><span>Propulsé par <a href="https://github.com/monsieur-de-paz/feuillet" target="_blank" rel="noopener noreferrer">Feuillet '.htmlspecialchars(FEUILLET_VERSION,ENT_QUOTES,'UTF-8').'</a>, créé par Monsieur de PAZ, enseignant en France.</span></footer>';

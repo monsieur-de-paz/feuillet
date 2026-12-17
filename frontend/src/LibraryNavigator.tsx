@@ -6,7 +6,7 @@ import { searchLabel } from './interface-geometry';
 export function LibrarySearchField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
  return <div className="library-search">
   <Search size={17} aria-hidden="true" />
-  <input type="search" aria-label="Rechercher un fichier" placeholder="Nom ou extension (.svg, .zip…)"
+  <input type="search" aria-label="Rechercher un fichier" placeholder="Nom, description ou extension…"
    value={value} onChange={event => onChange(event.target.value)}
    onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault(); }} />
  </div>;
@@ -29,7 +29,7 @@ export function LibraryNavigator({files,query,requested,children,onOpenPage,maps
  const eligible=files.filter(file=>!category||libraryCategory(file)===category);
  const extensions=[...new Set(eligible.map(file=>fileExtension(file.name)))].sort((a,b)=>a.localeCompare(b));
  const terms=searchLabel(query).trim().split(/\s+/).filter(Boolean);
- const visible=eligible.filter(file=>(extension==='*'||fileExtension(file.name)===extension)&&terms.every(term=>searchLabel(file.name).includes(term)));
+ const visible=eligible.filter(file=>(extension==='*'||fileExtension(file.name)===extension)&&terms.every(term=>searchLabel(file.name+" "+(file.description||"")).includes(term)));
  const items=view==='folders'&&folder?visible.filter(file=>libraryCategory(file)===folder):visible;
  return <div className={`library-browser library-view-${view}`}>
    <div className="library-browser-toolbar"><div>{view==='folders'&&folder?<button type="button" className="text-button" onClick={()=>setFolder('')}><ArrowLeft size={15}/>Tous les dossiers</button>:<span>{visible.length} fichier{visible.length!==1?'s':''}</span>}{folder&&<strong>{folder==='links'?'Liens':folders.find(f=>f[0]===folder)?.[1]}</strong>}</div>

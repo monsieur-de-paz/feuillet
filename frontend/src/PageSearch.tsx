@@ -49,10 +49,11 @@ function pageResult(page: Page): SearchResult {
   return { id: String(page.id), type: "page", title: page.title || "Sans titre", detail: "Page" };
 }
 
-export function PageSearch({ pages, admin, onOpen, onClose }: {
+export function PageSearch({ pages, admin, reader, onOpen, onClose }: {
   pages: Page[];
   admin: boolean;
-  onOpen: (result: SearchResult) => void;
+  reader?: { page: string; root: string };
+  onOpen: (result: SearchResult, term?: string) => void;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -66,7 +67,7 @@ export function PageSearch({ pages, admin, onOpen, onClose }: {
   const type = admin && Object.hasOwn(aliases, commandName) ? aliases[commandName] : "";
   const term = (type ? command?.[2] || "" : query).trim().replace(type === "map" ? /^mentales?(?:\s+|$)/i : /$^/, "").slice(0, 120);
   const showCommands = admin && !!command && !type;
-  const key = JSON.stringify([term, type, admin]);
+  const key = JSON.stringify([term, type, admin, reader]);
 
   useEffect(() => {
     const node = dialog.current;
@@ -80,12 +81,13 @@ export function PageSearch({ pages, admin, onOpen, onClose }: {
   }, []);
 
   useEffect(() => {
-    if ((!term && !type) || showCommands) return;
+    if ((!term && !type && !reader) || showCommands) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        const response = admin
-          ? (await api<{ results: SearchResult[] }>("workspace_search", undefined, { q: term, type }, controller.signal)).results
+        const response = reader
+          ? (await api<{ results: SearchResult[] }>("reader_search", undefined, { ...reader, q: term }, controller.signal)).results
+          : admin ? (await api<{ results: SearchResult[] }>("workspace_search", undefined, { q: term, type }, controller.signal)).results
           : (await api<{ pages: Page[] }>("search", undefined, { q: term }, controller.signal)).pages.map(pageResult);
         if (!controller.signal.aborted) setRemote({ key, results: response });
       } catch {
@@ -93,7 +95,7 @@ export function PageSearch({ pages, admin, onOpen, onClose }: {
       }
     }, term ? 220 : 0);
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [term, type, key, showCommands, admin]);
+  }, [term, type, key, showCommands, admin, reader]);
 
   const normalized = searchLabel(term);
   const local = type && type !== "page" ? [] : pages
@@ -103,10 +105,10 @@ export function PageSearch({ pages, admin, onOpen, onClose }: {
   const commands = Object.entries(searchKinds).filter(([kind, info]) =>
     !commandName || searchLabel(info.command).startsWith(commandName) ||
     Object.entries(aliases).some(([alias, target]) => target === kind && alias.startsWith(commandName)));
-  const results = showCommands ? [] : ((term || type) && remote?.key === key ? remote.results : null) || local;
+  const results = showCommands ? [] : ((term || type || reader) && remote?.key === key ? remote.results : null) || local;
   const count = showCommands ? commands.length : results.length;
-  const pending = !showCommands && !!(term || type) && remote?.key !== key;
-  const failed = !showCommands && !!(term || type) && remote?.key === key && remote.results === null;
+  const pending = !showCommands && !!(term || type || reader) && remote?.key !== key;
+  const failed = !showCommands && !!(term || type || reader) && remote?.key === key && remote.results === null;
   const selected = Math.min(active, Math.max(0, count - 1));
 
   function changeQuery(value: string) {
@@ -123,7 +125,7 @@ export function PageSearch({ pages, admin, onOpen, onClose }: {
     if (event.key === "Enter") {
       event.preventDefault();
       if (showCommands) chooseCommand(commands[selected][1].command);
-      else onOpen(results[selected]);
+      else onOpen(results[selected], term);
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const next = (selected + (event.key === "ArrowDown" ? 1 : -1) + count) % count;
@@ -139,14 +141,14 @@ export function PageSearch({ pages, admin, onOpen, onClose }: {
       <div className="page-search-surface">
         <div className="page-search-input">
           <Search size={22} aria-hidden="true" />
-          <input ref={input} role="combobox" aria-label="Rechercher dans Feuillet" placeholder={admin ? "Une page, un fichier, une donnée…" : "Rechercher une page…"}
+          <input ref={input} role="combobox" aria-label="Rechercher dans Feuillet" placeholder={reader ? "Rechercher dans les pages partagées…" : admin ? "Une page, un fichier, une donnée…" : "Rechercher une page…"}
             autoComplete="off" aria-expanded="true" aria-autocomplete="list" aria-controls="page-search-results"
             aria-activedescendant={count ? `page-search-result-${selected}` : undefined}
             maxLength={150} value={query} onKeyDown={navigate} onChange={(event) => changeQuery(event.target.value)} />
           <button type="button" className="icon-button" aria-label="Fermer la recherche" onClick={onClose}><X size={18} /></button>
         </div>
         <div className="page-search-summary">
-          <span role="status">{pending ? "Recherche…" : showCommands ? "Commandes de recherche" : type ? searchKinds[type].title : term ? `${results.length} résultat${results.length === 1 ? "" : "s"}` : "Pages récentes"}</span>
+          <span role="status">{pending ? "Recherche…" : showCommands ? "Commandes de recherche" : type ? searchKinds[type].title : term ? `${results.length} résultat${results.length === 1 ? "" : "s"}` : reader ? "Pages de ce partage" : "Pages récentes"}</span>
           {admin && !query && <button className="text-button" type="button" onClick={() => chooseCommand("")}>Commandes <kbd>/</kbd></button>}
           {!!type && <button className="text-button" type="button" onClick={() => { changeQuery(term); input.current?.focus(); }}>Tous les types</button>}
         </div>
@@ -163,7 +165,7 @@ export function PageSearch({ pages, admin, onOpen, onClose }: {
               (item.type === "video" && !!(item.file_id || item.poster_url));
             return (
               <button id={`page-search-result-${index}`} role="option" aria-selected={index === selected} key={item.type + item.id}
-                type="button" className={hasMedia ? "search-result-media" : undefined} tabIndex={-1} onClick={() => onOpen(item)}>
+                type="button" className={hasMedia ? "search-result-media" : undefined} tabIndex={-1} onClick={() => onOpen(item, term)}>
                 {hasMedia ? <SearchMediaPreview item={item} fallback={<Icon size={19} />} /> :
                   <span className={`page-search-icon result-${item.type}`}><Icon size={17} /></span>}
                 <span className="page-search-result-title"><strong>{item.title}</strong><small>{item.detail}</small></span>
