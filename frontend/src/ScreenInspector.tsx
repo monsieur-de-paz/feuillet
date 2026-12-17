@@ -27,12 +27,15 @@ import {
   paletteFor,
   screenFonts,
   screenPalettes,
+  cardMaterial,
+  tileStyle,
   tileSwatches,
   type ScreenAppearance,
   type ScreenBackdrop as Backdrop,
   type ScreenTheme,
   type TileAppearance,
 } from "./screen-appearance";
+import { ScreenGlassFields } from "./ScreenAppearanceControls";
 import { ScreenBackdrop, ScreenBackdropFields } from "./ScreenBackdrop";
 import { widgetTypes, type ScreenWidget } from "./ScreenWidgets";
 
@@ -126,7 +129,8 @@ export function ScreenAppearanceFields({
   onCompact: () => void;
   canCompact: boolean;
 }) {
-  const palette = screenPalettes[theme] ?? screenPalettes.nuit;
+  const palette = paletteFor(theme);
+  const sampleStyle = tileStyle(theme, appearance);
   return (
     <div className="screen-widget-fields">
       <fieldset className="screen-palette-list">
@@ -154,10 +158,15 @@ export function ScreenAppearanceFields({
       </fieldset>
       <div className="screen-backdrop-sample" aria-hidden="true">
         <ScreenBackdrop theme={theme} appearance={appearance} small />
-        <span data-material={appearance?.material || "solid"} style={{ backgroundColor: appearance?.material === "glass" ? undefined : palette.card }} />
-        <span data-material={appearance?.material || "solid"} style={{ backgroundColor: appearance?.material === "glass" ? undefined : palette.card }} />
+        <span data-material={cardMaterial(appearance)} style={sampleStyle} />
+        <span data-material={cardMaterial(appearance)} style={sampleStyle} />
       </div>
-      <ScreenBackdropFields theme={theme} appearance={appearance} admin={admin} onChange={onBackdrop} />
+      <ScreenBackdropFields
+        theme={theme}
+        appearance={appearance}
+        admin={admin}
+        onChange={onBackdrop}
+      />
       <div className="screen-control-pair">
         <ColorControl
           label="Couleur de base"
@@ -172,14 +181,27 @@ export function ScreenAppearanceFields({
           onChange={(accent) => onStyle({ ...appearance, accent })}
         />
       </div>
-      <label>Matière des cartes
-        <select value={appearance?.material || "solid"} onChange={event => {
-          onStyle({...appearance,material:event.target.value === "glass" ? "glass" : "solid"});
-        }}>
+      <label>
+        Matière des cartes
+        <select
+          value={appearance?.material || "solid"}
+          onChange={(event) => {
+            onStyle({
+              ...appearance,
+              material: event.target.value === "glass" ? "glass" : "solid",
+            });
+          }}
+        >
           <option value="solid">Opaque</option>
-          <option value="glass">Liquid Glass</option>
+          <option value="glass">Verre</option>
         </select>
       </label>
+      {cardMaterial(appearance) === "glass" && (
+        <ScreenGlassFields
+          value={appearance?.glass}
+          onChange={(glass) => onStyle({ ...appearance, glass })}
+        />
+      )}
       <FontControl
         value={appearance?.font}
         onChange={(font) => onStyle({ ...appearance, font })}
@@ -266,6 +288,43 @@ export function ScreenCardStyleFields({
         fallback={paletteFor(theme, appearance).card}
         onChange={(background) => setStyle({ background })}
       />
+      <details className="screen-card-material">
+        <summary>
+          Matière{" "}
+          <small>
+            {cardMaterial(appearance, widget.appearance) === "glass"
+              ? "Verre"
+              : "Opaque"}
+          </small>
+        </summary>
+        <div>
+          <label>
+            Matière de la carte
+            <select
+              value={widget.appearance?.material || ""}
+              onChange={(event) => {
+                const value = event.target.value;
+                setStyle({
+                  material:
+                    value === "glass" || value === "solid" ? value : undefined,
+                });
+              }}
+            >
+              <option value="">Matière de l’écran</option>
+              <option value="solid">Opaque</option>
+              <option value="glass">Verre</option>
+            </select>
+          </label>
+          {cardMaterial(appearance, widget.appearance) === "glass" && (
+            <ScreenGlassFields
+              value={widget.appearance?.glass}
+              inherited={appearance?.glass}
+              onChange={(glass) => setStyle({ glass })}
+              inCard
+            />
+          )}
+        </div>
+      </details>
       <div className="screen-control-pair">
         <label>
           Largeur

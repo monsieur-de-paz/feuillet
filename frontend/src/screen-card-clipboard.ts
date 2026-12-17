@@ -1,7 +1,11 @@
 import { insertBentoGroup, snapBento } from "./bento-layout";
 import { makeWidget, widgetKinds, type ScreenWidget } from "./ScreenWidgets";
 import { newScreenListItem } from "./ScreenList";
-import { screenFonts } from "./screen-appearance";
+import {
+  glassControls,
+  screenFonts,
+  type GlassControl,
+} from "./screen-appearance";
 import { safeVideoPlayback } from "./ExternalEmbed";
 
 export const screenCardClipboardPrefix = "FEUILLET_BENTO_CARD_V1\n";
@@ -118,6 +122,25 @@ function readCard(widget: ScreenWidget): ScreenWidget | null {
         !screenFonts.some(({ id }) => id === appearance.font)) ||
       (appearance.textSize !== undefined &&
         !["small", "normal", "large"].includes(appearance.textSize)))
+  )
+    return null;
+  if (
+    appearance?.material !== undefined &&
+    !["glass", "solid"].includes(appearance.material)
+  )
+    return null;
+  if (
+    appearance?.glass !== undefined &&
+    (!appearance.glass ||
+      typeof appearance.glass !== "object" ||
+      Array.isArray(appearance.glass) ||
+      Object.entries(appearance.glass).some(
+        ([key, value]) =>
+          !Object.hasOwn(glassControls, key) ||
+          !Number.isInteger(value) ||
+          value < 0 ||
+          value > glassControls[key as GlassControl].max,
+      ))
   )
     return null;
   if (!validateContent(widget)) return null;

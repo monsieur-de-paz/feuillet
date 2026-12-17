@@ -34,6 +34,7 @@ import {
 } from "./ScreenWidgets";
 import {
   tileStyle,
+  cardMaterial,
   type ScreenAppearance,
   type ScreenTheme,
 } from "./screen-appearance";
@@ -139,6 +140,8 @@ export function ScreenBento({
   onWidgetChange: (widget: ScreenWidget) => void;
   onAdd: (position: AddPosition) => void;
 }) {
+  const opticalCards = widgets.filter(widget => cardMaterial(appearance,widget.appearance) === "glass")
+    .slice(0,8).map(widget => widget.id);
   const grid = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const frame = useRef(0);
@@ -615,7 +618,7 @@ export function ScreenBento({
           const editing = activeWidget === item.id && !presenting;
           const selected = !presenting && selectedCards.includes(item.id);
           const grouped = selected && selectedCards.length > 1;
-          const material = appearance?.material;
+          const material = cardMaterial(appearance,widget.appearance);
           const style = tileStyle(theme, appearance, widget.appearance);
           return (
             <article
@@ -661,7 +664,9 @@ export function ScreenBento({
                   onContext(item.id,event.currentTarget,{x:event.clientX,y:event.clientY});
                 }}
               >
-                {material === "glass" && <Suspense fallback={null}><ScreenGlass /></Suspense>}
+                {material === "glass" && <Suspense fallback={null}>
+                  <ScreenGlass refract={editing || opticalCards.includes(item.id)} />
+                </Suspense>}
                 <div className="bento-card-head">
                   <span className="bento-card-icon" data-tone={tone}><Icon size={16} aria-hidden="true" /></span>
                   {editing ? <input className="bento-title-input" aria-label="Titre de la carte" maxLength={100}

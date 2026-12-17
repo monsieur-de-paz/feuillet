@@ -2,9 +2,16 @@ import type { CSSProperties } from "react";
 import { accentForeground, contrast, mixColor } from "./theme-colors";
 import type { Appearance } from "./types";
 
-export type ScreenTheme = "nuit" | "papier" | "lagon" | "prune" | "sable";
+export const screenMotionNames = {
+  reflets: "Reflets",
+  bulles: "Bulles",
+  aurore: "Aurore",
+  ondes: "Ondes",
+  constellation: "Constellation",
+} as const;
+export type ScreenMotion = keyof typeof screenMotionNames;
 export type ScreenBackdropStyle =
-  "solid" | "linear" | "radial" | "conic" | "image";
+  "solid" | "linear" | "radial" | "conic" | "image" | "animated";
 export type ScreenBackdrop = {
   kind: ScreenBackdropStyle;
   colors?: string[];
@@ -13,17 +20,32 @@ export type ScreenBackdrop = {
   y?: number;
   shade?: number;
   grain?: number;
+  motion?: ScreenMotion;
+  pace?: number;
   imageId?: string;
   localImage?: string;
 };
-export type ScreenAppearance = {
+export const glassControls = {
+  opacity: { label: "Opacité du verre", unit: "%", max: 100, initial: 63 },
+  blur: { label: "Flou", unit: " px", max: 32, initial: 10 },
+  bend: { label: "Déformation", unit: "%", max: 260, initial: 215 },
+  dispersion: { label: "Diffraction", unit: "%", max: 200, initial: 124 },
+  shine: { label: "Reflets du bord", unit: "%", max: 100, initial: 94 },
+} as const;
+export type GlassControl = keyof typeof glassControls;
+export type GlassSettings = Partial<Record<GlassControl, number>>;
+export type CardMaterial = "solid" | "glass";
+export type GlassAppearance = {
+  material?: CardMaterial;
+  glass?: GlassSettings;
+};
+export type ScreenAppearance = GlassAppearance & {
   background?: string;
   accent?: string;
   font?: Appearance["font"];
-  material?: "solid" | "glass";
   backdrop?: ScreenBackdrop;
 };
-export type TileAppearance = {
+export type TileAppearance = GlassAppearance & {
   background?: string;
   font?: Appearance["font"];
   textSize?: "small" | "normal" | "large";
@@ -60,10 +82,68 @@ export const screenPalettes = {
     card: "#fff8ec",
     accent: "#89522f",
   },
-} satisfies Record<
-  ScreenTheme,
-  { label: string; background: string; card: string; accent: string }
->;
+  graphite: {
+    label: "Graphite",
+    background: "#16191e",
+    card: "#252a33",
+    accent: "#d5e0f0",
+  },
+  petrole: {
+    label: "Pétrole",
+    background: "#102431",
+    card: "#1c3745",
+    accent: "#7ee0ee",
+  },
+  foret: {
+    label: "Forêt",
+    background: "#12231b",
+    card: "#20392b",
+    accent: "#b5e599",
+  },
+  braise: {
+    label: "Braise",
+    background: "#2c171d",
+    card: "#43252e",
+    accent: "#ffa790",
+  },
+  saphir: {
+    label: "Saphir",
+    background: "#15234b",
+    card: "#24396e",
+    accent: "#b1caff",
+  },
+  nacre: {
+    label: "Nacre",
+    background: "#f6efed",
+    card: "#fff9f7",
+    accent: "#93465b",
+  },
+  sauge: {
+    label: "Sauge",
+    background: "#e6ede1",
+    card: "#f4f8ee",
+    accent: "#366447",
+  },
+  lavande: {
+    label: "Lavande",
+    background: "#eee8f5",
+    card: "#faf5ff",
+    accent: "#65418b",
+  },
+  argile: {
+    label: "Argile",
+    background: "#f3e5da",
+    card: "#fff5eb",
+    accent: "#8c4a31",
+  },
+  brume: {
+    label: "Brume",
+    background: "#e6eef5",
+    card: "#f5faff",
+    accent: "#325f8d",
+  },
+};
+export type ScreenTheme = keyof typeof screenPalettes;
 
 export const screenFonts: { id: Appearance["font"]; label: string }[] = [
   { id: "sans", label: "Système" },
@@ -93,7 +173,9 @@ const readable = (color: string, surface: string, fallback: string) =>
   contrast(color, surface) >= 4.5 ? color : fallback;
 
 export function paletteFor(theme: ScreenTheme, appearance?: ScreenAppearance) {
-  const preset = screenPalettes[theme] ?? screenPalettes.nuit;
+  const preset = Object.hasOwn(screenPalettes, theme)
+    ? screenPalettes[theme]
+    : screenPalettes.nuit;
   const background = hexColor(appearance?.background) || preset.background;
   const accent = hexColor(appearance?.accent) || preset.accent;
   const ink = accentForeground(background);
@@ -129,6 +211,57 @@ export function backdropColors(
     : [mixColor(accent, background, 0.34), card, background];
 }
 
+export function glassValue(
+  key: GlassControl,
+  override?: GlassSettings,
+  inherited?: GlassSettings,
+) {
+  const { max, initial } = glassControls[key];
+  return backdropNumber(
+    override?.[key],
+    0,
+    max,
+    backdropNumber(inherited?.[key], 0, max, initial),
+  );
+}
+
+export function cardMaterial(
+  appearance?: ScreenAppearance,
+  tile?: TileAppearance,
+): CardMaterial {
+  return tile?.material ?? appearance?.material ?? "solid";
+}
+
+export function backdropMotion(value?: ScreenMotion) {
+  return value && Object.hasOwn(screenMotionNames, value) ? value : "reflets";
+}
+
+export function motionColors(
+  theme: ScreenTheme,
+  appearance?: ScreenAppearance,
+) {
+  const { background, card, accent } = paletteFor(theme, appearance);
+  const preset = appearance?.backdrop?.colors;
+  if (
+    preset &&
+    Array.isArray(preset) &&
+    preset.length >= 2 &&
+    preset.length <= 3 &&
+    preset.every(hexColor)
+  ) {
+    return [preset[0], preset[1], preset[2] || background] as const;
+  }
+  return [
+    mixColor(accent, background, 0.65),
+    mixColor(
+      accentForeground(background) === "#FFFFFF" ? "#bf775f" : "#b36548",
+      background,
+      0.63,
+    ),
+    mixColor(accent, card, 0.32),
+  ] as const;
+}
+
 export function backdropGradient(
   theme: ScreenTheme,
   appearance?: ScreenAppearance,
@@ -145,6 +278,8 @@ export function backdropGradient(
       return `radial-gradient(ellipse at ${point}, ${colors.join(", ")})`;
     case "conic":
       return `conic-gradient(from ${angle} at ${point}, ${[...colors, colors[0]].join(", ")})`;
+    case "animated":
+      return `radial-gradient(ellipse at 74% 14%, ${mixColor(motionColors(theme, appearance)[0], background, 0.2)}, ${background} 73%)`;
     case "solid":
     case "image":
       return "none";
@@ -171,6 +306,55 @@ export function screenStyle(
   } as CSSProperties;
 }
 
+function strongestBackdrop(
+  theme: ScreenTheme,
+  appearance: ScreenAppearance | undefined,
+  ink: string,
+) {
+  const { background, accent } = paletteFor(theme, appearance);
+  const backdrop = appearance?.backdrop;
+  const dark = ink === "#FFFFFF";
+  const grain = backdropNumber(backdrop?.grain, 0, 50, 0);
+  let colors = [background];
+  switch (backdrop?.kind) {
+    case "image":
+      if (backdrop.imageId || backdrop.localImage)
+        colors.push(
+          mixColor(
+            background,
+            ink,
+            backdropNumber(backdrop.shade, 0, 100, 52) / 100,
+          ),
+        );
+      break;
+    case "animated":
+      colors.push(...motionColors(theme, appearance));
+      break;
+    case "linear":
+    case "radial":
+    case "conic":
+      colors.push(...backdropColors(theme, appearance));
+      break;
+    case "solid":
+      break;
+    default:
+      colors.push(mixColor(accent, background, 0.16));
+  }
+  const extreme =
+    "#" +
+    [1, 3, 5]
+      .map((start) => {
+        const channels = colors.map((color) =>
+          parseInt(color.slice(start, start + 2), 16),
+        );
+        return (dark ? Math.max(...channels) : Math.min(...channels))
+          .toString(16)
+          .padStart(2, "0");
+      })
+      .join("");
+  return grain ? mixColor(ink, extreme, grain * 0.0015) : extreme;
+}
+
 export function tileStyle(
   theme: ScreenTheme,
   appearance?: ScreenAppearance,
@@ -179,26 +363,56 @@ export function tileStyle(
   const { card, accent } = paletteFor(theme, appearance);
   const background = hexColor(tile?.background) || card;
   const ink = accentForeground(background);
-  // Design text against the least favourable underlying colour of either glass palette.
-  const dark = ink === "#FFFFFF";
-  const tint = mixColor(dark ? "#000000" : "#FFFFFF", background, 0.36);
-  // Regular Glisse uses 86% of the supplied tint over its frosting.
-  const opacity =
-    [0.67, 0.73, 0.79, 0.85, 0.92].find(
-      (strength) => contrast(ink, mixColor(tint, ink, strength * 0.86)) >= 4.65,
-    ) ?? 0.96;
-  const overGlass =
-    appearance?.material === "glass"
-      ? mixColor(tint, ink, opacity * 0.86)
-      : background;
-  return {
+  const common = {
     colorScheme: ink === "#FFFFFF" ? "dark" : "light",
     "--tile-fill": background,
     "--tile-ink": ink,
-    "--tile-glass": `color-mix(in srgb,${tint} ${Math.round(opacity * 100)}%,transparent)`,
-    "--tile-muted": readable(mixColor(ink, overGlass, 0.76), overGlass, ink),
-    "--tile-accent": readable(accent, overGlass, ink),
     "--tile-text-scale":
       tile?.textSize === "large" ? 1.24 : tile?.textSize === "small" ? 0.84 : 1,
+  };
+  if (cardMaterial(appearance, tile) === "solid") {
+    return {
+      ...common,
+      "--tile-muted": readable(
+        mixColor(ink, background, 0.76),
+        background,
+        ink,
+      ),
+      "--tile-accent": readable(accent, background, ink),
+    } as CSSProperties;
+  }
+
+  const tint = mixColor(
+    ink === "#FFFFFF" ? "#000000" : "#FFFFFF",
+    background,
+    0.36,
+  );
+  const get = (key: GlassControl) =>
+    glassValue(key, tile?.glass, appearance?.glass);
+  const opacity = get("opacity");
+  // Glisse regular multiplies its supplied tint by 86%. Keep the user's
+  // opacity for the lens and add a separate readability veil only when needed.
+  const transmitted = opacity * 0.0086;
+  const backdrop = strongestBackdrop(theme, appearance, ink);
+  const transmittedColor = mixColor(tint, backdrop, transmitted);
+  const veil =
+    [0, 0.13, 0.26, 0.39, 0.52, 0.65, 0.78, 0.91, 1].find(
+      (alpha) => contrast(ink, mixColor(tint, transmittedColor, alpha)) >= 4.65,
+    ) ?? 1;
+  const safeColor = mixColor(tint, transmittedColor, veil);
+  const previewOpacity = Math.ceil(100 * (veil + (1 - veil) * transmitted));
+  return {
+    ...common,
+    "--tile-glass": `color-mix(in srgb,${tint} ${opacity}%,transparent)`,
+    "--tile-glass-preview": `color-mix(in srgb,${tint} ${previewOpacity}%,transparent)`,
+    "--tile-reading-veil": veil
+      ? `color-mix(in srgb,${tint} ${Math.round(veil * 100)}%,transparent)`
+      : "transparent",
+    "--tile-glass-blur": `${get("blur")}px`,
+    "--tile-glass-bend": get("bend") / 100,
+    "--tile-glass-dispersion": get("dispersion") / 100,
+    "--tile-glass-shine": get("shine") / 100,
+    "--tile-muted": readable(mixColor(ink, safeColor, 0.81), safeColor, ink),
+    "--tile-accent": readable(accent, safeColor, ink),
   } as CSSProperties;
 }

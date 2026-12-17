@@ -1,9 +1,15 @@
 # Historique des versions
 
+## 0.59.0 — 2026-12-17
+
+- Le panneau Apparence propose dix nouvelles ambiances de couleurs pour les tableaux de bord.
+- La matière Verre accentue la diffraction et la déformation du fond. Son opacité, son flou, sa déformation, sa diffraction et les reflets du bord se règlent pour tout l’écran ou pour une carte.
+- Cinq fonds de projection SVG animés sont disponibles avec teintes et vitesse réglables. La projection peut mettre le fond en pause.
+
 ## 0.58.0 — 2026-12-17
 
 - Le Bento permet de sélectionner plusieurs cartes avec Maj et clic, puis de les déplacer, de les dupliquer ou de les copier dans un autre écran en conservant leur disposition.
-- Le catalogue propose onze modèles, dont deux Liquid Glass réalisés avec Glisse. Les fonds acceptent une couleur unie, un dégradé linéaire, radial ou conique, une image et un grain réglable.
+- Le catalogue propose onze modèles, dont deux modèles en verre réalisés avec Glisse. Les fonds acceptent une couleur unie, un dégradé linéaire, radial ou conique, une image et un grain réglable.
 - Les cartes utilisent davantage l’espace disponible. L’horloge agrandit et centre ses chiffres, y compris avec les secondes affichées.
 - L’horloge géante prend en charge les titres, le gras, l’italique, le soulignement, les couleurs du texte, le surlignage, les listes et l’alignement. Les blocs de texte vides sont masqués.
 

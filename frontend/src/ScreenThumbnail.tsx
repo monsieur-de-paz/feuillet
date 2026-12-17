@@ -7,6 +7,7 @@ import {
 import {
   screenStyle,
   tileStyle,
+  cardMaterial,
   type ScreenAppearance,
   type ScreenTheme,
 } from "./screen-appearance";
@@ -82,7 +83,6 @@ export function ScreenThumbnail({
       className="screen-library-thumbnail"
       aria-hidden="true"
       data-font={appearance?.font}
-      data-material={appearance?.material}
       style={
         {
           ...screenStyle(theme, appearance),
@@ -100,6 +100,7 @@ export function ScreenThumbnail({
             key={tile.id}
             data-kind={tile.kind}
             data-font={tile.appearance?.font}
+            data-material={cardMaterial(appearance,tile.appearance)}
             style={{
               gridArea: `${layout.y + 1} / ${layout.x + 1} / span ${layout.h} / span ${layout.w}`,
               ...tileStyle(theme, appearance, tile.appearance),

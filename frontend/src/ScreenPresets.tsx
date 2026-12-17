@@ -53,7 +53,7 @@ export function ScreenPresets({
               <strong>{preset.name}</strong>
               {preset.appearance?.material === "glass" && (
                 <span className="screen-template-material">
-                  <Layers3 size={12} /> Liquid Glass
+                  <Layers3 size={12} /> Verre
                 </span>
               )}
               <ArrowUpRight size={16} aria-hidden="true" />

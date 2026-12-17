@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Check, Scan, Copy, Layers2, LayoutDashboard, LayoutTemplate, Maximize, Palette, Pencil, Plus, Trash2, Undo2, WandSparkles, X } from "lucide-react";
+import { ArrowLeft, Check, Scan, Copy, Layers2, LayoutDashboard, LayoutTemplate, Maximize, Palette, Pause, Pencil, Play, Plus, Trash2, Undo2, WandSparkles, X } from "lucide-react";
 import { api, ApiError, setCsrf } from "./types";
 import { makeWidget, widgetKinds, widgetSizeHint, widgetTypes, WidgetDisplay, type ClassCount, type ScreenWidget } from "./ScreenWidgets";
 import { ScreenBento, type AddPosition } from "./ScreenBento";
@@ -85,6 +85,7 @@ export function ProjectionScreens() {
   const compact = useScreenMedia("(max-width: 1000px)");
   const stacked = useScreenMedia("(max-width: 560px)");
   const [presenting, setPresenting] = useState(false);
+  const [wallpaperPaused, setWallpaperPaused] = useState(false);
   const [loading, setLoading] = useState(admin);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -626,6 +627,7 @@ export function ProjectionScreens() {
   async function project() {
     if (retiring) finishRemoving(retiring);
     setPresenting(true);
+    setWallpaperPaused(false);
     closeInspector();
     void save();
     window.scrollTo(0,0);
@@ -654,9 +656,8 @@ export function ProjectionScreens() {
   return <main className="projection-screens" ref={stage} data-screen-theme={activeTheme} data-font={appearance?.font || "sans"}
     style={screenStyle(activeTheme,appearance)} data-projecting={presenting} data-fit={fitted}
     data-custom-backdrop={!!appearance?.backdrop && appearance.backdrop.kind !== "solid"}
-    data-glisse-refraction={appearance?.material === "glass" && draft.widgets.length > 8 ? "off" : undefined}
     aria-label="Écrans de projection">
-    <ScreenBackdrop theme={activeTheme} appearance={appearance} />
+    <ScreenBackdrop theme={activeTheme} appearance={appearance} paused={presenting && wallpaperPaused} />
     <header className="screens-toolbar">
       {!presenting && (admin && showBoard ?
         <button className="screen-back" type="button" onClick={() => void returnToLibrary()} disabled={busy}>
@@ -666,6 +667,12 @@ export function ProjectionScreens() {
       {!presenting && <span className="screens-tool-name"><LayoutDashboard size={17} /> Écrans de projection</span>}
       <div className="screen-toolbar-actions">
         {presenting ? <>
+          {appearance?.backdrop?.kind === "animated" && appearance.backdrop.pace !== 0 &&
+            <button type="button" className="screen-pause-wallpaper" aria-label="Mettre l’animation du fond en pause"
+              aria-pressed={wallpaperPaused} title={wallpaperPaused ? "Relancer le fond animé" : "Mettre le fond en pause"}
+              onClick={() => setWallpaperPaused(!wallpaperPaused)}>
+              {wallpaperPaused ? <Play size={16} /> : <Pause size={16} />}
+            </button>}
           <button type="button" className="screen-fit-toggle" aria-pressed={fitted}
             onClick={() => change({ ...current.current, fitProjection: !fitted })}><Scan size={17} /> Adapter à l’écran</button>
           <button className="screen-exit" onClick={() => {

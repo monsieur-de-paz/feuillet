@@ -6,6 +6,11 @@ import {
 } from "../../frontend/src/screen-presets";
 import {
   backdropGradient,
+  backdropMotion,
+  cardMaterial,
+  motionColors,
+  screenMotionNames,
+  screenPalettes,
   tileStyle,
   type ScreenAppearance,
 } from "../../frontend/src/screen-appearance";
@@ -52,25 +57,54 @@ for (const kind of ["linear", "radial", "conic"] as const) {
   assert.ok(!css.includes("bad!"));
   assert.ok(!css.includes("500%"));
 }
-for (const background of [
-  "#112233",
-  "#f0b5aa",
-  "#767676",
-  "#012ba8",
-  "#dddd00",
-]) {
-  const vars = tileStyle(
-    "nuit",
-    { material: "glass" },
-    { background },
-  ) as Record<string, unknown>;
-  const ink = String(vars["--tile-ink"]);
-  const [, tint, opacity] = /(#(?:[a-f\d]{6})) (\d+)%/i.exec(
-    String(vars["--tile-glass"]),
-  )!;
-  const worst = mixColor(tint, ink, (Number(opacity) / 100) * 0.86);
-  assert.ok(contrast(ink, worst) >= 4.5, background);
-  assert.ok(contrast(String(vars["--tile-muted"]), worst) >= 4.5, background);
+assert.equal(Object.keys(screenPalettes).length, 15);
+assert.deepEqual(Object.keys(screenPalettes).slice(0, 5), [
+  "nuit",
+  "papier",
+  "lagon",
+  "prune",
+  "sable",
+]);
+assert.equal(Object.keys(screenMotionNames).length, 5);
+assert.equal(backdropMotion("reflets"), "reflets");
+assert.deepEqual(
+  motionColors("nuit", {
+    backdrop: { kind: "animated", colors: ["#112233", "#abcdcc"] },
+  }).slice(0, 2),
+  ["#112233", "#abcdcc"],
+);
+assert.equal(
+  cardMaterial({ material: "glass" }, { material: "solid" }),
+  "solid",
+);
+for (const opacity of [0, 30, 63, 100]) {
+  const appearance: ScreenAppearance = {
+    material: "glass",
+    glass: { opacity, dispersion: 124 },
+    backdrop: { kind: "linear", colors: ["#000000", "#ffffff"] },
+  };
+  for (const background of [
+    "#112233",
+    "#f0b5aa",
+    "#767676",
+    "#012ba8",
+    "#dddd00",
+  ]) {
+    const vars = tileStyle("nuit", appearance, {
+      background,
+      glass: { bend: 260 },
+    }) as Record<string, unknown>;
+    const ink = String(vars["--tile-ink"]);
+    assert.ok(String(vars["--tile-glass"]).includes(` ${opacity}%`));
+    const [, tint, applied] = /(#[a-f\d]{6}) (\d+)%/i.exec(
+      String(vars["--tile-glass-preview"]),
+    )!;
+    const worst = mixColor(tint, ink, Number(applied) / 100);
+    assert.ok(contrast(ink, worst) >= 4.5, background);
+    assert.ok(contrast(String(vars["--tile-muted"]), worst) >= 4.5, background);
+    assert.equal(vars["--tile-glass-bend"], 2.6);
+    assert.equal(vars["--tile-glass-dispersion"], 1.24);
+  }
 }
 const old = clockDocumentFromText("Bonjour\n\nDeuxième ligne");
 assert.equal(old.content?.length, 3);

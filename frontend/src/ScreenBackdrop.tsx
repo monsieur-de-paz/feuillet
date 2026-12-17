@@ -1,16 +1,22 @@
 import { useState, type CSSProperties } from "react";
 import { ImagePlus, X } from "lucide-react";
 import { ScreenLibraryPicker, ScreenUpload } from "./ScreenWidgets";
+import { ScreenSlider } from "./ScreenAppearanceControls";
+import { ScreenWallpaper } from "./ScreenWallpaper";
 import { mixColor } from "./theme-colors";
 import { thumbUrl } from "./types";
 import {
   backdropColors,
   backdropGradient,
   backdropNumber,
+  backdropMotion,
+  motionColors,
+  screenMotionNames,
   paletteFor,
   type ScreenAppearance,
   type ScreenBackdrop as Backdrop,
   type ScreenBackdropStyle,
+  type ScreenMotion,
   type ScreenTheme,
 } from "./screen-appearance";
 
@@ -20,6 +26,7 @@ const styles: [ScreenBackdropStyle, string][] = [
   ["radial", "Radial"],
   ["conic", "Conique"],
   ["image", "Image"],
+  ["animated", "Animé"],
 ];
 const gradients = [
   { title: "Aurore", colors: ["#436fcd", "#263888", "#101632"] },
@@ -48,10 +55,12 @@ export function ScreenBackdrop({
   theme,
   appearance,
   small = false,
+  paused = false,
 }: {
   theme: ScreenTheme;
   appearance?: ScreenAppearance;
   small?: boolean;
+  paused?: boolean;
 }) {
   const backdrop = appearance?.backdrop;
   const image = imageSource(backdrop, small);
@@ -69,6 +78,15 @@ export function ScreenBackdrop({
         className="screen-backdrop-art"
         data-glisse-backdrop={small ? undefined : ""}
       >
+        {backdrop?.kind === "animated" && (
+          <ScreenWallpaper
+            motif={backdropMotion(backdrop.motion)}
+            colors={motionColors(theme, appearance)}
+            pace={backdropNumber(backdrop.pace, 0, 100, 46)}
+            still={small}
+            paused={paused}
+          />
+        )}
         {image && (
           <>
             <img
@@ -83,41 +101,6 @@ export function ScreenBackdrop({
       </span>
       {grain > 0 && <span className="screen-backdrop-grain" />}
     </span>
-  );
-}
-
-function BackdropSlider({
-  label,
-  value,
-  max = 100,
-  unit = "%",
-  onChange,
-}: {
-  label: string;
-  value: number;
-  max?: number;
-  unit?: string;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <label className="screen-backdrop-slider">
-      <span>
-        {label}{" "}
-        <span className="screen-backdrop-value" aria-hidden="true">
-          {value}
-          {unit}
-        </span>
-      </span>
-      <input
-        type="range"
-        aria-label={label}
-        aria-valuetext={`${value} ${unit}`}
-        min={0}
-        max={max}
-        value={value}
-        onChange={(event) => onChange(Number(event.target.value))}
-      />
-    </label>
   );
 }
 
@@ -166,7 +149,10 @@ export function ScreenBackdropFields({
 }) {
   const backdrop = appearance?.backdrop;
   const kind = backdrop?.kind ?? "solid";
-  const colors = backdropColors(theme, appearance);
+  const colors =
+    kind === "animated"
+      ? [...motionColors(theme, appearance)]
+      : backdropColors(theme, appearance);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const gradient = kind === "linear" || kind === "radial" || kind === "conic";
@@ -199,7 +185,36 @@ export function ScreenBackdropFields({
           </button>
         ))}
       </div>
-      {gradient && (
+      {kind === "animated" && (
+        <>
+          <div className="screen-wallpaper-picker" aria-label="Motifs animés">
+            {Object.entries(screenMotionNames).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={backdropMotion(backdrop?.motion) === id}
+                onClick={() => onChange({ motion: id as ScreenMotion })}
+              >
+                <span className="screen-wallpaper-preview">
+                  <ScreenWallpaper
+                    motif={id as ScreenMotion}
+                    colors={motionColors(theme, appearance)}
+                    still
+                  />
+                </span>
+                {label}
+              </button>
+            ))}
+          </div>
+          <ScreenSlider
+            label="Vitesse du fond"
+            value={backdropNumber(backdrop?.pace, 0, 100, 46)}
+            valueLabel={backdrop?.pace === 0 ? "En pause" : undefined}
+            onChange={(pace) => onChange({ pace })}
+          />
+        </>
+      )}
+      {(gradient || kind === "animated") && (
         <>
           <div
             className="screen-gradient-swatches"
@@ -215,7 +230,11 @@ export function ScreenBackdropFields({
                   {
                     "--swatch": backdropGradient(theme, {
                       ...appearance,
-                      backdrop: { ...backdrop, kind, colors: preset.colors },
+                      backdrop: {
+                        ...backdrop,
+                        kind: kind === "animated" ? "linear" : kind,
+                        colors: preset.colors,
+                      },
                     }),
                   } as CSSProperties
                 }
@@ -263,8 +282,8 @@ export function ScreenBackdropFields({
               ? "Utiliser deux couleurs"
               : "Ajouter une couleur intermédiaire"}
           </button>
-          {kind !== "radial" && (
-            <BackdropSlider
+          {gradient && kind !== "radial" && (
+            <ScreenSlider
               label="Angle du dégradé"
               value={backdropNumber(backdrop?.angle, 0, 360, 138)}
               onChange={(angle) => onChange({ angle })}
@@ -322,7 +341,7 @@ export function ScreenBackdropFields({
             </label>
           )}
           {error && <small role="alert">{error}</small>}
-          <BackdropSlider
+          <ScreenSlider
             label="Voile de contraste"
             value={backdropNumber(backdrop?.shade, 0, 100, 52)}
             onChange={(shade) => onChange({ shade })}
@@ -331,7 +350,7 @@ export function ScreenBackdropFields({
       )}
       {["radial", "conic", "image"].includes(kind) && (
         <div className="screen-control-pair">
-          <BackdropSlider
+          <ScreenSlider
             label={
               kind === "image" ? "Cadrage horizontal" : "Centre horizontal"
             }
@@ -343,7 +362,7 @@ export function ScreenBackdropFields({
             )}
             onChange={(x) => onChange({ x })}
           />
-          <BackdropSlider
+          <ScreenSlider
             label={kind === "image" ? "Cadrage vertical" : "Centre vertical"}
             value={backdropNumber(
               backdrop?.y,
@@ -355,7 +374,7 @@ export function ScreenBackdropFields({
           />
         </div>
       )}
-      <BackdropSlider
+      <ScreenSlider
         label="Grain"
         value={backdropNumber(backdrop?.grain, 0, 50, 0)}
         onChange={(grain) => onChange({ grain })}

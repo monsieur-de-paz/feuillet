@@ -15,17 +15,18 @@ function projection_screen_list(mixed $items,int $limit): array {
 
 function projection_screen_backdrop(mixed $value): array {
     $kind=is_array($value)?($value['kind']??null):null;
-    if(!in_array($kind,['solid','linear','radial','conic','image'],true))return [];
+    if(!in_array($kind,['solid','linear','radial','conic','image','animated'],true))return [];
     $clean=['kind'=>$kind];
     $colors=$value['colors']??null;
     if(is_array($colors)&&array_is_list($colors)&&count($colors)>=2&&count($colors)<=3){
         $colors=array_filter($colors,static fn($color)=>is_string($color)&&preg_match('/\A#[a-fA-F0-9]{6}\z/',$color));
         if(count($colors)>=2)$clean['colors']=array_values(array_map('strtolower',$colors));
     }
-    foreach(['angle'=>360,'x'=>100,'y'=>100,'shade'=>100,'grain'=>50] as $key=>$max){
+    foreach(['angle'=>360,'x'=>100,'y'=>100,'shade'=>100,'grain'=>50,'pace'=>100] as $key=>$max){
         if(is_int($value[$key]??null))$clean[$key]=max(0,min($max,$value[$key]));
     }
     if(is_string($value['imageId']??null)&&preg_match('/\A[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\z/',$value['imageId']))$clean['imageId']=$value['imageId'];
+    if(in_array($value['motion']??null,['reflets','bulles','aurore','ondes','constellation'],true))$clean['motion']=$value['motion'];
     return $clean;
 }
 
@@ -38,7 +39,14 @@ function projection_screen_appearance(mixed $value,bool $tile=false): array {
     $font=$value['font']??null;
     if(in_array($font,['sans','serif','mono','quicksand','fraunces','nunito','lexend','lora','source-serif'],true))$appearance['font']=$font;
     if($tile&&in_array($value['textSize']??null,['small','normal','large'],true))$appearance['textSize']=$value['textSize'];
-    if(!$tile&&in_array($value['material']??null,['solid','glass'],true))$appearance['material']=$value['material'];
+    if(in_array($value['material']??null,['solid','glass'],true))$appearance['material']=$value['material'];
+    if(is_array($value['glass']??null)){
+        $glass=[];
+        foreach(['opacity'=>100,'blur'=>32,'bend'=>260,'dispersion'=>200,'shine'=>100] as $key=>$max){
+            if(is_int($value['glass'][$key]??null))$glass[$key]=max(0,min($max,$value['glass'][$key]));
+        }
+        if($glass)$appearance['glass']=$glass;
+    }
     if(!$tile&&($backdrop=projection_screen_backdrop($value['backdrop']??null)))$appearance['backdrop']=$backdrop;
     return $appearance;
 }
@@ -209,7 +217,7 @@ function projection_screen_summary(array $screen): array {
 
 function projection_screen_data(array $input): array {
     $theme=$input['theme']??'nuit';
-    if(!in_array($theme,['nuit','papier','lagon','prune','sable'],true))fail('Thème d’écran invalide.');
+    if(!in_array($theme,['nuit','papier','lagon','prune','sable','graphite','petrole','foret','braise','saphir','nacre','sauge','lavande','argile','brume'],true))fail('Thème d’écran invalide.');
     $data=[
         'name'=>str_limit($input['name']??'',100)?:'Écran sans titre',
         'theme'=>$theme,

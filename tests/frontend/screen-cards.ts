@@ -109,3 +109,28 @@ assert.equal(
 console.log(
   "Bento groups: relative geometry, legacy clipboard and atomic rejection passed.",
 );
+
+const coated = {
+  ...second,
+  appearance: {
+    material: "glass" as const,
+    glass: { opacity: 32, dispersion: 166 },
+  },
+};
+assert.deepEqual(
+  decodeScreenCards(encodeScreenCards([original, coated], scope), scope),
+  [original, coated],
+);
+assert.equal(
+  decodeScreenCard(
+    encodeScreenCard(
+      {
+        ...coated,
+        appearance: { ...coated.appearance, glass: { opacity: 101 } },
+      },
+      scope,
+    ),
+    scope,
+  ),
+  null,
+);

@@ -567,8 +567,8 @@ body:has(.projection-screens[data-projecting=true]) .feedback-fab { display:none
   background:color-mix(in srgb,var(--screen-bg) 80%,transparent);
 }
 .screen-library-thumbnail,.screen-backdrop-sample { isolation:isolate; }
-.screen-library-thumbnail[data-material=glass] .screen-mini-card {
-  background:var(--tile-glass);
+.screen-library-thumbnail .screen-mini-card[data-material=glass] {
+  background:var(--tile-glass-preview);
   backdrop-filter:blur(5px);
   box-shadow:inset 0 1px 0 #fff6;
 }
@@ -600,10 +600,10 @@ body:has(.projection-screens[data-projecting=true]) .feedback-fab { display:none
   padding:11px; overflow:hidden; border:1px solid var(--screen-edge); border-radius:11px;
 }
 .screen-backdrop-sample > span[data-material] {
-  border-radius:9px; border:1px solid #fff4; background:var(--screen-card); box-shadow:0 5px 9px #0002;
+  border-radius:9px; border:1px solid #fff4; background:var(--tile-fill,var(--screen-card)); box-shadow:0 5px 9px #0002;
 }
 .screen-backdrop-sample > span[data-material=glass] {
-  background:color-mix(in srgb,var(--screen-card) 60%,transparent); backdrop-filter:blur(9px); box-shadow:inset 0 1px 0 #fff5,0 5px 9px #0002;
+  background:var(--tile-glass-preview); backdrop-filter:blur(var(--tile-glass-blur,9px)); box-shadow:inset 0 1px 0 #fff5,0 5px 9px #0002;
 }
 .screen-backdrop-fields { display:grid; gap:9px; min-width:0; margin:0; padding:0; border:0; }
 .screen-backdrop-fields legend { color:var(--screen-muted); font-size:13px; margin-bottom:5px; }
@@ -626,12 +626,43 @@ body:has(.projection-screens[data-projecting=true]) .feedback-fab { display:none
 .screen-wallpaper-current img { display:block; width:100%; height:100%; object-fit:cover; }
 .projection-screens .screen-wallpaper-current button { position:absolute; right:5px; top:5px; min-height:28px; min-width:28px; padding:0; background:var(--screen-bg); }
 
-.screen-bento .bento-card[data-material=glass] { isolation:isolate; background:var(--tile-glass); }
+.screen-bento .bento-card[data-material=glass] { isolation:isolate; background:var(--tile-glass-preview); }
 .screen-bento .bento-card[data-material=glass]:has(.bento-glass-material) { background:transparent; }
-.screen-bento .bento-card .bento-glass-material {
+.screen-bento .bento-card :is(.bento-glass-material,.bento-glass-veil) {
   position:absolute; inset:0; z-index:-1; pointer-events:none; border-radius:inherit;
-  --lg-blur:14px; --lg-rim-shine:.98; --lg-glass-depth:.39; --lg-glass-dispersion:.60;
 }
+.screen-bento .bento-card .bento-glass-material {
+  --lg-blur:var(--tile-glass-blur);
+  --lg-rim-shine:var(--tile-glass-shine);
+  --lg-glass-depth:.45;
+  --lg-glass-bend:var(--tile-glass-bend);
+  --lg-glass-dispersion:var(--tile-glass-dispersion);
+}
+.screen-bento .bento-card .bento-glass-veil {
+  inset:3px;
+  background:var(--tile-reading-veil);
+}
+.screen-bento .bento-card[data-material=glass]::after {
+  content:""; position:absolute; inset:0; z-index:1; pointer-events:none; border-radius:inherit;
+  box-shadow:inset 1px 1px 0 color-mix(in srgb,#b8e4ff calc(36% * var(--tile-glass-shine)),transparent),
+    inset -1px -1px 0 color-mix(in srgb,#ffc8c1 calc(30% * var(--tile-glass-dispersion)),transparent);
+}
+.screen-glass-fields {
+  min-width:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px 10px;
+  border:1px solid var(--screen-edge); padding:7px 8px; margin:0; border-radius:11px;
+}
+.screen-glass-fields legend { color:var(--screen-muted); font-size:12px; padding-inline:4px; }
+.screen-glass-fields .screen-backdrop-slider { font-size:11px; }
+.projection-screens .screen-glass-reset {
+  grid-column:1 / -1; justify-self:start; min-height:28px; padding:2px 6px; border:0; font-size:11px;
+}
+.screen-card-material {
+  min-width:0; border:1px solid var(--screen-edge); border-radius:9px;
+  background:var(--screen-control); font-size:13px;
+}
+.screen-card-material summary { padding:7px 8px; cursor:pointer; font-weight:650; }
+.screen-card-material small { float:inline-end; font-weight:500; color:var(--screen-muted); }
+.screen-card-material > div { display:grid; gap:8px; padding:2px 8px 8px; }
 .screen-canvas-bar .screen-group-actions {
   flex-wrap:wrap; color:var(--screen-ink);
   padding:3px 4px 3px 9px; background:var(--screen-panel); border:1px solid var(--screen-edge); border-radius:11px;
@@ -650,4 +681,51 @@ body:has(.projection-screens[data-projecting=true]) .feedback-fab { display:none
   .screen-canvas-bar > .screen-group-actions:first-child { display:flex; }
   .screen-template-grid { grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr)); }
   .screen-template-name { font-size:13px; }
+}
+
+.screen-wallpaper { position:absolute; display:block; width:100%; height:100%; inset:0; overflow:hidden; }
+.screen-wallpaper [data-wallpaper-drift] { transform-origin:center; transform-box:view-box; }
+.screen-wallpaper[data-moving=true] [data-wallpaper-drift] {
+  animation:var(--wallpaper-drift) var(--wallpaper-duration,35s) ease-in-out infinite alternate;
+  will-change:transform;
+}
+.screen-wallpaper[data-paused=true] [data-wallpaper-drift] { animation-play-state:paused; }
+.screen-wallpaper [data-wallpaper-drift=crest] { --wallpaper-drift:screen-wallpaper-crest; }
+.screen-wallpaper [data-wallpaper-drift=fold] { --wallpaper-drift:screen-wallpaper-fold; animation-delay:-9s; }
+.screen-wallpaper [data-wallpaper-drift=tide] { --wallpaper-drift:screen-wallpaper-tide; animation-delay:-4s; }
+.screen-wallpaper [data-wallpaper-drift=stars] { --wallpaper-drift:screen-wallpaper-stars; animation-delay:-14s; }
+@keyframes screen-wallpaper-crest {
+  from { transform:translate(-3%,-1%) rotate(-2deg) scale(1.015); }
+  to { transform:translate(5%,3%) rotate(5deg) scale(1.10); }
+}
+@keyframes screen-wallpaper-fold {
+  from { transform:translate(4%,1%) rotate(4deg) scale(1.04); }
+  to { transform:translate(-5%,-3%) rotate(-4deg) scale(1.10); }
+}
+@keyframes screen-wallpaper-tide {
+  from { transform:translate(-5%,3%) rotate(-1.6deg) scale(1.10); }
+  to { transform:translate(6%,-5%) rotate(2.6deg) scale(1.13); }
+}
+@keyframes screen-wallpaper-stars {
+  from { transform:translate(0,-2%) scale(1.02); }
+  to { transform:translate(3%,1%) scale(1.08); }
+}
+.screen-wallpaper-picker { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
+.projection-screens .screen-wallpaper-picker button {
+  display:grid; justify-content:stretch; align-content:start; min-width:0; padding:4px; gap:4px;
+  font-size:10px; white-space:nowrap; border-radius:8px;
+}
+.projection-screens .screen-wallpaper-picker button[aria-pressed=true] {
+  border-color:var(--screen-accent); box-shadow:0 0 0 1px var(--screen-accent);
+}
+.screen-wallpaper-preview { position:relative; width:100%; aspect-ratio:2.05; background:var(--screen-bg); border-radius:5px; }
+.screen-backdrop-art .screen-wallpaper[data-motif=reflets] { opacity:.96; }
+@media (prefers-reduced-motion:reduce) {
+  .screen-wallpaper [data-wallpaper-drift] { animation:none !important; will-change:auto; }
+}
+
+.projection-screens .screen-pause-wallpaper { min-width:34px; padding-inline:6px; }
+@media (max-width:390px) {
+  .projection-screens[data-projecting=true] .screen-toolbar-actions { gap:4px; }
+  .projection-screens[data-projecting=true] .screen-toolbar-actions button { padding-inline:6px; }
 }

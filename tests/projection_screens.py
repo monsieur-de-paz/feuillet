@@ -85,6 +85,26 @@ class ProjectionScreens(unittest.TestCase):
         self.expect(self.admin.api('screen_delete', updated))
         self.expect(self.admin.api('screen_read', query='&id=' + screen['id']), 404)
 
+    def test_animated_backdrop_and_card_glass_survive_reload(self):
+        card={'id':str(uuid.uuid4()),'kind':'clock',
+              'appearance':{'material':'opaque-other','glass':{'opacity':18,'bend':171,'blur':-3,'unknown':34}}}
+        screen=self.expect(self.admin.api('screen_save',{
+            'name':'Reflets de test','theme':'saphir',
+            'appearance':{'material':'glass','glass':{'opacity':41,'dispersion':300,'shine':51},
+                'backdrop':{'kind':'animated','motion':'reflets','pace':115,'grain':18,'colors':['#9012a3','#2264ff']}},
+            'widgets':[card],
+        }),201)['screen']
+        self.assertEqual(screen['theme'],'saphir')
+        self.assertEqual(screen['appearance']['glass'],{'opacity':41,'dispersion':200,'shine':51})
+        self.assertEqual(screen['appearance']['backdrop'],{'kind':'animated','motion':'reflets','pace':100,'grain':18,'colors':['#9012a3','#2264ff']})
+        self.assertEqual(screen['widgets'][0]['appearance'],{'glass':{'opacity':18,'bend':171,'blur':0}})
+        self.assertEqual(self.expect(self.admin.api('screen_read',query='&id='+screen['id']))['screen'],screen)
+        updated=self.expect(self.admin.api('screen_save',{**screen,'appearance':{
+            'material':'solid','backdrop':{'kind':'animated','motion':'<svg onload=alert(1)>','pace':0}
+        }}))['screen']
+        self.assertEqual(updated['appearance']['backdrop'],{'kind':'animated','pace':0})
+        self.expect(self.admin.api('screen_delete',updated))
+
     def test_widget_geometry_appearance_and_media(self):
         def widget(kind, x, y, w, h, **fields):
             return {'id': str(uuid.uuid4()), 'kind': kind, 'grid': dict(x=x,y=y,w=w,h=h), **fields}
