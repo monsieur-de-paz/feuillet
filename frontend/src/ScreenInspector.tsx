@@ -10,8 +10,6 @@ import {
   ArrowRight,
   ArrowUp,
   Check,
-  LayoutDashboard,
-  Palette,
   Plus,
   Search,
   X,
@@ -25,198 +23,21 @@ import {
 } from "./bento-layout";
 import {
   paletteFor,
-  screenFonts,
-  screenPalettes,
   cardMaterial,
-  tileStyle,
   tileSwatches,
   type ScreenAppearance,
-  type ScreenBackdrop as Backdrop,
   type ScreenTheme,
   type TileAppearance,
 } from "./screen-appearance";
-import { ScreenGlassFields } from "./ScreenAppearanceControls";
-import { ScreenBackdrop, ScreenBackdropFields } from "./ScreenBackdrop";
+import {
+  ColorControl,
+  FontControl,
+  ScreenGlassFields,
+  ScreenOpaqueFields,
+} from "./ScreenAppearanceControls";
 import { widgetTypes, type ScreenWidget } from "./ScreenWidgets";
 
 export type WidgetKind = ScreenWidget["kind"];
-
-function FontControl({
-  value,
-  inherit,
-  onChange,
-}: {
-  value?: ScreenAppearance["font"];
-  inherit?: boolean;
-  onChange: (font: ScreenAppearance["font"]) => void;
-}) {
-  return (
-    <label>
-      Police d’écriture
-      <select
-        value={value || (inherit ? "" : "sans")}
-        data-font={value}
-        onChange={(event) => {
-          onChange(
-            (event.target.value || undefined) as ScreenAppearance["font"],
-          );
-        }}
-      >
-        {inherit && <option value="">Police de l’écran</option>}
-        {screenFonts.map(({ id, label }) => (
-          <option data-font={id} value={id} key={id}>
-            {label}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-function ColorControl({
-  label,
-  value,
-  fallback,
-  onChange,
-}: {
-  label: string;
-  value?: string;
-  fallback: string;
-  onChange: (hex?: string) => void;
-}) {
-  const id = useId();
-  return (
-    <div className="screen-color-control">
-      <label htmlFor={id}>{label}</label>
-      <div>
-        <input
-          id={id}
-          type="color"
-          value={value || fallback}
-          onChange={(event) => onChange(event.target.value)}
-        />
-        <span>{(value || fallback).toUpperCase()}</span>
-        {value && (
-          <button
-            type="button"
-            aria-label={`Rétablir ${label.toLocaleLowerCase()}`}
-            onClick={() => onChange()}
-          >
-            Par défaut
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-export function ScreenAppearanceFields({
-  theme,
-  appearance,
-  admin,
-  onTheme,
-  onStyle,
-  onBackdrop,
-  onCompact,
-  canCompact,
-}: {
-  theme: ScreenTheme;
-  appearance?: ScreenAppearance;
-  admin: boolean;
-  onBackdrop: (patch: Partial<Backdrop>) => void;
-  onTheme: (theme: ScreenTheme) => void;
-  onStyle: (appearance: ScreenAppearance) => void;
-  onCompact: () => void;
-  canCompact: boolean;
-}) {
-  const palette = paletteFor(theme);
-  const sampleStyle = tileStyle(theme, appearance);
-  return (
-    <div className="screen-widget-fields">
-      <fieldset className="screen-palette-list">
-        <legend>Ambiance</legend>
-        {Object.entries(screenPalettes).map(([id, color]) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={
-              theme === id && !appearance?.background && !appearance?.accent
-            }
-            onClick={() => onTheme(id as ScreenTheme)}
-          >
-            <span
-              className="screen-palette-preview"
-              style={{ backgroundColor: color.background, color: color.accent }}
-            >
-              <i style={{ backgroundColor: color.card }} />
-              <i />
-              <i style={{ backgroundColor: color.card }} />
-            </span>
-            {color.label}
-          </button>
-        ))}
-      </fieldset>
-      <div className="screen-backdrop-sample" aria-hidden="true">
-        <ScreenBackdrop theme={theme} appearance={appearance} small />
-        <span data-material={cardMaterial(appearance)} style={sampleStyle} />
-        <span data-material={cardMaterial(appearance)} style={sampleStyle} />
-      </div>
-      <ScreenBackdropFields
-        theme={theme}
-        appearance={appearance}
-        admin={admin}
-        onChange={onBackdrop}
-      />
-      <div className="screen-control-pair">
-        <ColorControl
-          label="Couleur de base"
-          value={appearance?.background}
-          fallback={palette.background}
-          onChange={(background) => onStyle({ ...appearance, background })}
-        />
-        <ColorControl
-          label="Couleur d’accent"
-          value={appearance?.accent}
-          fallback={palette.accent}
-          onChange={(accent) => onStyle({ ...appearance, accent })}
-        />
-      </div>
-      <label>
-        Matière des cartes
-        <select
-          value={appearance?.material || "solid"}
-          onChange={(event) => {
-            onStyle({
-              ...appearance,
-              material: event.target.value === "glass" ? "glass" : "solid",
-            });
-          }}
-        >
-          <option value="solid">Opaque</option>
-          <option value="glass">Verre</option>
-        </select>
-      </label>
-      {cardMaterial(appearance) === "glass" && (
-        <ScreenGlassFields
-          value={appearance?.glass}
-          onChange={(glass) => onStyle({ ...appearance, glass })}
-        />
-      )}
-      <FontControl
-        value={appearance?.font}
-        onChange={(font) => onStyle({ ...appearance, font })}
-      />
-      <button
-        className="screen-compact-action"
-        type="button"
-        disabled={!canCompact}
-        onClick={onCompact}
-      >
-        <LayoutDashboard size={16} /> Resserrer les cartes
-      </button>
-    </div>
-  );
-}
 
 export function ScreenCardStyleFields({
   widget,
@@ -323,6 +144,14 @@ export function ScreenCardStyleFields({
               inCard
             />
           )}
+          {cardMaterial(appearance, widget.appearance) === "solid" && (
+            <ScreenOpaqueFields
+              value={widget.appearance?.opaque}
+              inherited={appearance?.opaque}
+              onChange={(opaque) => setStyle({ opaque })}
+              inCard
+            />
+          )}
         </div>
       </details>
       <div className="screen-control-pair">
@@ -396,16 +225,14 @@ export function WidgetPalette({
   admin,
   disabled,
   onPick,
-  compact = false,
 }: {
   kinds: WidgetKind[];
   admin: boolean;
   disabled?: boolean;
   onPick: (kind: WidgetKind) => void;
-  compact?: boolean;
 }) {
   return (
-    <div className="screen-picker-grid" data-compact={compact}>
+    <div className="screen-picker-grid">
       {kinds.map((kind) => {
         const { label, icon: Icon, tone } = widgetTypes[kind];
         return (
@@ -442,12 +269,14 @@ export function ScreenDialog({
   onClose,
   anchor,
   sheet = false,
+  className = "",
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
   anchor?: { x: number; y: number };
   sheet?: boolean;
+  className?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -468,7 +297,9 @@ export function ScreenDialog({
     }
     if (!sheet && matchMedia("(pointer:fine)").matches)
       node
-        .querySelector<HTMLInputElement>("input[type=search]")
+        .querySelector<HTMLElement>(
+          "[data-screen-autofocus], input[type=search]",
+        )
         ?.focus({ preventScroll: true });
     const root = document.documentElement;
     root.classList.add("screen-dialog-open");
@@ -483,7 +314,7 @@ export function ScreenDialog({
   return (
     <dialog
       ref={dialog}
-      className="screen-dialog"
+      className={`screen-dialog ${className}`.trim()}
       data-sheet={sheet}
       data-anchor={Boolean(anchor)}
       aria-labelledby={titleId}

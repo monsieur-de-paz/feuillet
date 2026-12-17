@@ -77,6 +77,33 @@ assert.equal(
   cardMaterial({ material: "glass" }, { material: "solid" }),
   "solid",
 );
+const opaque = tileStyle(
+  "nuit",
+  {
+    material: "glass",
+    opaque: { opacity: 42, blur: 17 },
+  },
+  { material: "solid", opaque: { opacity: 29 } },
+) as Record<string, unknown>;
+assert.ok(String(opaque["--tile-face"]).includes(" 29%"));
+assert.equal(opaque["--tile-face-filter"], "blur(17px)");
+assert.equal(
+  (tileStyle("nuit") as Record<string, unknown>)["--tile-face-filter"],
+  "none",
+);
+const opaqueOnPhoto = tileStyle("nuit", {
+  opaque: { opacity: 25 },
+  backdrop: { kind: "image", imageId: "test", shade: 0 },
+}) as Record<string, unknown>;
+const [, opaqueColor, opaqueAlpha] = /(#[a-f\d]{6}) (\d+)%/i.exec(
+  String(opaqueOnPhoto["--tile-face"]),
+)!;
+assert.ok(
+  contrast(
+    String(opaqueOnPhoto["--tile-ink"]),
+    mixColor(opaqueColor, "#FFFFFF", Number(opaqueAlpha) / 100),
+  ) >= 4.5,
+);
 for (const opacity of [0, 30, 63, 100]) {
   const appearance: ScreenAppearance = {
     material: "glass",

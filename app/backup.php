@@ -20,7 +20,8 @@ function write_backup(string $path): void {
     }
     $files=[];foreach(query('SELECT * FROM files')->fetchAll() as $f){$filePath=storage().'/files/'.$f['path'];if(!is_file($filePath)||!is_readable($filePath)||filesize($filePath)!==(int)$f['size'])fail('Fichier manquant ou incomplet : '.$f['name'],409,'backup_missing_file');$files[]=['id'=>$f['id'],'name'=>$f['name'],'mime'=>$f['mime'],'size'=>(int)$f['size'],'entry'=>'files/'.$f['id'],'description'=>$f['description']??'','attribution'=>json_decode($f['attribution']??'null',true)];$zip->addFile($filePath,'files/'.$f['id']);}
     $zip->addFile(FEUILLET_ROOT.'/public/reader.css','reader.css');
-    $manifest=encoded(['format'=>'feuillet-backup','version'=>3,'exported_at'=>now(),'pages'=>$pages,'files'=>$files,'spaces'=>list_spaces(),'settings'=>['public_home_id'=>public_home_status()['page_id'],'appearance'=>global_appearance(),'notebook'=>notebook_settings()],'categories'=>categories_list(false,true),'database_data'=>database_backup(),'page_templates'=>page_template_backups(),'pedagogy'=>pedagogy_backup(),'projection_screens'=>projection_screen_records()]);
+    $projectionFolders=projection_folder_records();
+    $manifest=encoded(['format'=>'feuillet-backup','version'=>3,'exported_at'=>now(),'pages'=>$pages,'files'=>$files,'spaces'=>list_spaces(),'settings'=>['public_home_id'=>public_home_status()['page_id'],'appearance'=>global_appearance(),'notebook'=>notebook_settings()],'categories'=>categories_list(false,true),'database_data'=>database_backup(),'page_templates'=>page_template_backups(),'pedagogy'=>pedagogy_backup(),'projection_folders'=>$projectionFolders,'projection_screens'=>projection_screen_records($projectionFolders)]);
     if(strlen($manifest)>16*1024*1024)fail('Le manifeste de sauvegarde dépasse 16 Mo.',413);
     $zip->addFromString('manifest.json',$manifest);
     $zip->addFromString('LISEZ-MOI.txt',"Sauvegarde Feuillet\nmanifest.json contient les pages et les métadonnées. files/ contient les originaux (nom original dans le manifeste). html/ fournit une lecture de secours ; les liens internes et quiz nécessitent le logiciel. Importer cette archive dans Feuillet crée des copies privées et n'écrase rien. Les catégories, styles, modèles de pages, bases, propriétés, relations, réponses privées et progressions pédagogiques sont inclus. Les écrans de projection sont inclus. Les imports restent privés et les formulaires sont fermés avec de nouveaux liens. La configuration de connexion et le mot de passe ne sont pas exportés.\n");
@@ -128,7 +129,8 @@ function import_backup(?string $path=null,bool $verify=false,?Closure $afterVeri
         $templates=import_page_template_backups($manifest['page_templates']??[],$fileMap,$pageMap);
         $classMap=[];
         $pedagogyClasses=pedagogy_restore($manifest['pedagogy']??null,$pageMap,in_array($_POST['apply_settings']??false,[true,1,'1','true'],true),$classMap);
-        $projectionScreens=projection_screen_restore($manifest['projection_screens']??[],$fileMap,$classMap);
+        $folderMap=projection_folder_restore($manifest['projection_folders']??[]);
+        $projectionScreens=projection_screen_restore($manifest['projection_screens']??[],$fileMap,$classMap,$folderMap);
         if($verify){
             $pdo->rollBack();
             foreach($createdPaths as $file)if(is_file($file))unlink($file);

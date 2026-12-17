@@ -34,18 +34,25 @@ export const glassControls = {
 } as const;
 export type GlassControl = keyof typeof glassControls;
 export type GlassSettings = Partial<Record<GlassControl, number>>;
+export const opaqueControls = {
+  opacity: { label: "Opacité du fond", unit: "%", max: 100, initial: 100 },
+  blur: { label: "Flou d’arrière-plan", unit: " px", max: 32, initial: 0 },
+} as const;
+export type OpaqueControl = keyof typeof opaqueControls;
+export type OpaqueSettings = Partial<Record<OpaqueControl, number>>;
 export type CardMaterial = "solid" | "glass";
-export type GlassAppearance = {
+type MaterialAppearance = {
   material?: CardMaterial;
   glass?: GlassSettings;
+  opaque?: OpaqueSettings;
 };
-export type ScreenAppearance = GlassAppearance & {
+export type ScreenAppearance = MaterialAppearance & {
   background?: string;
   accent?: string;
   font?: Appearance["font"];
   backdrop?: ScreenBackdrop;
 };
-export type TileAppearance = GlassAppearance & {
+export type TileAppearance = MaterialAppearance & {
   background?: string;
   font?: Appearance["font"];
   textSize?: "small" | "normal" | "large";
@@ -225,6 +232,20 @@ export function glassValue(
   );
 }
 
+export function opaqueValue(
+  key: OpaqueControl,
+  override?: OpaqueSettings,
+  inherited?: OpaqueSettings,
+) {
+  const { max, initial } = opaqueControls[key];
+  return backdropNumber(
+    override?.[key],
+    0,
+    max,
+    backdropNumber(inherited?.[key], 0, max, initial),
+  );
+}
+
 export function cardMaterial(
   appearance?: ScreenAppearance,
   tile?: TileAppearance,
@@ -355,6 +376,24 @@ function strongestBackdrop(
   return grain ? mixColor(ink, extreme, grain * 0.0015) : extreme;
 }
 
+function readableSurface(
+  tint: string,
+  backdrop: string,
+  ink: string,
+  opacity: number,
+) {
+  const transmitted = mixColor(tint, backdrop, opacity);
+  const veil =
+    [0, 0.13, 0.26, 0.39, 0.52, 0.65, 0.78, 0.91, 1].find(
+      (alpha) => contrast(ink, mixColor(tint, transmitted, alpha)) >= 4.65,
+    ) ?? 1;
+  return {
+    veil,
+    color: mixColor(tint, transmitted, veil),
+    percentage: Math.ceil(100 * (veil + (1 - veil) * opacity) - 1e-8),
+  };
+}
+
 export function tileStyle(
   theme: ScreenTheme,
   appearance?: ScreenAppearance,
@@ -371,14 +410,31 @@ export function tileStyle(
       tile?.textSize === "large" ? 1.24 : tile?.textSize === "small" ? 0.84 : 1,
   };
   if (cardMaterial(appearance, tile) === "solid") {
+    const opacity = opaqueValue("opacity", tile?.opaque, appearance?.opaque);
+    const blur = opaqueValue("blur", tile?.opaque, appearance?.opaque);
+    const surface =
+      opacity === 100
+        ? { color: background, percentage: 100 }
+        : readableSurface(
+            background,
+            strongestBackdrop(theme, appearance, ink),
+            ink,
+            opacity / 100,
+          );
     return {
       ...common,
+      "--tile-face":
+        surface.percentage === 100
+          ? background
+          : `color-mix(in srgb,${background} ${surface.percentage}%,transparent)`,
+      "--tile-face-filter":
+        blur && surface.percentage < 100 ? `blur(${blur}px)` : "none",
       "--tile-muted": readable(
-        mixColor(ink, background, 0.76),
-        background,
+        mixColor(ink, surface.color, 0.76),
+        surface.color,
         ink,
       ),
-      "--tile-accent": readable(accent, background, ink),
+      "--tile-accent": readable(accent, surface.color, ink),
     } as CSSProperties;
   }
 
@@ -392,15 +448,16 @@ export function tileStyle(
   const opacity = get("opacity");
   // Glisse regular multiplies its supplied tint by 86%. Keep the user's
   // opacity for the lens and add a separate readability veil only when needed.
-  const transmitted = opacity * 0.0086;
-  const backdrop = strongestBackdrop(theme, appearance, ink);
-  const transmittedColor = mixColor(tint, backdrop, transmitted);
-  const veil =
-    [0, 0.13, 0.26, 0.39, 0.52, 0.65, 0.78, 0.91, 1].find(
-      (alpha) => contrast(ink, mixColor(tint, transmittedColor, alpha)) >= 4.65,
-    ) ?? 1;
-  const safeColor = mixColor(tint, transmittedColor, veil);
-  const previewOpacity = Math.ceil(100 * (veil + (1 - veil) * transmitted));
+  const {
+    veil,
+    color: safeColor,
+    percentage: previewOpacity,
+  } = readableSurface(
+    tint,
+    strongestBackdrop(theme, appearance, ink),
+    ink,
+    opacity * 0.0086,
+  );
   return {
     ...common,
     "--tile-glass": `color-mix(in srgb,${tint} ${opacity}%,transparent)`,

@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Check, Scan, Copy, Layers2, LayoutDashboard, LayoutTemplate, Maximize, Palette, Pause, Pencil, Play, Plus, Trash2, Undo2, WandSparkles, X } from "lucide-react";
+import { ArrowLeft, Check, Scan, Copy, Layers2, LayoutDashboard, LayoutTemplate, Maximize, Palette, Pause, Pencil, Play, SlidersHorizontal, Trash2, Undo2, WandSparkles, X } from "lucide-react";
 import { api, ApiError, setCsrf } from "./types";
 import { makeWidget, widgetKinds, widgetSizeHint, widgetTypes, WidgetDisplay, type ClassCount, type ScreenWidget } from "./ScreenWidgets";
 import { ScreenBento, type AddPosition } from "./ScreenBento";
 import { automaticBento, bentoFromWidgets, compactBento, fitBento, insertBento, insertBentoGroup, moveBento, reorderBento, sameBento, snapBento, type BentoRect, type BentoTile } from "./bento-layout";
 import { screenStyle } from "./screen-appearance";
-import { ScreenAddButton, ScreenAppearanceFields, ScreenCardStyleFields, ScreenDialog, ScreenWidgetChooser, WidgetPalette, type WidgetKind } from "./ScreenInspector";
-import { ScreenThumbnail, previewTiles, type PreviewTile } from "./ScreenThumbnail";
+import { ScreenAddButton, ScreenCardStyleFields, ScreenDialog, ScreenWidgetChooser, type WidgetKind } from "./ScreenInspector";
+import { previewTiles } from "./ScreenThumbnail";
+import { ScreenLibrary, type SavedScreen, type ScreenCatalog, type ScreenSummary } from "./ScreenLibrary";
+import { ScreenSettings, type ScreenSettingsSection } from "./ScreenSettings";
 import { FloatingSurface } from "./FloatingSurface";
 import { ScreenCardMenu } from "./ScreenCardMenu";
 import { changeScreenCardKind, decodeScreenCards, duplicateScreenCard, encodeScreenCards, isCardTextTarget, isScreenCardClipboard, maxCardClipboardSize } from "./screen-card-clipboard";
@@ -15,6 +17,7 @@ import { ScreenPresets } from "./ScreenPresets";
 import { emptyScreen, type ScreenContent } from "./screen-presets";
 import "./projection-screens.css";
 import "./screen-bento.css";
+import "./screen-studio.css";
 
 type CardSurface =
   | { kind: "style"; id: string; anchor: HTMLElement }
@@ -22,8 +25,6 @@ type CardSurface =
 
 type CardClipboard = { text: string; at: number };
 
-type SavedScreen = ScreenContent & { id: string; revision: number; updated_at: string };
-type ScreenSummary = Omit<SavedScreen, "widgets"> & { widgetCount: number; preview: PreviewTile[] };
 function summarize({ widgets, ...screen }: SavedScreen): ScreenSummary {
   return { ...screen, widgetCount: widgets.length, preview: previewTiles(widgets) };
 }
@@ -57,9 +58,11 @@ export function ProjectionScreens() {
   const admin = document.body.dataset.toolAdmin === "1";
   const stage = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
+  const settingsTrigger = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState("");
   const [fitSize, setFitSize] = useState({ width: 0, height: 0 });
-  const [screens, setScreens] = useState<ScreenSummary[]>([]);
+  const [catalog, setCatalog] = useState<ScreenCatalog>({ screens: [], folders: [] });
+  const [folderId, setFolderId] = useState<string | null>(null);
   const [selected, setSelected] = useState<SavedScreen | null>(null);
   const [draft, setDraft] = useState<ScreenContent>(() => admin ? emptyScreen : readVisitorScreen());
   const current = useRef(draft);
@@ -74,8 +77,8 @@ export function ProjectionScreens() {
   const clipboard = useRef<CardClipboard | null>(null);
   const clipboardChannel = useRef<BroadcastChannel | null>(null);
   const clipboardScope = new URL("./", location.href).href + (admin ? "admin" : "visitor");
-  const [panel, setPanel] = useState<"widgets" | "appearance">("widgets");
-  const [panelOpen, setPanelOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<ScreenSettingsSection>("ambiance");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [templateCandidate, setTemplateCandidate] = useState<ScreenContent | null>(null);
   const [chooser, setChooser] = useState<AddPosition | null>(null);
@@ -214,7 +217,8 @@ export function ProjectionScreens() {
     current.current = screen;
     setSelected(screen);
     setDraft(screen);
-    closeInspector();
+    resetEditorControls();
+    closeTemplates();
     setRetiring("");
     setConversionUndo(null);
     setLayoutUndo(null);
@@ -233,10 +237,10 @@ export function ProjectionScreens() {
     async function init() {
       try {
         const { csrf } = await api<{ csrf: string }>("session", undefined, {}, controller.signal);
-        const { screens } = await api<{ screens: ScreenSummary[] }>("screen_list", undefined, {}, controller.signal);
+        const catalog = await api<ScreenCatalog>("screen_list", undefined, {}, controller.signal);
         if (!alive) return;
         setCsrf(csrf);
-        setScreens(screens);
+        setCatalog(catalog);
         setReady(true);
       } catch (reason) {
         if (alive) setError((reason as Error).message);
@@ -247,6 +251,18 @@ export function ProjectionScreens() {
     void init();
     return () => { alive = false; controller.abort(); };
   }, [admin]);
+
+  async function refreshCatalog() {
+    try {
+      const next = await api<ScreenCatalog>("screen_list");
+      setCatalog(next);
+      setFolderId((id) => next.folders.some((folder) => folder.id === id) ? id : null);
+    } catch (reason) { setError((reason as Error).message); }
+  }
+
+  function updateSummary(screen: ScreenSummary) {
+    setCatalog((data) => ({ ...data, screens: data.screens.map((item) => item.id === screen.id ? screen : item) }));
+  }
 
   const hasSessionWidget = draft.widgets.some(widget => widget.kind === "sessions");
   useEffect(() => {
@@ -286,10 +302,10 @@ export function ProjectionScreens() {
             ...snapshot, id: previous.id, revision: previous.revision,
           });
           // Keep the text being typed intact when applying the new server revision.
-          const acknowledged = { ...snapshot, id: screen.id, revision: screen.revision, updated_at: screen.updated_at };
+          const acknowledged = { ...snapshot, id: screen.id, revision: screen.revision, updated_at: screen.updated_at, folderId: screen.folderId };
           saved.current = acknowledged;
           setSelected(acknowledged);
-          setScreens(items => items.map(item => item.id === screen.id ? summarize(screen) : item));
+          updateSummary(summarize(screen));
           if (current.current === snapshot) {
             current.current = acknowledged;
             setDraft(acknowledged);
@@ -338,7 +354,7 @@ export function ProjectionScreens() {
   async function create(content: ScreenContent, saveOriginal = true) {
     if (!admin) {
       change(content);
-      closeInspector();
+      resetEditorControls();
       closeTemplates();
       window.scrollTo(0,0);
       return;
@@ -348,10 +364,16 @@ export function ProjectionScreens() {
     try {
       if (saveOriginal && !await save()) return;
       const { name, theme, columns, widgets, appearance, fitProjection } = content;
-      const { screen } = await api<{ screen: SavedScreen }>("screen_save", { name, theme, columns, widgets, appearance, fitProjection });
-      setScreens(items => [summarize(screen), ...items]);
+      const destination = library ? folderId : saved.current?.folderId;
+      const { screen } = await api<{ screen: SavedScreen }>("screen_save", {
+        name, theme, columns, widgets, appearance, fitProjection, folderId: destination,
+      });
+      setCatalog((data) => ({ ...data, screens: [summarize(screen), ...data.screens] }));
       openScreen(screen);
-    } catch (reason) { setError((reason as Error).message); }
+    } catch (reason) {
+      setError((reason as Error).message);
+      if (library && reason instanceof ApiError && reason.code === "not_found") void refreshCatalog();
+    }
     finally { setBusy(false); }
   }
 
@@ -362,12 +384,12 @@ export function ProjectionScreens() {
       if (!await save() || !saved.current) return;
       const { id, revision } = saved.current;
       await api("screen_delete", { id, revision });
-      setScreens(items => items.filter(item => item.id !== id));
+      setCatalog((data) => ({ ...data, screens: data.screens.filter((item) => item.id !== id) }));
       saved.current = null;
       current.current = emptyScreen;
       setSelected(null);
       setDraft(emptyScreen);
-      closeInspector();
+      resetEditorControls();
       setConfirmDelete(false);
       setLibrary(true);
       setError("");
@@ -382,10 +404,14 @@ export function ProjectionScreens() {
     setCardSurface(null);
   }
 
-  function closeInspector() {
-    setPanelOpen(false);
-    setPanel("widgets");
+  function resetEditorControls() {
+    setSettingsOpen(false);
     deselectCard();
+  }
+
+  function closeSettings() {
+    setSettingsOpen(false);
+    settingsTrigger.current?.focus({ preventScroll: true });
   }
 
   function selectCard(id: string, focus = false, reveal = false) {
@@ -587,7 +613,7 @@ export function ProjectionScreens() {
   }
 
   function removeWidget(id: string) {
-    closeInspector();
+    deselectCard();
     if (retiring) finishRemoving(retiring);
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) finishRemoving(id);
     else setRetiring(id);
@@ -608,7 +634,7 @@ export function ProjectionScreens() {
   async function returnToLibrary() {
     if (retiring) finishRemoving(retiring);
     if (await save()) {
-      closeInspector();
+      resetEditorControls();
       setLibrary(true);
       window.scrollTo(0,0);
       setConfirmDelete(false);
@@ -628,7 +654,7 @@ export function ProjectionScreens() {
     if (retiring) finishRemoving(retiring);
     setPresenting(true);
     setWallpaperPaused(false);
-    closeInspector();
+    resetEditorControls();
     void save();
     window.scrollTo(0,0);
     try { await stage.current?.requestFullscreen?.(); } catch { /* The browser-sized projection is already active. */ }
@@ -636,25 +662,29 @@ export function ProjectionScreens() {
 
   const activeTheme = showBoard ? draft.theme : "nuit";
   const appearance = showBoard ? draft.appearance : undefined;
-  const panelTitle = panel === "appearance" ? "Apparence de l’écran" : "Ajouter une carte";
   const canAdd = draft.widgets.length < 16;
   const groupCount = selectedCards.length;
   const surfaceCount = surfaceWidget ? groupCount : 0;
   const canDuplicate = draft.widgets.length + groupCount <= 16;
 
-  const inspectorContents = panel === "appearance"
-    ? <ScreenAppearanceFields theme={draft.theme} appearance={draft.appearance} admin={admin} canCompact={layout.length > 1}
+  const settings = editingBoard && settingsOpen && (
+    <ScreenSettings id="screen-settings" section={settingsSection} onSection={setSettingsSection} sheet={compact}
+        onClose={closeSettings} theme={draft.theme} appearance={draft.appearance} admin={admin}
+        canCompact={layout.length > 1 && !retiring} canArrange={!!layout.length && !retiring}
+        fitProjection={!!draft.fitProjection}
         onTheme={theme => change({ ...current.current, theme, appearance: { ...current.current.appearance, background:undefined,accent:undefined } })}
-        onStyle={value => change({ ...current.current, appearance: value })}
+        onStyle={patch => change({ ...current.current, appearance: { ...current.current.appearance, ...patch } })}
         onBackdrop={patch => {
+          if (!editingBoardRef.current || saved.current?.id !== selected?.id) return;
           const state = current.current;
           change({...state,appearance:{...state.appearance,backdrop:{kind:"solid",...state.appearance?.backdrop,...patch}}});
         }}
-        onCompact={() => writeLayout(compactBento(layout))} />
-    : <WidgetPalette kinds={kinds} admin={admin} disabled={!canAdd} onPick={kind => add(kind)} compact />;
+        onCompact={() => writeLayout(compactBento(layout))} onArrange={adjustLayout}
+        onFit={() => change({ ...current.current, fitProjection: !current.current.fitProjection })} />
+  );
 
   return <main className="projection-screens" ref={stage} data-screen-theme={activeTheme} data-font={appearance?.font || "sans"}
-    style={screenStyle(activeTheme,appearance)} data-projecting={presenting} data-fit={fitted}
+    style={screenStyle(activeTheme,appearance)} data-projecting={presenting} data-fit={fitted} data-editing={editingBoard}
     data-custom-backdrop={!!appearance?.backdrop && appearance.backdrop.kind !== "solid"}
     aria-label="Écrans de projection">
     <ScreenBackdrop theme={activeTheme} appearance={appearance} paused={presenting && wallpaperPaused} />
@@ -680,8 +710,17 @@ export function ProjectionScreens() {
             setExpanded("");
             if (document.fullscreenElement === stage.current) void document.exitFullscreen();
           }}><Pencil size={17} /> Quitter la projection</button>
-        </> : showBoard &&
-          <button type="button" className="screen-primary" onClick={() => void project()}><Maximize size={17} /> Projeter</button>}
+        </> : showBoard && <>
+          <button type="button" className="screen-settings-trigger" ref={settingsTrigger}
+            aria-label="Réglages de l’écran" title="Réglages de l’écran" aria-expanded={settingsOpen}
+            aria-controls={settingsOpen ? "screen-settings" : undefined} onClick={() => {
+              if (settingsOpen) closeSettings();
+              else { deselectCard(); setSettingsOpen(true); }
+            }}>
+            <SlidersHorizontal size={17} aria-hidden="true" /><span>Réglages</span>
+          </button>
+          <button type="button" className="screen-primary" onClick={() => void project()}><Maximize size={17} /> Projeter</button>
+        </>}
       </div>
     </header>
     <div className="screens-inner">
@@ -691,22 +730,24 @@ export function ProjectionScreens() {
           <button type="button" onClick={() => void save()}>Réessayer</button>)}
       </div>}
       {loading && <p role="status">Ouverture de la bibliothèque…</p>}
-      {admin && ready && library && !presenting && <div className="screen-library-page">
-        <h1>Mes écrans</h1>
-        {screens.length > 0 && <div className="screen-library">{screens.map(screen => {
-          return <button type="button" key={screen.id} className="screen-library-card" disabled={busy} onClick={() => void selectScreen(screen.id)}>
-            <ScreenThumbnail tiles={screen.preview} theme={screen.theme} columns={screen.columns} appearance={screen.appearance} />
-            <strong>{screen.name}</strong><small>{screen.widgetCount} carte{screen.widgetCount === 1 ? "" : "s"}</small>
-          </button>;
-        })}</div>}
-        <h2>Nouvel écran</h2>
-        <ScreenPresets admin busy={busy} onPick={content => void create(content)} />
-      </div>}
+      {admin && ready && library && !presenting && <ScreenLibrary {...catalog} folderId={folderId} busy={busy}
+        onFolder={setFolderId} onOpen={(id) => void selectScreen(id)} onCreate={() => setTemplatesOpen(true)}
+        onSavedFolder={(folder) => setCatalog((data) => ({
+          ...data, folders: [...data.folders.filter((item) => item.id !== folder.id), folder],
+        }))}
+        onDeletedFolder={(id) => {
+          setCatalog((data) => ({
+            folders: data.folders.filter((folder) => folder.id !== id),
+            screens: data.screens.map((screen) => screen.folderId === id ? { ...screen, folderId: undefined } : screen),
+          }));
+          if (folderId === id) setFolderId(null);
+        }}
+        onMoved={updateSummary} onRefresh={() => void refreshCatalog()} />}
       {showBoard && <>
         {presenting ? <h1 className="screen-projection-heading">{draft.name.trim() || emptyScreen.name}</h1> :
           <div className="screen-board-heading">
             <label><span className="screen-sr-only">Nom de l’écran</span><input maxLength={100} value={draft.name} placeholder={emptyScreen.name}
-              onChange={event => change({ ...draft, name: event.target.value })} /></label>
+              onChange={event => change({ ...current.current, name: event.target.value })} /></label>
             <p className="screen-saved" role="status">{localError ? "Stockage local indisponible" : error ? "Modifications à enregistrer" :
               dirty ? "Enregistrement…" : <><Check size={16} /> {admin ? "Enregistré" : "Sur cet appareil"}</>}</p>
           </div>}
@@ -715,7 +756,7 @@ export function ProjectionScreens() {
           <button disabled={busy} onClick={() => void remove()}>Supprimer l’écran</button>
           <button onClick={() => setConfirmDelete(false)}>Annuler</button>
         </div>}
-        <div className="screen-editor-layout" data-has-inspector={!presenting && !compact}>
+        <div className="screen-editor-layout" data-has-inspector={editingBoard && settingsOpen && !compact}>
           <div className="screen-canvas" ref={canvas}>
             {!presenting && <div className="screen-canvas-bar">
               {groupCount > 1 ? <div className="screen-group-actions" data-bento-selection>
@@ -725,9 +766,6 @@ export function ProjectionScreens() {
                 <button type="button" aria-label="Désélectionner les cartes" title="Désélectionner les cartes" onClick={deselectCard}><X size={17} /></button>
               </div> : <div><LayoutDashboard size={16} aria-hidden="true" /><strong>Grille Bento</strong></div>}
               <div className="screen-canvas-actions">
-                {compact && <button type="button" aria-label="Apparence de l’écran" onClick={() => {
-                  deselectCard(); setPanel("appearance"); setPanelOpen(true);
-                }}><Palette size={17} /></button>}
                 {!admin && <button type="button" aria-label="Modèles d’écran" title="Modèles d’écran"
                   onClick={() => setTemplatesOpen(true)}><LayoutTemplate size={17} /></button>}
                 {admin && <>
@@ -750,22 +788,12 @@ export function ProjectionScreens() {
                 else if (conversionUndo) undoConversion(conversionUndo);
               }}><Undo2 size={15} /> Annuler</button>}
             </div>}
-            <ScreenBento key={selected?.id || "visitor"} layout={fittedLayout} widgets={draft.widgets} classes={classes} appearance={draft.appearance} theme={draft.theme}
+            <div className="screen-canvas-scroll"><ScreenBento key={selected?.id || "visitor"} layout={fittedLayout} widgets={draft.widgets} classes={classes} appearance={draft.appearance} theme={draft.theme}
               stacked={stacked && !fitted} presenting={presenting} fitted={fitted} activeWidget={activeWidget} selectedCards={selectedCards} retiring={retiring}
               canAdd={canAdd} onLayout={writeLayout} onSelect={selectCard} onToggleSelection={toggleCardSelection} onStyle={openCardStyle}
-              onContext={openCardMenu} onRemove={removeWidget} onExpand={setExpanded} onWidgetChange={changeWidget} onAdd={setChooser} />
+              onContext={openCardMenu} onRemove={removeWidget} onExpand={setExpanded} onWidgetChange={changeWidget} onAdd={setChooser} /></div>
           </div>
-          {!presenting && !compact &&
-            <aside className="screen-inspector" aria-label="Réglages du tableau de bord">
-              <div className="screen-inspector-tabs">
-                <button type="button" aria-pressed={panel === "widgets"} onClick={closeInspector}><Plus size={16} /> Cartes</button>
-                <button type="button" aria-pressed={panel === "appearance"} onClick={() => {
-                  setPanel("appearance"); deselectCard();
-                }}><Palette size={16} /> Apparence</button>
-              </div>
-              {inspectorContents}
-              {!canAdd && panel === "widgets" && <p className="screen-placeholder">Cet écran contient déjà 16 cartes.</p>}
-            </aside>}
+          {!compact && settings}
         </div>
         {editingBoard && cardSurface?.kind === "style" && surfaceWidget && layout[surfaceIndex] &&
           <FloatingSurface key={`style-${surfaceWidget.id}`} anchor={cardSurface.anchor} onClose={closeCardSurface}
@@ -795,26 +823,25 @@ export function ProjectionScreens() {
             <WidgetDisplay widget={expandedWidget} classes={classes} presenting onChange={changeWidget} />
           </div>
         </ScreenDialog>}
-        {!presenting && compact && panelOpen && !chooser && <ScreenDialog title={panelTitle} sheet onClose={closeInspector}>
-          {inspectorContents}
-        </ScreenDialog>}
-        {!presenting && templatesOpen && <ScreenDialog title="Modèles d’écran" onClose={closeTemplates}>
-          {templateCandidate ? <div className="screen-template-confirm">
-            <p>Remplacer cet écran par « {templateCandidate.name} » ?</p>
-            <div className="screen-fields-inline">
-              <button type="button" onClick={() => setTemplateCandidate(null)}>Revenir aux modèles</button>
-              <button type="button" className="screen-primary" onClick={() => void create(templateCandidate)}>Appliquer ce modèle</button>
-            </div>
-          </div> : <ScreenPresets admin={false} onPick={content => {
-            if (draft.widgets.length || draft.appearance || draft.name !== emptyScreen.name) setTemplateCandidate(content);
-            else void create(content);
-          }} />}
-        </ScreenDialog>}
+        {compact && settings}
         {!presenting && chooser && <ScreenDialog title={chooser.slot ? "Ajouter à cet emplacement" : "Ajouter une carte"} anchor={chooser.anchor}
           onClose={() => setChooser(null)}>
           <ScreenWidgetChooser kinds={kinds} admin={admin} onPick={kind => add(kind, chooser)} />
         </ScreenDialog>}
       </>}
+      {!presenting && templatesOpen && <ScreenDialog className="screen-template-dialog" title="Modèles d’écran" onClose={closeTemplates}>
+        {admin && !!error && <p className="screen-alert" role="alert">{error}</p>}
+        {templateCandidate ? <div className="screen-template-confirm">
+          <p>Remplacer cet écran par « {templateCandidate.name} » ?</p>
+          <div className="screen-fields-inline">
+            <button type="button" onClick={() => setTemplateCandidate(null)}>Revenir aux modèles</button>
+            <button type="button" className="screen-primary" onClick={() => void create(templateCandidate)}>Appliquer ce modèle</button>
+          </div>
+        </div> : <ScreenPresets admin={admin} busy={busy} onPick={content => {
+          if (!admin && (draft.widgets.length || draft.appearance || draft.name !== emptyScreen.name)) setTemplateCandidate(content);
+          else void create(content);
+        }} />}
+      </ScreenDialog>}
     </div>
   </main>;
 }

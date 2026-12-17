@@ -35,7 +35,13 @@ const original = {
     { id: crypto.randomUUID(), text: "Déposer le fichier", checked: true },
   ],
   grid: { x: 2, y: 1, w: 6, h: 3 },
-  appearance: { background: "#174941", font: "quicksand", textSize: "large" },
+  appearance: {
+    background: "#174941",
+    font: "quicksand",
+    textSize: "large",
+    material: "solid",
+    opaque: { opacity: 0, blur: 18 },
+  },
 } satisfies ScreenWidget;
 const copy = duplicateScreenCard(original);
 assert.ok(copy.kind === "list");

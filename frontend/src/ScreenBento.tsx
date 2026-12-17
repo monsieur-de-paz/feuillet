@@ -413,14 +413,16 @@ export function ScreenBento({
         for (const element of drag.elements) element.style.translate = glide;
       }
     }
-    const root = document.scrollingElement;
-    if (!root || drag.point.y < 0 || drag.point.y > innerHeight) return;
-    const edge = 70;
+    const root = grid.current.closest(".screen-canvas-scroll");
+    if (!root) return;
+    const { top, bottom } = root.getBoundingClientRect();
+    if (drag.point.y < top || drag.point.y > bottom) return;
+    const edge = Math.min(70, (bottom - top) / 4);
     const speed =
-      drag.point.y < edge
-        ? -(edge - drag.point.y) / 5
-        : drag.point.y > innerHeight - edge
-          ? (edge - innerHeight + drag.point.y) / 5
+      drag.point.y < top + edge
+        ? (drag.point.y - top - edge) / 5
+        : drag.point.y > bottom - edge
+          ? (drag.point.y - bottom + edge) / 5
           : 0;
     if (speed) {
       const oldTop = root.scrollTop;

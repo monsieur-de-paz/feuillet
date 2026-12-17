@@ -3,8 +3,8 @@ import { makeWidget, widgetKinds, type ScreenWidget } from "./ScreenWidgets";
 import { newScreenListItem } from "./ScreenList";
 import {
   glassControls,
+  opaqueControls,
   screenFonts,
-  type GlassControl,
 } from "./screen-appearance";
 import { safeVideoPlayback } from "./ExternalEmbed";
 
@@ -26,6 +26,25 @@ const isFile = (value: unknown) =>
   typeof value === "string" && (!value || key.test(value));
 const isAlignment = (value: unknown) =>
   value === undefined || ["start", "center", "end"].includes(String(value));
+
+function validMaterialSettings(
+  value: unknown,
+  controls: Readonly<Record<string, { max: number }>>,
+) {
+  return (
+    value === undefined ||
+    (!!value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      Object.entries(value).every(
+        ([key, amount]) =>
+          Object.hasOwn(controls, key) &&
+          Number.isInteger(amount) &&
+          amount >= 0 &&
+          amount <= controls[key].max,
+      ))
+  );
+}
 
 export function isCardTextTarget(target: EventTarget | null): boolean {
   return (
@@ -130,17 +149,8 @@ function readCard(widget: ScreenWidget): ScreenWidget | null {
   )
     return null;
   if (
-    appearance?.glass !== undefined &&
-    (!appearance.glass ||
-      typeof appearance.glass !== "object" ||
-      Array.isArray(appearance.glass) ||
-      Object.entries(appearance.glass).some(
-        ([key, value]) =>
-          !Object.hasOwn(glassControls, key) ||
-          !Number.isInteger(value) ||
-          value < 0 ||
-          value > glassControls[key as GlassControl].max,
-      ))
+    !validMaterialSettings(appearance?.glass, glassControls) ||
+    !validMaterialSettings(appearance?.opaque, opaqueControls)
   )
     return null;
   if (!validateContent(widget)) return null;

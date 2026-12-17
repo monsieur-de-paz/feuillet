@@ -34,7 +34,10 @@ class ProjectionScreens(unittest.TestCase):
         self.expect(self.guest.api('screen_list'), 401)
         self.expect(self.guest.api('screen_counts'), 401)
         self.expect(self.guest.api('screen_save', {}), 401)
+        self.expect(self.guest.api('screen_folder_save', {'name': 'Privé'}), 401)
+        self.expect(self.guest.api('screen_move', {}), 401)
         self.expect(self.admin.api('screen_save', {}, authenticated=False), 403)
+        self.expect(self.admin.api('screen_folder_save', {'name': 'Privé'}, authenticated=False), 403)
 
         self.expect(self.admin.api('pedagogy_toggle', {'enabled': True}))
         classroom = self.expect(self.admin.api('pedagogy_save_class', {
@@ -68,36 +71,61 @@ class ProjectionScreens(unittest.TestCase):
         self.expect(self.guest.api('screen_read', query='&id=' + screen['id']), 401)
         self.expect(self.guest.request('media.php?id=' + image['id']), 404)
         self.assertNotIn('widgets', self.expect(self.admin.api('screen_list'))['screens'][0])
-        updated = self.expect(self.admin.api('screen_save', {**screen, 'name': 'Autre titre'}))['screen']
+
+        self.expect(self.admin.api('screen_folder_save', {'name': 'Préparation', 'icon': 'inconnue'}), 400)
+        folder = self.expect(self.admin.api('screen_folder_save', {
+            'name': 'Préparation', 'description': 'Séances de technologie', 'color': '#34AABE', 'icon': 'class',
+        }), 201)['folder']
+        self.expect(self.admin.api('screen_move', {**screen, 'folderId': str(uuid.uuid4())}), 404)
+        moved = self.expect(self.admin.api('screen_move', {**screen, 'folderId': folder['id']}))['screen']
+        self.assertEqual(moved['folderId'], folder['id'])
+        self.assertNotIn('widgets', moved)
+        folder = self.expect(self.admin.api('screen_folder_save', {**folder, 'name': 'Classe de 4e'}))['folder']
+        self.expect(self.admin.api('screen_folder_delete', {**folder, 'revision': 1}), 409)
+        updated = self.expect(self.admin.api('screen_save', {
+            **screen, 'revision': moved['revision'], 'name': 'Autre titre',
+        }))['screen']
+        self.assertEqual(updated['folderId'], folder['id'], 'A save from an old editor preserves the folder.')
         self.expect(self.admin.api('screen_save', screen), 409)
         self.expect(self.admin.api('screen_delete', screen), 409)
         archive = self.expect(self.admin.api('export'))
         restored = self.expect(self.admin.upload('import', 'backup.zip', archive, 'application/zip'))
         self.assertEqual(restored['projection_screens'], 1)
-        listing = self.expect(self.admin.api('screen_list'))['screens']
-        copied_id = next(item['id'] for item in listing if item['id'] != screen['id'])
+        catalog = self.expect(self.admin.api('screen_list'))
+        copied_id = next(item['id'] for item in catalog['screens'] if item['id'] != screen['id'])
         copied = self.expect(self.admin.api('screen_read', query='&id=' + copied_id))['screen']
+        restored_folder = next(item for item in catalog['folders'] if item['id'] == copied['folderId'])
+        self.assertNotEqual(copied['folderId'], folder['id'])
+        self.assertEqual({key: restored_folder[key] for key in ('name', 'color', 'icon', 'description')},
+                         {'name': 'Classe de 4e', 'color': '#34aabe', 'icon': 'class', 'description': 'Séances de technologie'})
         self.assertNotEqual(copied['widgets'][1]['file'], image['id'])
         self.assertEqual(copied['appearance']['backdrop']['imageId'],copied['widgets'][1]['file'])
         self.assertEqual(copied['appearance']['backdrop']['colors'],first['appearance']['backdrop']['colors'])
         self.assertNotEqual(copied['widgets'][2]['classId'], classroom['id'])
         self.assertEqual(copied['widgets'][0]['text'], '  Consigne\nDeuxième ligne')
+        self.expect(self.admin.api('screen_folder_delete', folder))
+        unfiled = self.expect(self.admin.api('screen_read', query='&id=' + screen['id']))['screen']
+        self.assertNotIn('folderId', unfiled)
+        self.assertEqual(unfiled['revision'], updated['revision'])
+        self.assertEqual(unfiled['widgets'], updated['widgets'])
         self.expect(self.admin.api('screen_delete', updated))
         self.expect(self.admin.api('screen_read', query='&id=' + screen['id']), 404)
 
     def test_animated_backdrop_and_card_glass_survive_reload(self):
         card={'id':str(uuid.uuid4()),'kind':'clock',
-              'appearance':{'material':'opaque-other','glass':{'opacity':18,'bend':171,'blur':-3,'unknown':34}}}
+              'appearance':{'material':'opaque-other','glass':{'opacity':18,'bend':171,'blur':-3,'unknown':34},
+                            'opaque':{'opacity':0,'blur':47,'bend':10}}}
         screen=self.expect(self.admin.api('screen_save',{
             'name':'Reflets de test','theme':'saphir',
-            'appearance':{'material':'glass','glass':{'opacity':41,'dispersion':300,'shine':51},
+            'appearance':{'material':'glass','glass':{'opacity':41,'dispersion':300,'shine':51},'opaque':{'opacity':66,'blur':14},
                 'backdrop':{'kind':'animated','motion':'reflets','pace':115,'grain':18,'colors':['#9012a3','#2264ff']}},
             'widgets':[card],
         }),201)['screen']
         self.assertEqual(screen['theme'],'saphir')
         self.assertEqual(screen['appearance']['glass'],{'opacity':41,'dispersion':200,'shine':51})
         self.assertEqual(screen['appearance']['backdrop'],{'kind':'animated','motion':'reflets','pace':100,'grain':18,'colors':['#9012a3','#2264ff']})
-        self.assertEqual(screen['widgets'][0]['appearance'],{'glass':{'opacity':18,'bend':171,'blur':0}})
+        self.assertEqual(screen['appearance']['opaque'],{'opacity':66,'blur':14})
+        self.assertEqual(screen['widgets'][0]['appearance'],{'glass':{'opacity':18,'bend':171,'blur':0},'opaque':{'opacity':0,'blur':32}})
         self.assertEqual(self.expect(self.admin.api('screen_read',query='&id='+screen['id']))['screen'],screen)
         updated=self.expect(self.admin.api('screen_save',{**screen,'appearance':{
             'material':'solid','backdrop':{'kind':'animated','motion':'<svg onload=alert(1)>','pace':0}

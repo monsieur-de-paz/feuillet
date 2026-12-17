@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 0.60.0 — 2026-12-18
+
+- Les réglages des dashboards se trouvent dans un panneau à défilement indépendant du Bento. Les rubriques Ambiance, Fond, Cartes et Grille restent accessibles sur ordinateur et sur mobile.
+- Le fond des cartes opaques a ses propres réglages d’opacité et de flou, pour l’ensemble de l’écran ou par carte.
+- Dans « Mes écrans », les dossiers personnalisables regroupent les dashboards par nom, couleur et icône. Les dossiers et le classement des écrans sont inclus dans les sauvegardes.
+
 ## 0.59.0 — 2026-12-17
 
 - Le panneau Apparence propose dix nouvelles ambiances de couleurs pour les tableaux de bord.
