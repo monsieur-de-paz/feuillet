@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Check, Copy, LayoutDashboard, Maximize, Palette, Pencil, Plus, Presentation, Trash2, Undo2, WandSparkles } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, Scan, Copy, LayoutDashboard, Maximize, Palette, Pencil, Plus, Presentation, Trash2, Undo2, WandSparkles } from "lucide-react";
 import { api, ApiError, setCsrf } from "./types";
-import { makeWidget, widgetKinds, widgetSizeHint, widgetTypes, type ClassCount, type ScreenWidget } from "./ScreenWidgets";
+import { makeWidget, widgetKinds, widgetSizeHint, widgetTypes, WidgetDisplay, type ClassCount, type ScreenWidget } from "./ScreenWidgets";
 import { ScreenBento, type AddPosition } from "./ScreenBento";
-import { automaticBento, bentoFromWidgets, compactBento, insertBento, moveBento, reorderBento, sameBento, snapBento, type BentoTile } from "./bento-layout";
-import { paletteFor, screenStyle, type ScreenAppearance, type ScreenTheme } from "./screen-appearance";
+import { automaticBento, bentoFromWidgets, compactBento, fitBento, insertBento, moveBento, reorderBento, sameBento, snapBento, type BentoTile } from "./bento-layout";
+import { screenStyle, type ScreenAppearance, type ScreenTheme } from "./screen-appearance";
 import { ScreenAddButton, ScreenAppearanceFields, ScreenCardFields, ScreenDialog, ScreenWidgetChooser, WidgetPalette, type WidgetKind } from "./ScreenInspector";
+import { ScreenThumbnail, previewTiles, type PreviewTile } from "./ScreenThumbnail";
 import "./projection-screens.css";
 import "./screen-bento.css";
 
-type ScreenContent = { name: string; theme: ScreenTheme; appearance?: ScreenAppearance; columns: 1 | 2; widgets: ScreenWidget[] };
+type ScreenContent = { name: string; theme: ScreenTheme; appearance?: ScreenAppearance; columns: 1 | 2; fitProjection?: boolean; widgets: ScreenWidget[] };
 type SavedScreen = ScreenContent & { id: string; revision: number; updated_at: string };
-type ScreenSummary = Omit<SavedScreen, "widgets"> & { widgetCount: number };
+type ScreenSummary = Omit<SavedScreen, "widgets"> & { widgetCount: number; preview: PreviewTile[] };
 function summarize({ widgets, ...screen }: SavedScreen): ScreenSummary {
-  return { ...screen, widgetCount: widgets.length };
+  return { ...screen, widgetCount: widgets.length, preview: previewTiles(widgets) };
 }
 const visitorKey = "feuillet.visitor-projection-screen";
 const emptyScreen: ScreenContent = { name: "Écran sans titre", theme: "nuit", columns: 2, widgets: [] };
@@ -74,6 +75,9 @@ function readVisitorScreen(): ScreenContent {
 export function ProjectionScreens() {
   const admin = document.body.dataset.toolAdmin === "1";
   const stage = useRef<HTMLElement>(null);
+  const canvas = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState("");
+  const [fitSize, setFitSize] = useState({ width: 0, height: 0 });
   const [screens, setScreens] = useState<ScreenSummary[]>([]);
   const [selected, setSelected] = useState<SavedScreen | null>(null);
   const [draft, setDraft] = useState<ScreenContent>(() => admin ? emptyScreen : readVisitorScreen());
@@ -101,6 +105,24 @@ export function ProjectionScreens() {
   const [ready, setReady] = useState(!admin);
   const dirty = admin && !!selected && draft !== selected;
   const layout = useMemo(() => bentoFromWidgets(draft.widgets, draft.columns), [draft.widgets,draft.columns]);
+  const fitted = presenting && !!draft.fitProjection;
+  const fittedLayout = useMemo(() => {
+    if (!fitted) return layout;
+    const ordered = layout.map(tile => draft.widgets.find(widget => widget.id === tile.id)!);
+    return fitBento(layout, ordered.map(widgetSizeHint), fitSize.width, fitSize.height);
+  }, [fitted, layout, draft.widgets, fitSize]);
+  const expandedWidget = draft.widgets.find(widget => widget.id === expanded);
+
+  useEffect(() => {
+    if (!fitted || !canvas.current) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      setFitSize(previous => previous.width === width && previous.height === height ? previous : { width, height });
+    });
+    observer.observe(canvas.current);
+    return () => observer.disconnect();
+  }, [fitted]);
+
   const editingWidget = draft.widgets.find(widget => widget.id === activeWidget);
   const activeIndex = layout.findIndex(tile => tile.id === activeWidget);
   const kinds = widgetKinds.filter(kind => admin || widgetTypes[kind].local);
@@ -231,8 +253,8 @@ export function ProjectionScreens() {
     setBusy(true);
     try {
       if (saveOriginal && !await save()) return;
-      const { name, theme, columns, widgets, appearance } = content;
-      const { screen } = await api<{ screen: SavedScreen }>("screen_save", { name, theme, columns, widgets, appearance });
+      const { name, theme, columns, widgets, appearance, fitProjection } = content;
+      const { screen } = await api<{ screen: SavedScreen }>("screen_save", { name, theme, columns, widgets, appearance, fitProjection });
       setScreens(items => [summarize(screen), ...items]);
       openScreen(screen);
     } catch (reason) { setError((reason as Error).message); }
@@ -348,7 +370,7 @@ export function ProjectionScreens() {
 
   useEffect(() => {
     if (!presenting) return;
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setPresenting(false); };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape" && !stage.current?.querySelector("dialog[open]")) setPresenting(false); };
     const mode = () => { if (!document.fullscreenElement) setPresenting(false); };
     document.addEventListener("keydown", escape);
     document.addEventListener("fullscreenchange", mode);
@@ -384,7 +406,7 @@ export function ProjectionScreens() {
       : <WidgetPalette kinds={kinds} admin={admin} disabled={!canAdd} onPick={kind => add(kind)} compact />;
 
   return <main className="projection-screens" ref={stage} data-screen-theme={activeTheme} data-font={appearance?.font || "sans"}
-    style={screenStyle(activeTheme,appearance)} data-projecting={presenting} aria-label="Écrans de projection">
+    style={screenStyle(activeTheme,appearance)} data-projecting={presenting} data-fit={fitted} aria-label="Écrans de projection">
     <header className="screens-toolbar">
       {!presenting && (admin && showBoard ?
         <button className="screen-back" type="button" onClick={() => void returnToLibrary()} disabled={busy}>
@@ -393,10 +415,15 @@ export function ProjectionScreens() {
         <a className="screen-back" href={admin ? "index.php?dashboard=1" : "index.php?read=1"}><ArrowLeft size={17} /> Feuillet</a>)}
       {!presenting && <span className="screens-tool-name"><LayoutDashboard size={17} /> Écrans de projection</span>}
       <div className="screen-toolbar-actions">
-        {presenting ? <button className="screen-exit" onClick={() => {
-          setPresenting(false);
-          if (document.fullscreenElement === stage.current) void document.exitFullscreen();
-        }}><Pencil size={17} /> Quitter la projection</button> : showBoard &&
+        {presenting ? <>
+          <button type="button" className="screen-fit-toggle" aria-pressed={fitted}
+            onClick={() => change({ ...current.current, fitProjection: !fitted })}><Scan size={17} /> Adapter à l’écran</button>
+          <button className="screen-exit" onClick={() => {
+            setPresenting(false);
+            setExpanded("");
+            if (document.fullscreenElement === stage.current) void document.exitFullscreen();
+          }}><Pencil size={17} /> Quitter la projection</button>
+        </> : showBoard &&
           <button type="button" className="screen-primary" onClick={() => void project()}><Maximize size={17} /> Projeter</button>}
       </div>
     </header>
@@ -410,12 +437,8 @@ export function ProjectionScreens() {
       {admin && ready && library && !presenting && <div className="screen-library-page">
         <h1>Mes écrans</h1>
         {screens.length > 0 && <div className="screen-library">{screens.map(screen => {
-          const previewPalette = paletteFor(screen.theme,screen.appearance);
           return <button type="button" key={screen.id} className="screen-library-card" disabled={busy} onClick={() => void selectScreen(screen.id)}>
-            <span className="screen-library-thumbnail" aria-hidden="true" style={{ backgroundColor: previewPalette.background, color: previewPalette.accent }}>
-              {Array.from({ length: Math.min(4,Math.max(1,screen.widgetCount)) },(_,i) => <i key={i} style={{ backgroundColor: previewPalette.card }} />)}
-              <ArrowUpRight size={17} />
-            </span>
+            <ScreenThumbnail tiles={screen.preview} theme={screen.theme} columns={screen.columns} appearance={screen.appearance} />
             <strong>{screen.name}</strong><small>{screen.widgetCount} carte{screen.widgetCount === 1 ? "" : "s"}</small>
           </button>;
         })}</div>}
@@ -440,7 +463,7 @@ export function ProjectionScreens() {
           <button onClick={() => setConfirmDelete(false)}>Annuler</button>
         </div>}
         <div className="screen-editor-layout" data-has-inspector={!presenting && !compact}>
-          <div className="screen-canvas">
+          <div className="screen-canvas" ref={canvas}>
             {!presenting && <div className="screen-canvas-bar">
               <div><LayoutDashboard size={16} aria-hidden="true" /><strong>Grille Bento</strong></div>
               <div className="screen-canvas-actions">
@@ -464,9 +487,9 @@ export function ProjectionScreens() {
               <small role="status">{layoutNotice}</small>
               {layoutUndo && <button type="button" onClick={() => writeLayout(layoutUndo)}><Undo2 size={15} /> Annuler</button>}
             </div>}
-            <ScreenBento layout={layout} widgets={draft.widgets} classes={classes} appearance={draft.appearance} theme={draft.theme}
-              stacked={stacked} presenting={presenting} activeWidget={activeWidget} retiring={retiring}
-              canAdd={canAdd} onLayout={writeLayout} onEdit={editWidget} onAdd={setChooser} />
+            <ScreenBento layout={fittedLayout} widgets={draft.widgets} classes={classes} appearance={draft.appearance} theme={draft.theme}
+              stacked={stacked && !fitted} presenting={presenting} fitted={fitted} activeWidget={activeWidget} retiring={retiring}
+              canAdd={canAdd} onLayout={writeLayout} onEdit={editWidget} onRemove={removeWidget} onExpand={setExpanded} onWidgetChange={changeWidget} onAdd={setChooser} />
           </div>
           {!presenting && !compact &&
             <aside className="screen-inspector" aria-label="Réglages du tableau de bord">
@@ -481,6 +504,11 @@ export function ProjectionScreens() {
               {!canAdd && panel === "widgets" && <p className="screen-placeholder">Cet écran contient déjà 16 cartes.</p>}
             </aside>}
         </div>
+        {presenting && expandedWidget && <ScreenDialog title={expandedWidget.title || widgetTypes[expandedWidget.kind].label} onClose={() => setExpanded("")}>
+          <div className="screen-projection-detail">
+            <WidgetDisplay widget={expandedWidget} classes={classes} presenting onChange={changeWidget} />
+          </div>
+        </ScreenDialog>}
         {!presenting && compact && panelOpen && !chooser && <ScreenDialog title={panelTitle} sheet onClose={closeInspector}>
           {inspectorContents}
         </ScreenDialog>}

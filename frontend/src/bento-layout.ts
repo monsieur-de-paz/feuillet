@@ -250,3 +250,48 @@ export function automaticBento(hints: BentoSizeHint[]): BentoTile[] {
   }
   return result;
 }
+
+/** Omit wholly empty rows in a scaled view without touching the saved coordinates. */
+export function withoutEmptyBentoRows(layout: BentoTile[]): BentoTile[] {
+  const rows = Array.from({ length: bentoBottom(layout) }, (_, row) =>
+    layout.some((tile) => row >= tile.y && row < tile.y + tile.h),
+  );
+  let used = 0;
+  const offsets = rows.map((full) => {
+    const offset = used;
+    if (full) used++;
+    return offset;
+  });
+  return layout.map((tile) => ({ ...tile, y: offsets[tile.y] ?? 0 }));
+}
+
+export function fitBento(
+  layout: BentoTile[],
+  hints: BentoSizeHint[],
+  width: number,
+  height: number,
+): BentoTile[] {
+  const original = withoutEmptyBentoRows(layout);
+  if (!width || !height || !layout.length || hints.length !== layout.length)
+    return original;
+  const balanced = automaticBento(hints);
+  const desired = new Map(hints.map((hint) => [hint.id, hint]));
+  const score = (tiles: BentoTile[]) => {
+    const unit = height / Math.max(1, bentoBottom(tiles));
+    return Math.min(
+      ...tiles.map((tile) => {
+        const hint = desired.get(tile.id);
+        const readableHeight = Math.max(100, (hint?.h ?? 3) * 38);
+        const readableWidth = Math.max(128, (hint?.minWidth ?? 4) * 36);
+        return Math.min(
+          (tile.h * unit) / readableHeight,
+          (tile.w * width) / bentoColumns / readableWidth,
+        );
+      }),
+    );
+  };
+  const existing = score(original);
+  return existing < 1 && score(balanced) > existing * 1.12
+    ? balanced
+    : original;
+}

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import {
   automaticBento,
+  fitBento,
+  withoutEmptyBentoRows,
   bentoColumns,
   bentoRows,
   bentoBottom,
@@ -152,3 +154,17 @@ for (const row of groups.values()) {
 console.log(
   "Automatic Bento: rooms allocated by content, full rows, and minimum sizes passed.",
 );
+
+const tall = hints.map((item, index) => ({
+  id: item.id,
+  x: 0,
+  y: index * 11,
+  w: 12,
+  h: item.h,
+}));
+assert(bentoBottom(withoutEmptyBentoRows(tall)) < bentoBottom(tall));
+assert.deepEqual(fitBento(grid, [], 1200, 680), grid);
+const fitted = fitBento(tall, hints, 1280, 520);
+verify(fitted);
+assert.equal(fitted.length, tall.length);
+assert(bentoBottom(fitted) < bentoBottom(withoutEmptyBentoRows(tall)));

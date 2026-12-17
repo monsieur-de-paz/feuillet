@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ArrowUpRight, CalendarDays, Clock3, Code2, Hash, Image, Play, Table2, Type, Upload, Video, X, Plus } from "lucide-react";
+import { ArrowUpRight, CalendarDays, Clock3, Code2, Hash, Image, List, Play, Table2, Type, Upload, Video, X, Plus } from "lucide-react";
 import { api, fileUrl, thumbUrl, uploadLibraryFile, type FileRecord } from "./types";
 import { HtmlFrame, OnlineVideoForm, safeVideoPlayback, type VideoSource } from "./ExternalEmbed";
 import { bentoMaxHeight, type BentoRect, type BentoSizeHint } from "./bento-layout";
+import { ScreenList, ScreenListFields, newScreenListItem, type ListFormat, type ScreenListItem } from "./ScreenList";
 import type { TileAppearance } from "./screen-appearance";
 import type { SearchResult } from "./PageSearch";
 
@@ -11,19 +12,22 @@ const imageShapes = { original: "Originale", circle: "Ronde", app: "Icône d’a
 type ImageShape = keyof typeof imageShapes;
 export type CalendarEntry = { date: string; time: string; label: string };
 export type ContentWidget = WidgetBase & ({ kind: "text"; text: string } | { kind: "table"; rows: string[][] });
+type Alignment = "start" | "center" | "end";
 export type ScreenWidget = ContentWidget | (WidgetBase & (
   { kind: "clock"; seconds: boolean; date: boolean } |
   { kind: "image"; file: string; alt: string; shape?: ImageShape; fit?: "contain" | "cover"; size?: number } |
   { kind: "video"; source: "online" | "file"; file: string; fileName: string; online: VideoSource | null } |
   { kind: "embed"; code: string; auto: boolean } |
   { kind: "agenda"; events: CalendarEntry[] } |
-  { kind: "sessions"; remaining: number; classId: string }
+  { kind: "sessions"; remaining: number; completed?: number; classId: string; alignX?: Alignment; alignY?: Alignment } |
+  { kind: "list"; format: ListFormat; items: ScreenListItem[] }
 ));
-export type ClassCount = { id: string; label: string; school: string; year: number; remaining: number; total: number };
+export type ClassCount = { id: string; label: string; school: string; year: number; remaining: number; completed?: number; total: number };
 
 export const widgetTypes = {
   clock: { label: "Horloge", detail: "Heure et date", icon: Clock3, tone: "mint", w: 6, h: 4, local: true },
   text: { label: "Texte", detail: "Consignes ou annonces", icon: Type, tone: "lilac", w: 6, h: 3, local: true },
+  list: { label: "Liste", detail: "Puces, numéros, lettres ou cases à cocher", icon: List, tone: "mint", w: 6, h: 4, local: true },
   table: { label: "Tableau", detail: "Données en lignes et colonnes", icon: Table2, tone: "blue", w: 8, h: 4, local: true },
   agenda: { label: "Agenda", detail: "Événements et horaires", icon: CalendarDays, tone: "peach", w: 6, h: 4, local: true },
   sessions: { label: "Séances restantes", detail: "Compteur manuel ou par classe", icon: Hash, tone: "yellow", w: 4, h: 3, local: true },
@@ -51,7 +55,8 @@ export function widgetSizeHint(widget: ScreenWidget): BentoSizeHint {
     }
     case "agenda":
       return { ...base, h: Math.min(bentoMaxHeight,Math.max(3, 2 + Math.ceil(widget.events.filter(event => event.label.trim()).length / 2))) };
-    case "sessions": return { ...base, minWidth: 3 };
+    case "list": return { ...base, h: Math.min(bentoMaxHeight, Math.max(3, 2 + Math.ceil(widget.items.filter(item => item.text.trim()).length / 2))) };
+    case "sessions": return { ...base, minWidth: 4 };
     case "video": return widget.source === "online" && widget.online?.portrait
       ? { ...base, w: 4, h: 6, minWidth: 3 } : { ...base, minWidth: 5 };
     case "embed": return { ...base, minWidth: 6 };
@@ -71,7 +76,8 @@ export function makeWidget(kind: ScreenWidget["kind"]): ScreenWidget {
     case "video": return { ...base, kind, source: "online", file: "", fileName: "", online: null };
     case "embed": return { ...base, kind, code: "", auto: true };
     case "agenda": return { ...base, kind, events: [{ date: "", time: "", label: "" }] };
-    case "sessions": return { ...base, kind, remaining: 0, classId: "" };
+    case "list": return { ...base, kind, format: "bullet", items: [newScreenListItem()] };
+    case "sessions": return { ...base, kind, remaining: 0, completed: 0, classId: "", alignX: "center", alignY: "center" };
   }
 }
 
@@ -90,7 +96,9 @@ function WidgetClock({ seconds, date }: { seconds: boolean; date: boolean }) {
 }
 
 const agendaDate = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-export function WidgetDisplay({ widget, classes = [], presenting = false }: { widget: ScreenWidget; classes?: ClassCount[]; presenting?: boolean }) {
+export function WidgetDisplay({ widget, classes = [], presenting = false, onChange }: {
+  widget: ScreenWidget; classes?: ClassCount[]; presenting?: boolean; onChange?: (widget: ScreenWidget) => void;
+}) {
   switch (widget.kind) {
     case "text": return <p className="screen-widget-text">{widget.text || "Consignes à renseigner"}</p>;
     case "table": return <div className="screen-table-wrap"><table aria-label={widget.title || "Tableau"}><thead><tr>
@@ -109,10 +117,20 @@ export function WidgetDisplay({ widget, classes = [], presenting = false }: { wi
     case "video": return <ScreenVideo key={widget.source + widget.file + (widget.online?.src || "")} widget={widget} presenting={presenting} />;
     case "embed": return <ScreenEmbed key={widget.code} code={widget.code} auto={widget.auto} presenting={presenting} title={widget.title} />;
     case "clock": return <WidgetClock seconds={widget.seconds} date={widget.date} />;
+    case "list": return <ScreenList format={widget.format} items={widget.items}
+      onItems={onChange ? items => onChange({ ...widget, items }) : undefined} />;
     case "sessions": {
       const match = classes.find(item => item.id === widget.classId);
-      return <div className="screen-session-count"><strong>{widget.classId ? match?.remaining ?? "—" : widget.remaining}</strong>
-        {widget.classId && <span>{match ? `${match.label} · sur ${match.total} planifiée${match.total === 1 ? "" : "s"}` : "Suivi de classe indisponible"}</span>}
+      const completed = widget.classId ? match ? match.completed ?? match.total - match.remaining : null : widget.completed ?? 0;
+      const remaining = widget.classId ? match?.remaining ?? null : widget.remaining;
+      const total = (completed ?? 0) + (remaining ?? 0);
+      return <div className="screen-session-count" data-align-x={widget.alignX || "center"} data-align-y={widget.alignY || "center"}>
+        <dl>
+          <div><dt>Faites</dt><dd>{completed ?? "—"}</dd></div>
+          <div><dt>Restantes</dt><dd>{remaining ?? "—"}</dd></div>
+        </dl>
+        {total > 0 && <progress aria-label="Progression des séances" value={completed ?? 0} max={total} />}
+        {widget.classId && <span>{match?.label || "Suivi de classe indisponible"}</span>}
       </div>;
     }
     case "agenda": {
@@ -306,6 +324,8 @@ export function WidgetFields({ widget, classes = [], change }: { widget: ScreenW
       </>}
     </>;
     case "embed": return <ScreenEmbedFields widget={widget} change={change} />;
+    case "list": return <ScreenListFields format={widget.format} items={widget.items}
+      onFormat={format => change({ ...widget, format })} onItems={items => change({ ...widget, items })} />;
     case "sessions": return <>
       {(classes.length > 0 || widget.classId) && <label>Source du compteur<select value={widget.classId}
         onChange={event => change({ ...widget, classId: event.target.value })}>
@@ -313,8 +333,20 @@ export function WidgetFields({ widget, classes = [], change }: { widget: ScreenW
         {widget.classId && !classes.some(item => item.id === widget.classId) && <option value={widget.classId}>Classe indisponible</option>}
         {classes.map(item => <option value={item.id} key={item.id}>{[item.label,item.school,item.year].filter(Boolean).join(" · ")}</option>)}
       </select></label>}
-      {!widget.classId && <label>Séances restantes<input type="number" min={0} max={999} value={widget.remaining}
-        onChange={event => change({ ...widget, remaining: Math.max(0, Math.min(999, Math.trunc(Number(event.target.value)))) })} /></label>}
+      {!widget.classId && <div className="screen-control-pair">
+        <label>Séances faites<input type="number" min={0} max={999} value={widget.completed ?? 0}
+          onChange={event => change({ ...widget, completed: Math.max(0, Math.min(999, Math.trunc(Number(event.target.value)))) })} /></label>
+        <label>Séances restantes<input type="number" min={0} max={999} value={widget.remaining}
+          onChange={event => change({ ...widget, remaining: Math.max(0, Math.min(999, Math.trunc(Number(event.target.value)))) })} /></label>
+      </div>}
+      <div className="screen-control-pair">
+        <label>Alignement horizontal<select value={widget.alignX || "center"} onChange={event => change({ ...widget, alignX: event.target.value as Alignment })}>
+          <option value="start">Gauche</option><option value="center">Centre</option><option value="end">Droite</option>
+        </select></label>
+        <label>Alignement vertical<select value={widget.alignY || "center"} onChange={event => change({ ...widget, alignY: event.target.value as Alignment })}>
+          <option value="start">Haut</option><option value="center">Milieu</option><option value="end">Bas</option>
+        </select></label>
+      </div>
     </>;
     case "agenda": {
       const edit = (index: number, patch: Partial<CalendarEntry>) =>

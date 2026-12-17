@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 0.56.0 — 2026-12-17
+
+- En projection, « Adapter à l’écran » cale toute la grille dans la hauteur visible. Une carte peut être agrandie pour lire un contenu long.
+- Les cartes de liste prennent en charge les puces, les numéros, les lettres et les cases à cocher interactives.
+- Les aperçus de « Mes écrans » reprennent la disposition, les couleurs et les contenus principaux du Bento. Le contour des cartes permet de les déplacer et une croix apparaît au survol pour les retirer.
+- Le compteur affiche les séances faites et restantes, avec un réglage d’alignement horizontal et vertical.
+
 ## 0.55.0 — 2026-12-17
 
 - Les écrans de projection adoptent une grille Bento. Les cartes se déplacent et se redimensionnent avec des poignées ou au clavier, et les transitions accompagnent le réagencement. « Disposition auto » ajuste leurs dimensions au contenu et répartit les cartes sur toute la largeur.

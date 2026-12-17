@@ -43,7 +43,7 @@ function projection_screen_widgets(mixed $input): array {
         if(!is_array($widget))fail('Widget invalide.');
         $id=projection_screen_id($widget['id']??null);
         $kind=$widget['kind']??'';
-        if(isset($widgets[$id])||!in_array($kind,['clock','text','table','image','agenda','sessions','video','embed'],true))fail('Widget invalide.');
+        if(isset($widgets[$id])||!in_array($kind,['clock','text','table','image','agenda','sessions','video','embed','list'],true))fail('Widget invalide.');
         $clean=['id'=>$id,'kind'=>$kind,'title'=>str_limit($widget['title']??'',100),'wide'=>($widget['wide']??false)===true];
         if(isset($widget['grid'])){
             $grid=projection_screen_grid($widget['grid'],$occupied);
@@ -98,12 +98,31 @@ function projection_screen_widgets(mixed $input): array {
             if(!is_string($code)||strlen($code)>32000)fail('Le code d’intégration doit faire au maximum 32 Ko.');
             $clean+=['code'=>$code,'auto'=>($widget['auto']??true)===true];
         }
+        if($kind==='list'){
+            $format=$widget['format']??'bullet';
+            $clean['format']=in_array($format,['bullet','number','letter','check'],true)?$format:'bullet';
+            $items=[];
+            foreach(projection_screen_list($widget['items']??[],30) as $entry){
+                if(!is_array($entry))fail('Entrée de liste invalide.');
+                $entryId=projection_screen_id($entry['id']??null);
+                if(isset($items[$entryId]))fail('Deux entrées de liste ont le même identifiant.');
+                $items[$entryId]=['id'=>$entryId,'text'=>str_limit($entry['text']??'',240),'checked'=>($entry['checked']??false)===true];
+            }
+            $clean['items']=array_values($items);
+        }
         if($kind==='sessions'){
-            $remaining=$widget['remaining']??0;
-            if(!is_int($remaining)||$remaining<0||$remaining>999)fail('Le nombre de séances doit être compris entre 0 et 999.');
             $class=$widget['classId']??'';
             if($class!=='')projection_screen_id($class);
-            $clean+=['remaining'=>$remaining,'classId'=>$class];
+            $clean['classId']=$class;
+            foreach(['completed','remaining'] as $name){
+                $count=$widget[$name]??0;
+                if(!is_int($count)||$count<0||$count>999)fail('Le nombre de séances doit être compris entre 0 et 999.');
+                $clean[$name]=$count;
+            }
+            foreach(['alignX','alignY'] as $axis){
+                $align=$widget[$axis]??null;
+                $clean[$axis]=in_array($align,['start','center','end'],true)?$align:'center';
+            }
         }
         if($kind==='agenda'){
             $clean['events']=[];
@@ -132,7 +151,7 @@ function projection_screen_counts(): array {
             $sessions[]=array_replace($session,$class['progress'][$session['id']]??[]);
         }
         $remaining=count(array_filter($sessions,static fn($session)=>$session['status']!=='completed'));
-        $counts[]=['id'=>$class['id'],'label'=>$class['label'],'school'=>$class['school'],'year'=>$class['school_year'],'remaining'=>$remaining,'total'=>count($sessions)];
+        $counts[]=['id'=>$class['id'],'label'=>$class['label'],'school'=>$class['school'],'year'=>$class['school_year'],'remaining'=>$remaining,'completed'=>count($sessions)-$remaining,'total'=>count($sessions)];
     }
     return $counts;
 }
@@ -152,7 +171,22 @@ function projection_screen_record(mixed $id): array {
 }
 
 function projection_screen_summary(array $screen): array {
-    return array_diff_key($screen,['widgets'=>true])+['widgetCount'=>count($screen['widgets'])];
+    $preview=[];
+    foreach($screen['widgets'] as $widget){
+        $sample=match($widget['kind']){
+            'text'=>$widget['text']??'',
+            'list'=>$widget['items'][0]['text']??'',
+            'agenda'=>$widget['events'][0]['label']??'',
+            'video'=>$widget['online']['title']??$widget['fileName']??'',
+            default=>'',
+        };
+        $tile=array_intersect_key($widget,array_flip(['id','kind','title','wide','grid','appearance']));
+        $tile['sample']=str_limit($sample,90);
+        if($widget['kind']==='image')$tile+=array_intersect_key($widget,array_flip(['file','shape','fit','size']));
+        if($widget['kind']==='sessions'&&empty($widget['classId']))$tile+=array_intersect_key($widget,['completed'=>true,'remaining'=>true]);
+        $preview[]=$tile;
+    }
+    return array_diff_key($screen,['widgets'=>true])+['widgetCount'=>count($screen['widgets']),'preview'=>$preview];
 }
 
 function projection_screen_data(array $input): array {
@@ -164,6 +198,7 @@ function projection_screen_data(array $input): array {
         'columns'=>($input['columns']??2)===1?1:2,
         'widgets'=>projection_screen_widgets($input['widgets']??[]),
     ];
+    if(($input['fitProjection']??false)===true)$data['fitProjection']=true;
     if($appearance=projection_screen_appearance($input['appearance']??null))$data['appearance']=$appearance;
     return $data;
 }

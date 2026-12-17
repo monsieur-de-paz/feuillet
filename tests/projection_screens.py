@@ -46,7 +46,7 @@ class ProjectionScreens(unittest.TestCase):
                 'session': {'title': label, 'status': status},
             }))['class']
         classes = self.expect(self.admin.api('screen_counts'))['classes']
-        self.assertEqual([(item['remaining'], item['total']) for item in classes], [(1, 2)])
+        self.assertEqual([(item['completed'], item['remaining'], item['total']) for item in classes], [(1, 1, 2)])
         png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=')
         image = self.expect(self.admin.upload('upload', 'Plan.png', png, 'image/png'))['file']
         self.expect(self.admin.api('screen_save', {'widgets': [widget('table', rows=[['a'], ['b','c']])]}), 400)
@@ -94,7 +94,12 @@ class ProjectionScreens(unittest.TestCase):
         self.expect(self.admin.api('screen_save', {**geometry, 'widgets': [{**image,'grid':dict(x=11,y=0,w=5,h=5)}]}), 400)
         self.expect(self.admin.api('screen_save', {**geometry, 'widgets': [{**video,'online':{'url':'magnet:?xt=unknown'}}]}), 400)
         self.expect(self.admin.api('screen_save', {**geometry, 'widgets': [{**embed,'code':'é'*17000}]}), 400)
-        saved = self.expect(self.admin.api('screen_save', {**geometry, 'widgets':[video,image,embed]}), 201)['screen']
+        item = {'id':str(uuid.uuid4()),'text':'Vérifier la liaison','checked':True}
+        checklist = widget('list', 0, 9, 6, 3, format='check',items=[item],title='Étapes')
+        counter = widget('sessions', 6, 9, 6, 3, completed=3,remaining=7,alignX='end',alignY='start')
+        saved = self.expect(self.admin.api('screen_save', {
+            **geometry, 'fitProjection':True, 'widgets':[video,image,embed,checklist,counter],
+        }), 201)['screen']
         self.assertEqual(saved['appearance'],geometry['appearance'])
         self.assertEqual(saved['widgets'][0]['online']['src'],'https://www.youtube-nocookie.com/embed/M7lc1UVf-VE')
         self.assertEqual(saved['widgets'][1]['grid'],image['grid'])
@@ -103,6 +108,15 @@ class ProjectionScreens(unittest.TestCase):
         self.assertEqual(saved['widgets'][1]['size'],72)
         self.assertEqual(saved['widgets'][2]['code'],code)
         self.assertFalse(saved['widgets'][2]['auto'])
+        self.assertTrue(saved['fitProjection'])
+        self.assertEqual(saved['widgets'][3]['items'],[item])
+        self.assertEqual(saved['widgets'][4]['alignX'],'end')
+        self.assertEqual(saved['widgets'][4]['completed'],3)
+        info = next(record for record in self.expect(self.admin.api('screen_list'))['screens'] if record['id']==saved['id'])
+        self.assertEqual(info['preview'][3]['grid'],checklist['grid'])
+        self.assertEqual(info['preview'][3]['sample'],item['text'])
+        self.assertNotIn('code',info['preview'][2])
+
         archive = self.expect(self.admin.api('export'))
         self.expect(self.admin.upload('import','bento.zip',archive,'application/zip'))
         summaries = self.expect(self.admin.api('screen_list'))['screens']
