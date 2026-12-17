@@ -1,28 +1,63 @@
-import { useEffect, useState } from "react";
-import { CalendarDays, Clock3, Hash, Image, Table2, Type, X, Plus } from "lucide-react";
-import { api, thumbUrl } from "./types";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { ArrowUpRight, CalendarDays, Clock3, Code2, Hash, Image, Play, Table2, Type, Upload, Video, X, Plus } from "lucide-react";
+import { api, fileUrl, thumbUrl, uploadLibraryFile, type FileRecord } from "./types";
+import { HtmlFrame, OnlineVideoForm, safeVideoPlayback, type VideoSource } from "./ExternalEmbed";
+import { bentoMaxHeight, type BentoRect, type BentoSizeHint } from "./bento-layout";
+import type { TileAppearance } from "./screen-appearance";
 import type { SearchResult } from "./PageSearch";
 
-type WidgetBase = { id: string; title: string; wide: boolean };
+type WidgetBase = { id: string; title: string; wide: boolean; grid?: BentoRect; appearance?: TileAppearance };
+const imageShapes = { original: "Originale", circle: "Ronde", app: "Icône d’application", square: "Carrée" } as const;
+type ImageShape = keyof typeof imageShapes;
 export type CalendarEntry = { date: string; time: string; label: string };
 export type ContentWidget = WidgetBase & ({ kind: "text"; text: string } | { kind: "table"; rows: string[][] });
 export type ScreenWidget = ContentWidget | (WidgetBase & (
   { kind: "clock"; seconds: boolean; date: boolean } |
-  { kind: "image"; file: string; alt: string } |
+  { kind: "image"; file: string; alt: string; shape?: ImageShape; fit?: "contain" | "cover"; size?: number } |
+  { kind: "video"; source: "online" | "file"; file: string; fileName: string; online: VideoSource | null } |
+  { kind: "embed"; code: string; auto: boolean } |
   { kind: "agenda"; events: CalendarEntry[] } |
   { kind: "sessions"; remaining: number; classId: string }
 ));
 export type ClassCount = { id: string; label: string; school: string; year: number; remaining: number; total: number };
 
 export const widgetTypes = {
-  clock: { label: "Horloge", icon: Clock3 },
-  text: { label: "Texte", icon: Type },
-  table: { label: "Tableau", icon: Table2 },
-  agenda: { label: "Agenda", icon: CalendarDays },
-  sessions: { label: "Séances restantes", icon: Hash },
-  image: { label: "Image", icon: Image },
+  clock: { label: "Horloge", detail: "Heure et date", icon: Clock3, tone: "mint", w: 6, h: 4, local: true },
+  text: { label: "Texte", detail: "Consignes ou annonces", icon: Type, tone: "lilac", w: 6, h: 3, local: true },
+  table: { label: "Tableau", detail: "Données en lignes et colonnes", icon: Table2, tone: "blue", w: 8, h: 4, local: true },
+  agenda: { label: "Agenda", detail: "Événements et horaires", icon: CalendarDays, tone: "peach", w: 6, h: 4, local: true },
+  sessions: { label: "Séances restantes", detail: "Compteur manuel ou par classe", icon: Hash, tone: "yellow", w: 4, h: 3, local: true },
+  image: { label: "Image", detail: "Bibliothèque et cadrage", icon: Image, tone: "rose", w: 6, h: 4, local: false },
+  video: { label: "Vidéo", detail: "Fichier ou lecteur en ligne", icon: Video, tone: "peach", w: 8, h: 5, local: false },
+  embed: { label: "Intégration HTML", detail: "Code fourni par un site", icon: Code2, tone: "blue", w: 8, h: 5, local: false },
 };
 export const widgetKinds = Object.keys(widgetTypes) as ScreenWidget["kind"][];
+
+export function widgetSizeHint(widget: ScreenWidget): BentoSizeHint {
+  const preferred = widgetTypes[widget.kind];
+  const base = { id: widget.id, w: preferred.w, h: preferred.h, minWidth: 4 };
+  const large = widget.appearance?.textSize === "large";
+  switch (widget.kind) {
+    case "text": {
+      const lines = widget.text.trim().split(/\r?\n/).reduce((total, line) =>
+        total + Math.max(1, Math.ceil(line.length / (large ? 34 : 51))), 0);
+      return { ...base, w: lines > 7 ? 10 : lines > 3 ? 8 : 6,
+        minWidth: lines > 7 ? 8 : 4, h: Math.min(bentoMaxHeight, 2 + Math.ceil(lines / 2)) };
+    }
+    case "table": {
+      const columns = widget.rows[0]?.length ?? 2;
+      return { ...base, w: Math.min(12, Math.max(6, columns * 2 + 1)), minWidth: Math.min(12, Math.max(4, columns * 2)),
+        h: Math.min(bentoMaxHeight, Math.max(3, 2 + Math.ceil(widget.rows.length / 2))) };
+    }
+    case "agenda":
+      return { ...base, h: Math.min(bentoMaxHeight,Math.max(3, 2 + Math.ceil(widget.events.filter(event => event.label.trim()).length / 2))) };
+    case "sessions": return { ...base, minWidth: 3 };
+    case "video": return widget.source === "online" && widget.online?.portrait
+      ? { ...base, w: 4, h: 6, minWidth: 3 } : { ...base, minWidth: 5 };
+    case "embed": return { ...base, minWidth: 6 };
+    default: return base;
+  }
+}
 
 export function makeWidget(kind: ContentWidget["kind"]): ContentWidget;
 export function makeWidget(kind: ScreenWidget["kind"]): ScreenWidget;
@@ -32,7 +67,9 @@ export function makeWidget(kind: ScreenWidget["kind"]): ScreenWidget {
     case "clock": return { ...base, kind, seconds: false, date: true };
     case "text": return { ...base, kind, text: "" };
     case "table": return { ...base, kind, rows: [["", ""], ["", ""]] };
-    case "image": return { ...base, kind, file: "", alt: "" };
+    case "image": return { ...base, kind, file: "", alt: "", shape: "original", size: 100, fit: "contain" };
+    case "video": return { ...base, kind, source: "online", file: "", fileName: "", online: null };
+    case "embed": return { ...base, kind, code: "", auto: true };
     case "agenda": return { ...base, kind, events: [{ date: "", time: "", label: "" }] };
     case "sessions": return { ...base, kind, remaining: 0, classId: "" };
   }
@@ -47,13 +84,13 @@ function WidgetClock({ seconds, date }: { seconds: boolean; date: boolean }) {
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
   }, []);
   return <div className="screen-widget-clock">
-    <time>{new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", second: seconds ? "2-digit" : undefined }).format(now)}</time>
+    <time data-seconds={seconds}>{new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", second: seconds ? "2-digit" : undefined }).format(now)}</time>
     {date && <span>{new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" }).format(now)}</span>}
   </div>;
 }
 
 const agendaDate = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-export function WidgetDisplay({ widget, classes = [] }: { widget: ScreenWidget; classes?: ClassCount[] }) {
+export function WidgetDisplay({ widget, classes = [], presenting = false }: { widget: ScreenWidget; classes?: ClassCount[]; presenting?: boolean }) {
   switch (widget.kind) {
     case "text": return <p className="screen-widget-text">{widget.text || "Consignes à renseigner"}</p>;
     case "table": return <div className="screen-table-wrap"><table aria-label={widget.title || "Tableau"}><thead><tr>
@@ -62,8 +99,15 @@ export function WidgetDisplay({ widget, classes = [] }: { widget: ScreenWidget; 
       {row.map((cell, j) => <td key={j}>{cell || "\u00a0"}</td>)}
     </tr>)}</tbody></table></div>;
     case "image": return widget.file
-      ? <img className="screen-widget-image" src={thumbUrl(widget.file, 1280)} alt={widget.alt} />
+      ? <div className="screen-image-stage">
+          <div className="screen-image-frame" data-shape={widget.shape || "original"}
+            style={{ "--screen-image-size": `${widget.size ?? 100}%`, "--screen-image-ratio": (widget.size ?? 100) / 100 } as CSSProperties}>
+            <img className="screen-widget-image" src={thumbUrl(widget.file, 1280)} data-fit={widget.fit || "contain"} alt={widget.alt} loading="lazy" />
+          </div>
+        </div>
       : <p className="screen-placeholder">Choisis une image dans la bibliothèque.</p>;
+    case "video": return <ScreenVideo key={widget.source + widget.file + (widget.online?.src || "")} widget={widget} presenting={presenting} />;
+    case "embed": return <ScreenEmbed key={widget.code} code={widget.code} auto={widget.auto} presenting={presenting} title={widget.title} />;
     case "clock": return <WidgetClock seconds={widget.seconds} date={widget.date} />;
     case "sessions": {
       const match = classes.find(item => item.id === widget.classId);
@@ -84,7 +128,42 @@ export function WidgetDisplay({ widget, classes = [] }: { widget: ScreenWidget; 
   }
 }
 
-function ScreenImagePicker({ selected, onSelect }: { selected: string; onSelect: (id: string) => void }) {
+function ScreenVideo({ widget, presenting }: { widget: Extract<ScreenWidget, { kind: "video" }>; presenting: boolean }) {
+  const [playing, setPlaying] = useState(false);
+  const online = widget.source === "online" ? widget.online : null;
+  const playback = safeVideoPlayback(online?.url, online?.src, online?.kind);
+  const source = widget.source === "file" && widget.file ? fileUrl(widget.file) : playback.src;
+  const player = online?.kind === "player";
+  const title = widget.title || online?.title || (widget.source === "file" ? widget.fileName : "") || "Vidéo";
+  if (!source) return <p className="screen-placeholder">Choisis une vidéo dans les réglages de la carte.</p>;
+  const loaded = playing || presenting && player;
+  return <div className="screen-media-stage" data-portrait={online?.portrait === true}>
+    {!loaded ? <button className="screen-media-trigger" onClick={() => setPlaying(true)}>
+      <span className="screen-play-icon"><Play size={23} fill="currentColor" /></span>
+      <span><strong>{title}</strong><small>{online?.label || "Lire la vidéo"}</small></span>
+    </button> : player ?
+      <iframe title={title} src={source} loading="lazy" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"
+        allow="fullscreen; encrypted-media; picture-in-picture" /> :
+      <video src={source} controls playsInline autoPlay={playing} preload="none" aria-label={title} />}
+    {playback.link && <a className="screen-media-link" href={playback.link.href} target="_blank" rel="noopener noreferrer"
+      title="Ouvrir chez le fournisseur" aria-label={`Ouvrir ${title} chez le fournisseur`}><ArrowUpRight size={16} /></a>}
+  </div>;
+}
+
+function ScreenEmbed({ code, title, auto, presenting }: { code: string; title: string; auto: boolean; presenting: boolean }) {
+  const [visible, setVisible] = useState(false);
+  if (!code.trim()) return <p className="screen-placeholder">Ajoute un code d’intégration dans les réglages de la carte.</p>;
+  return <div className="screen-media-stage">
+    {visible || presenting && auto ? <HtmlFrame code={code} title={title || "Intégration HTML"} /> :
+      <button className="screen-media-trigger" onClick={() => setVisible(true)}>
+        <span className="screen-play-icon"><Code2 size={26} /></span><strong>Afficher l’intégration</strong>
+      </button>}
+  </div>;
+}
+
+function ScreenLibraryPicker({ kind, selected, onSelect }: {
+  kind: "image" | "video"; selected: string; onSelect: (id: string, title: string) => void;
+}) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [status, setStatus] = useState("");
@@ -93,24 +172,83 @@ function ScreenImagePicker({ selected, onSelect }: { selected: string; onSelect:
     const timer = window.setTimeout(async () => {
       setStatus("Recherche…");
       try {
-        const response = await api<{results: SearchResult[]}>("workspace_search", undefined, { q: query.trim(), type: "image" }, controller.signal);
+        const response = await api<{results: SearchResult[]}>("workspace_search", undefined, { q: query.trim(), type: kind }, controller.signal);
         if (!controller.signal.aborted) {
-          const images = response.results.filter(item => item.file_id);
-          setResults(images);
-          setStatus(images.length ? "" : "Aucune image trouvée.");
+          const files = response.results.filter(item => item.file_id);
+          setResults(files);
+          setStatus(files.length ? "" : kind === "image" ? "Aucune image trouvée." : "Aucune vidéo trouvée.");
         }
       } catch {
         if (!controller.signal.aborted) setStatus("Recherche indisponible.");
       }
     }, 180);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [query]);
+  }, [query, kind]);
   return <div className="screen-image-picker">
     <label>Rechercher dans la bibliothèque<input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
     {status && <small role="status">{status}</small>}
     <div>{results.map(item => <button key={item.id} type="button" aria-pressed={item.file_id === selected}
-      onClick={() => onSelect(item.file_id!)}><img alt="" src={thumbUrl(item.file_id!, 96)} loading="lazy" /><span>{item.title}</span></button>)}</div>
+      onClick={() => onSelect(item.file_id!, item.title)}>
+      {kind === "image" ? <img alt="" src={thumbUrl(item.file_id!, 96)} loading="lazy" /> : <Video size={22} aria-hidden="true" />}
+      <span>{item.title}</span>
+    </button>)}</div>
   </div>;
+}
+
+function ScreenUpload({ kind, onFile }: { kind: "image" | "video"; onFile: (file: FileRecord) => void }) {
+  const [progress, setProgress] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  const mounted = useRef(false);
+  const callback = useRef(onFile);
+  callback.current = onFile;
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  async function send(file: File) {
+    setError("");
+    setProgress(0);
+    try {
+      const result = await uploadLibraryFile(file, file.name, value => { if (mounted.current) setProgress(value); });
+      if (!mounted.current) return;
+      if (!result.mime.startsWith(kind + "/")) {
+        setError(kind === "video" ? "Ce fichier ne peut pas être lu comme vidéo." : "Ce fichier ne peut pas être affiché comme image.");
+        return;
+      }
+      callback.current(result);
+    } catch (reason) {
+      if (mounted.current) setError((reason as Error).message);
+    } finally { if (mounted.current) setProgress(null); }
+  }
+  return <div className="screen-upload">
+    <label className="screen-file-button"><Upload size={17} /> Importer depuis l’appareil
+      <input type="file" accept={kind + "/*"} disabled={progress !== null} onChange={event => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (file) void send(file);
+      }} />
+    </label>
+    {progress !== null && <progress aria-label="Envoi du fichier" max={1} value={progress} />}
+    {error && <small role="alert">{error}</small>}
+  </div>;
+}
+
+function ScreenEmbedFields({ widget, change }: {
+  widget: Extract<ScreenWidget, { kind: "embed" }>; change: (widget: ScreenWidget) => void;
+}) {
+  const [error, setError] = useState("");
+  return <>
+    <label>Code d’intégration HTML<textarea rows={6} value={widget.code} maxLength={32000} spellCheck={false}
+      placeholder={'<iframe src="https://…"></iframe>'} onChange={event => {
+        const code = event.target.value;
+        if (new TextEncoder().encode(code).length > 32000) { setError("Le code doit faire au maximum 32 Ko."); return; }
+        setError("");
+        change({ ...widget, code });
+      }} /></label>
+    {error && <small role="alert">{error}</small>}
+    <label className="screen-check"><input type="checkbox" checked={widget.auto}
+      onChange={event => change({ ...widget, auto: event.target.checked })} /> Afficher au lancement de la projection</label>
+  </>;
 }
 
 export function WidgetFields({ widget, classes = [], change }: { widget: ScreenWidget; classes?: ClassCount[]; change: (widget: ScreenWidget) => void }) {
@@ -137,9 +275,37 @@ export function WidgetFields({ widget, classes = [], change }: { widget: ScreenW
       <label className="screen-check"><input type="checkbox" checked={widget.seconds} onChange={event => change({ ...widget, seconds: event.target.checked })} /> Secondes</label>
     </div>;
     case "image": return <>
-      <ScreenImagePicker selected={widget.file} onSelect={file => change({ ...widget, file })} />
+      <ScreenLibraryPicker kind="image" selected={widget.file} onSelect={file => change({ ...widget, file })} />
+      <ScreenUpload kind="image" onFile={file => change({ ...widget, file: file.id })} />
       <label>Description de l’image<input maxLength={160} value={widget.alt} onChange={event => change({ ...widget, alt: event.target.value })} /></label>
+      <div className="screen-control-pair">
+        <label>Forme<select value={widget.shape || "original"} onChange={event => {
+          const shape = event.target.value as ImageShape;
+          change({ ...widget, shape, fit: shape === "original" ? "contain" : "cover" });
+        }}>
+          {Object.entries(imageShapes).map(([id,label]) => <option value={id} key={id}>{label}</option>)}
+        </select></label>
+        <label>Cadrage<select value={widget.fit || "contain"} onChange={event => change({ ...widget, fit: event.target.value === "cover" ? "cover" : "contain" })}>
+          <option value="contain">Image entière</option><option value="cover">Remplir la forme</option>
+        </select></label>
+      </div>
+      <label><span>Taille de l’image <output>{widget.size ?? 100} %</output></span>
+        <input type="range" min={25} max={100} value={widget.size ?? 100} onChange={event => change({ ...widget, size: Number(event.target.value) })} />
+      </label>
     </>;
+    case "video": return <>
+      <div className="screen-segmented" aria-label="Source de la vidéo">
+        <button type="button" aria-pressed={widget.source === "online"} onClick={() => change({ ...widget, source: "online" })}>Lien web</button>
+        <button type="button" aria-pressed={widget.source === "file"} onClick={() => change({ ...widget, source: "file" })}>Fichier vidéo</button>
+      </div>
+      {widget.source === "online" ? <OnlineVideoForm url={widget.online?.url} onInsert={online => change({ ...widget, online })} /> : <>
+        {widget.fileName && <small>Vidéo choisie · {widget.fileName}</small>}
+        <ScreenLibraryPicker kind="video" selected={widget.file}
+          onSelect={(file,fileName) => change({ ...widget, file, fileName })} />
+        <ScreenUpload kind="video" onFile={file => change({ ...widget, file: file.id, fileName: file.name })} />
+      </>}
+    </>;
+    case "embed": return <ScreenEmbedFields widget={widget} change={change} />;
     case "sessions": return <>
       {(classes.length > 0 || widget.classId) && <label>Source du compteur<select value={widget.classId}
         onChange={event => change({ ...widget, classId: event.target.value })}>

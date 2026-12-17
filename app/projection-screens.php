@@ -13,14 +13,45 @@ function projection_screen_list(mixed $items,int $limit): array {
     return $items;
 }
 
+function projection_screen_appearance(mixed $value,bool $tile=false): array {
+    $value=is_array($value)?$value:[];
+    $appearance=[];
+    foreach($tile?['background']:['background','accent'] as $key){
+        if(is_string($value[$key]??null)&&preg_match('/\A#[a-fA-F0-9]{6}\z/',$value[$key]))$appearance[$key]=strtolower($value[$key]);
+    }
+    $font=$value['font']??null;
+    if(in_array($font,['sans','serif','mono','quicksand','fraunces','nunito','lexend','lora','source-serif'],true))$appearance['font']=$font;
+    if($tile&&in_array($value['textSize']??null,['small','normal','large'],true))$appearance['textSize']=$value['textSize'];
+    return $appearance;
+}
+
+function projection_screen_grid(mixed $grid,array $occupied): array {
+    if(!is_array($grid))fail('Position de carte invalide.');
+    $grid=array_intersect_key($grid,['x'=>true,'y'=>true,'w'=>true,'h'=>true]);
+    foreach(['x','y','w','h'] as $key)if(!is_int($grid[$key]??null))fail('Position de carte invalide.');
+    ['x'=>$x,'y'=>$y,'w'=>$w,'h'=>$h]=$grid;
+    if($x<0||$y<0||$w<3||$w>12||$h<2||$h>8||$x>12-$w||$y>256-$h)fail('La carte dépasse la grille.');
+    foreach($occupied as $tile){
+        if($x<$tile['x']+$tile['w']&&$x+$w>$tile['x']&&$y<$tile['y']+$tile['h']&&$y+$h>$tile['y'])fail('Deux cartes se chevauchent.');
+    }
+    return $grid;
+}
+
 function projection_screen_widgets(mixed $input): array {
-    $widgets=[];
+    $widgets=[];$occupied=[];
     foreach(projection_screen_list($input,16) as $widget){
         if(!is_array($widget))fail('Widget invalide.');
         $id=projection_screen_id($widget['id']??null);
         $kind=$widget['kind']??'';
-        if(isset($widgets[$id])||!in_array($kind,['clock','text','table','image','agenda','sessions'],true))fail('Widget invalide.');
+        if(isset($widgets[$id])||!in_array($kind,['clock','text','table','image','agenda','sessions','video','embed'],true))fail('Widget invalide.');
         $clean=['id'=>$id,'kind'=>$kind,'title'=>str_limit($widget['title']??'',100),'wide'=>($widget['wide']??false)===true];
+        if(isset($widget['grid'])){
+            $grid=projection_screen_grid($widget['grid'],$occupied);
+            $occupied[]=$grid;
+            $clean['grid']=$grid;
+            $clean['wide']=$grid['w']===12;
+        }
+        if($appearance=projection_screen_appearance($widget['appearance']??null,true))$clean['appearance']=$appearance;
         if($kind==='text')$clean['text']=mb_substr(is_string($widget['text']??null)?$widget['text']:'',0,4000);
         if($kind==='clock')$clean+=['seconds'=>($widget['seconds']??false)===true,'date'=>($widget['date']??true)===true];
         if($kind==='table'){
@@ -33,10 +64,39 @@ function projection_screen_widgets(mixed $input): array {
                 $clean['rows'][]=array_map(static fn($cell)=>str_limit($cell,160),$row);
             }
         }
-        if($kind==='image'){
+        if($kind==='image'||$kind==='video'){
             $file=$widget['file']??'';
             if($file!=='')projection_screen_id($file);
-            $clean+=['file'=>$file,'alt'=>str_limit($widget['alt']??'',160)];
+            $clean['file']=$file;
+        }
+        if($kind==='image'){
+            $shape=$widget['shape']??null;
+            $size=is_int($widget['size']??null)?$widget['size']:100;
+            $clean+=[
+                'alt'=>str_limit($widget['alt']??'',160),
+                'shape'=>in_array($shape,['original','circle','app','square'],true)?$shape:'original',
+                'fit'=>($widget['fit']??null)==='cover'?'cover':'contain',
+                'size'=>max(25,min(100,$size)),
+            ];
+        }
+        if($kind==='video'){
+            $online=$widget['online']??null;
+            $video=null;
+            if($online!==null){
+                $video=is_array($online)?video_embed_source($online['url']??null):null;
+                if(!$video)fail('Lien vidéo invalide.');
+                $video['title']=str_limit($online['title']??'',300);
+            }
+            $clean+=[
+                'source'=>($widget['source']??null)==='file'?'file':'online',
+                'fileName'=>str_limit($widget['fileName']??'',240),
+                'online'=>$video,
+            ];
+        }
+        if($kind==='embed'){
+            $code=$widget['code']??'';
+            if(!is_string($code)||strlen($code)>32000)fail('Le code d’intégration doit faire au maximum 32 Ko.');
+            $clean+=['code'=>$code,'auto'=>($widget['auto']??true)===true];
         }
         if($kind==='sessions'){
             $remaining=$widget['remaining']??0;
@@ -97,13 +157,15 @@ function projection_screen_summary(array $screen): array {
 
 function projection_screen_data(array $input): array {
     $theme=$input['theme']??'nuit';
-    if(!in_array($theme,['nuit','papier','lagon'],true))fail('Thème d’écran invalide.');
-    return [
+    if(!in_array($theme,['nuit','papier','lagon','prune','sable'],true))fail('Thème d’écran invalide.');
+    $data=[
         'name'=>str_limit($input['name']??'',100)?:'Écran sans titre',
         'theme'=>$theme,
         'columns'=>($input['columns']??2)===1?1:2,
         'widgets'=>projection_screen_widgets($input['widgets']??[]),
     ];
+    if($appearance=projection_screen_appearance($input['appearance']??null))$data['appearance']=$appearance;
+    return $data;
 }
 
 function projection_screen_insert(array $screen): void {
@@ -118,7 +180,7 @@ function projection_screen_restore(mixed $input,array $fileMap,array $classMap):
         if(!is_array($record))fail('Écran de sauvegarde invalide.');
         $screen=projection_screen_data($record)+['id'=>uuid(),'revision'=>1,'updated_at'=>now()];
         foreach($screen['widgets'] as &$widget){
-            if($widget['kind']==='image')$widget['file']=$fileMap[$widget['file']]??'';
+            if(in_array($widget['kind'],['image','video'],true))$widget['file']=$fileMap[$widget['file']]??'';
             if($widget['kind']==='sessions')$widget['classId']=$classMap[$widget['classId']]??'';
         }
         unset($widget);

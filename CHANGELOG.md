@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 0.55.0 — 2026-12-17
+
+- Les écrans de projection adoptent une grille Bento. Les cartes se déplacent et se redimensionnent avec des poignées ou au clavier, et les transitions accompagnent le réagencement. « Disposition auto » ajuste leurs dimensions au contenu et répartit les cartes sur toute la largeur.
+- Le bouton « + » apparaît dans une zone libre de la grille et ouvre un menu de cartes à insérer à cet emplacement. Le bouton de retour en édition rouvre la bibliothèque des écrans.
+- De nouvelles palettes, des couleurs et polices personnalisables par écran et par carte, et des réglages de forme, de cadrage et de taille des images sont disponibles.
+- Les écrans administrateur acceptent les vidéos de la bibliothèque, l’import depuis l’appareil, les lecteurs web et les intégrations HTML isolées.
+
 ## 0.54.0 — 2026-12-17
 
 - Les écrans de projection associent horloge, consignes, tableaux, images de la bibliothèque, agenda et compteur de séances. Les écrans de l’administration s’enregistrent automatiquement, se retrouvent dans une bibliothèque et sont inclus dans les sauvegardes.

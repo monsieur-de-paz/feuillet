@@ -78,6 +78,41 @@ class ProjectionScreens(unittest.TestCase):
         self.expect(self.admin.api('screen_delete', updated))
         self.expect(self.admin.api('screen_read', query='&id=' + screen['id']), 404)
 
+    def test_widget_geometry_appearance_and_media(self):
+        def widget(kind, x, y, w, h, **fields):
+            return {'id': str(uuid.uuid4()), 'kind': kind, 'grid': dict(x=x,y=y,w=w,h=h), **fields}
+
+        clip = self.expect(self.admin.upload('upload', 'Démo.mp4', b'\x00\x00\x00\x18ftypmp42' + b'\0' * 24, 'video/mp4'))['file']
+        video = widget('video', 0, 0, 7, 5, source='online', file=clip['id'], fileName='Démo.mp4', online={
+            'url': 'https://youtu.be/M7lc1UVf-VE', 'src': 'https://invalid.example/fake-player',
+        })
+        image = widget('image', 7, 0, 5, 5, shape='app', fit='cover', size=72, appearance={'background':'#1a6573','font':'lora','textSize':'large'})
+        code = '<iframe src="https://example.com/"></iframe>'
+        embed = widget('embed', 0, 5, 12, 4, code=code, auto=False)
+        geometry = {'name': 'Bento', 'theme': 'prune', 'appearance': {'background':'#ffffff','accent':'#241860','font':'nunito'}}
+        self.expect(self.admin.api('screen_save', {**geometry, 'widgets': [video, {**image, 'grid':video['grid']}]}), 400)
+        self.expect(self.admin.api('screen_save', {**geometry, 'widgets': [{**image,'grid':dict(x=11,y=0,w=5,h=5)}]}), 400)
+        self.expect(self.admin.api('screen_save', {**geometry, 'widgets': [{**video,'online':{'url':'magnet:?xt=unknown'}}]}), 400)
+        self.expect(self.admin.api('screen_save', {**geometry, 'widgets': [{**embed,'code':'é'*17000}]}), 400)
+        saved = self.expect(self.admin.api('screen_save', {**geometry, 'widgets':[video,image,embed]}), 201)['screen']
+        self.assertEqual(saved['appearance'],geometry['appearance'])
+        self.assertEqual(saved['widgets'][0]['online']['src'],'https://www.youtube-nocookie.com/embed/M7lc1UVf-VE')
+        self.assertEqual(saved['widgets'][1]['grid'],image['grid'])
+        self.assertEqual(saved['widgets'][1]['appearance'],image['appearance'])
+        self.assertEqual(saved['widgets'][1]['shape'],'app')
+        self.assertEqual(saved['widgets'][1]['size'],72)
+        self.assertEqual(saved['widgets'][2]['code'],code)
+        self.assertFalse(saved['widgets'][2]['auto'])
+        archive = self.expect(self.admin.api('export'))
+        self.expect(self.admin.upload('import','bento.zip',archive,'application/zip'))
+        summaries = self.expect(self.admin.api('screen_list'))['screens']
+        copied_id = next(item['id'] for item in summaries if item['name']=='Bento' and item['id']!=saved['id'])
+        copied = self.expect(self.admin.api('screen_read',query='&id='+copied_id))['screen']
+        self.assertNotEqual(copied['widgets'][0]['file'],clip['id'])
+        self.assertEqual(copied['widgets'][0]['online'],saved['widgets'][0]['online'])
+        self.assertEqual(copied['widgets'][1]['grid'],image['grid'])
+        self.assertEqual(copied['widgets'][2]['code'],code)
+
 
 if __name__ == '__main__':
     unittest.main(argv=[__file__, *smoke.REMAINING], verbosity=2)

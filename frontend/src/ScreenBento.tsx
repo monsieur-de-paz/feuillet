@@ -1,0 +1,612 @@
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
+import { Grip, Pencil, Plus, Scaling } from "lucide-react";
+import {
+  bentoBottom,
+  bentoColumns,
+  bentoRows,
+  freeBentoSlot,
+  moveBento,
+  reorderBento,
+  sameBento,
+  snapBento,
+  type BentoRect,
+  type BentoTile,
+} from "./bento-layout";
+import {
+  WidgetDisplay,
+  widgetTypes,
+  type ClassCount,
+  type ScreenWidget,
+} from "./ScreenWidgets";
+import {
+  tileStyle,
+  type ScreenAppearance,
+  type ScreenTheme,
+} from "./screen-appearance";
+
+export type AddPosition = {
+  slot?: BentoRect;
+  anchor?: { x: number; y: number };
+};
+type GestureMode = "move" | "resize";
+type Gesture = {
+  id: string;
+  mode: GestureMode;
+  pointer: number;
+  target: HTMLButtonElement;
+  tile: HTMLElement;
+  base: BentoTile[];
+  item: BentoTile;
+  next: BentoTile[];
+  start: { x: number; y: number };
+  point: { x: number; y: number };
+  stepX: number;
+  stepY: number;
+  centers: number[];
+  last: BentoRect;
+  started: boolean;
+};
+
+function area(tile: BentoRect) {
+  return `${tile.y + 1} / ${tile.x + 1} / span ${tile.h} / span ${tile.w}`;
+}
+
+export function ScreenBento({
+  layout,
+  widgets,
+  theme,
+  appearance,
+  classes,
+  stacked,
+  presenting,
+  activeWidget,
+  retiring,
+  canAdd,
+  onLayout,
+  onEdit,
+  onAdd,
+}: {
+  layout: BentoTile[];
+  widgets: ScreenWidget[];
+  theme: ScreenTheme;
+  appearance?: ScreenAppearance;
+  classes: ClassCount[];
+  stacked: boolean;
+  presenting: boolean;
+  activeWidget: string;
+  retiring: string;
+  canAdd: boolean;
+  onLayout: (layout: BentoTile[]) => void;
+  onEdit: (id: string) => void;
+  onAdd: (position: AddPosition) => void;
+}) {
+  const grid = useRef<HTMLDivElement>(null);
+  const gesture = useRef<Gesture | null>(null);
+  const frame = useRef(0);
+  const animations = useRef(new Map<string, Animation>());
+  type TileBox = Pick<DOMRect, "left" | "top" | "width" | "height">;
+  const before = useRef<Map<string, TileBox> | null>(null);
+  const settled = useRef<{
+    context: string;
+    tiles: Map<string, TileBox>;
+  } | null>(null);
+  const [preview, setPreview] = useState<BentoTile[] | null>(null);
+  const [held, setHeld] = useState("");
+  const [hoverSlot, setHoverSlot] = useState<BentoRect | null>(null);
+  const [notice, setNotice] = useState("");
+  const visible = preview ?? layout;
+  const rows = Math.max(
+    layout.length ? bentoBottom(visible) + (presenting || !canAdd ? 0 : 2) : 4,
+    1,
+  );
+
+  function tileElements() {
+    return Array.from(
+      grid.current?.querySelectorAll<HTMLElement>(":scope > [data-bento-id]") ??
+        [],
+    );
+  }
+
+  function measurements() {
+    const origin = grid.current?.getBoundingClientRect();
+    return new Map(
+      tileElements().map((tile) => {
+        const { left, top, width, height } = tile.getBoundingClientRect();
+        return [
+          tile.dataset.bentoId!,
+          {
+            left: left - (origin?.left ?? 0),
+            top: top - (origin?.top ?? 0),
+            width,
+            height,
+          },
+        ];
+      }),
+    );
+  }
+
+  function capture() {
+    before.current = measurements();
+  }
+
+  const signature = visible
+    .map(({ id, x, y, w, h }) => `${id}:${x},${y},${w},${h}`)
+    .join("|");
+  const rendered =
+    held || preview
+      ? layout.map(
+          (tile) => visible.find((item) => item.id === tile.id) ?? tile,
+        )
+      : visible;
+
+  useLayoutEffect(() => {
+    const context = `${presenting}:${stacked}:${grid.current?.clientWidth}`;
+    const previous =
+      before.current ??
+      (settled.current?.context === context ? settled.current.tiles : null);
+    before.current = null;
+    const ongoing = animations.current;
+    ongoing.forEach((animation) => animation.cancel());
+    ongoing.clear();
+    const boxes = measurements();
+    settled.current = { context, tiles: boxes };
+    if (!previous || matchMedia("(prefers-reduced-motion: reduce)").matches)
+      return;
+    for (const tile of tileElements()) {
+      const id = tile.dataset.bentoId!;
+      const old = previous.get(id);
+      const next = boxes.get(id);
+      if (
+        !old ||
+        !next ||
+        (id === held && gesture.current?.mode === "move") ||
+        !next.width ||
+        !next.height ||
+        !tile.animate
+      )
+        continue;
+      const dx = old.left - next.left,
+        dy = old.top - next.top;
+      const sx = old.width / next.width,
+        sy = old.height / next.height;
+      if (
+        Math.abs(dx) +
+          Math.abs(dy) +
+          Math.abs(sx - 1) * 40 +
+          Math.abs(sy - 1) * 40 <
+        1
+      )
+        continue;
+      const animation = tile.animate(
+        [
+          { transform: `translate(${dx}px,${dy}px) scale(${sx},${sy})` },
+          { transform: "none" },
+        ],
+        {
+          duration: id === held ? 210 : 330,
+          easing: "cubic-bezier(.18,.8,.24,1)",
+        },
+      );
+      ongoing.set(id, animation);
+      animation.onfinish = () => {
+        if (ongoing.get(id) === animation) ongoing.delete(id);
+      };
+    }
+  }, [signature, held, presenting, stacked]);
+
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(frame.current);
+      animations.current.forEach((animation) => animation.cancel());
+    },
+    [],
+  );
+
+  function metrics() {
+    const root = grid.current!;
+    const rect = root.getBoundingClientRect();
+    const css = getComputedStyle(root);
+    const gapX = parseFloat(css.columnGap) || 0;
+    const gapY = parseFloat(css.rowGap) || 0;
+    return {
+      rect,
+      stepX: (rect.width + gapX) / bentoColumns,
+      stepY: (parseFloat(css.gridTemplateRows) || 48) + gapY,
+      gapY,
+    };
+  }
+
+  function start(
+    event: PointerEvent<HTMLButtonElement>,
+    item: BentoTile,
+    mode: GestureMode,
+  ) {
+    if (
+      !event.isPrimary ||
+      event.button !== 0 ||
+      gesture.current ||
+      !grid.current
+    )
+      return;
+    const target = event.currentTarget;
+    const tile = target.closest<HTMLElement>("[data-bento-id]");
+    if (!tile) return;
+    event.preventDefault();
+    target.focus({ preventScroll: true });
+    target.setPointerCapture(event.pointerId);
+    const { rect, stepX, stepY, gapY } = metrics();
+    const centers = tileElements().map((element) => {
+      const box = element.getBoundingClientRect();
+      return box.top + box.height / 2 - rect.top;
+    });
+    gesture.current = {
+      id: item.id,
+      mode,
+      tile,
+      target,
+      base: layout,
+      item,
+      next: layout,
+      pointer: event.pointerId,
+      start: { x: event.clientX - rect.left, y: event.clientY - rect.top },
+      point: { x: event.clientX, y: event.clientY },
+      stepX,
+      stepY: stacked ? (tile.offsetHeight + gapY) / item.h : stepY,
+      centers,
+      last: item,
+      started: false,
+    };
+    setHoverSlot(null);
+  }
+
+  function updateGesture() {
+    frame.current = 0;
+    const drag = gesture.current;
+    if (!drag || !grid.current) return;
+    const rect = grid.current.getBoundingClientRect();
+    const dx = drag.point.x - rect.left - drag.start.x;
+    const dy = drag.point.y - rect.top - drag.start.y;
+    if (!drag.started) {
+      if (Math.hypot(dx, dy) < 4) return;
+      drag.started = true;
+      setHeld(drag.id);
+    }
+    const unitsX = dx / drag.stepX;
+    const unitsY = dy / drag.stepY;
+    if (stacked && drag.mode === "move") {
+      const index = drag.base.findIndex((tile) => tile.id === drag.id);
+      const center = drag.centers[index] + dy;
+      const destination = drag.centers.reduce(
+        (closest, value, i, all) =>
+          Math.abs(value - center) < Math.abs(all[closest] - center)
+            ? i
+            : closest,
+        index,
+      );
+      const next = reorderBento(drag.base, drag.id, destination);
+      if (
+        next.findIndex((tile) => tile.id === drag.id) !==
+        drag.next.findIndex((tile) => tile.id === drag.id)
+      ) {
+        capture();
+        drag.next = next;
+        setPreview(next);
+      }
+    } else {
+      const { item } = drag;
+      const driftLimit = Math.min(
+        bentoRows - item.h,
+        Math.max(0, bentoBottom(drag.base) + 2 - item.h),
+      );
+      const proposed =
+        drag.mode === "move"
+          ? snapBento({
+              ...item,
+              x: item.x + unitsX,
+              y: Math.min(driftLimit, item.y + unitsY),
+            })
+          : snapBento({
+              ...item,
+              w: stacked
+                ? item.w
+                : Math.min(bentoColumns - item.x, item.w + unitsX),
+              h: item.h + unitsY,
+            });
+      if (!sameBento(drag.last, proposed)) {
+        capture();
+        drag.last = proposed;
+        drag.next = moveBento(drag.base, drag.id, proposed);
+        setPreview(drag.next);
+      }
+      if (!stacked && drag.mode === "move") {
+        drag.tile.style.translate = `${Math.max(-24, Math.min(24, dx - (proposed.x - item.x) * drag.stepX))}px ${Math.max(-24, Math.min(24, dy - (proposed.y - item.y) * drag.stepY))}px`;
+      }
+    }
+    const root = document.scrollingElement;
+    if (!root || drag.point.y < 0 || drag.point.y > innerHeight) return;
+    const edge = 70;
+    const speed =
+      drag.point.y < edge
+        ? -(edge - drag.point.y) / 5
+        : drag.point.y > innerHeight - edge
+          ? (edge - innerHeight + drag.point.y) / 5
+          : 0;
+    if (speed) {
+      const oldTop = root.scrollTop;
+      root.scrollTop += speed;
+      if (root.scrollTop !== oldTop)
+        frame.current = requestAnimationFrame(updateGesture);
+    }
+  }
+
+  function pointerMove(event: PointerEvent<HTMLButtonElement>) {
+    const drag = gesture.current;
+    if (!drag || event.pointerId !== drag.pointer) return;
+    drag.point = { x: event.clientX, y: event.clientY };
+    if (!frame.current) frame.current = requestAnimationFrame(updateGesture);
+  }
+
+  function finish(commit: boolean, pointer?: number) {
+    const drag = gesture.current;
+    if (!drag || (pointer !== undefined && drag.pointer !== pointer)) return;
+    cancelAnimationFrame(frame.current);
+    frame.current = 0;
+    if (commit && drag.started) updateGesture();
+    cancelAnimationFrame(frame.current);
+    frame.current = 0;
+    gesture.current = null;
+    if (drag.started) {
+      capture();
+      drag.tile.style.removeProperty("translate");
+      setPreview(null);
+      setHeld("");
+      if (
+        commit &&
+        drag.next.some((tile) => {
+          const old = drag.base.find((item) => item.id === tile.id);
+          return old && !sameBento(tile, old);
+        })
+      ) {
+        onLayout(drag.next);
+        const tile = drag.next.find((item) => item.id === drag.id)!;
+        setNotice(
+          drag.mode === "resize"
+            ? `Largeur ${tile.w} colonnes, hauteur ${tile.h} rangées.`
+            : `Carte déplacée en colonne ${tile.x + 1}, rangée ${tile.y + 1}.`,
+        );
+      }
+    }
+    if (drag.target.hasPointerCapture(drag.pointer))
+      drag.target.releasePointerCapture(drag.pointer);
+  }
+
+  function handleKey(
+    event: KeyboardEvent<HTMLButtonElement>,
+    item: BentoTile,
+    mode: GestureMode,
+  ) {
+    if (event.key === "Escape" && gesture.current) {
+      event.preventDefault();
+      finish(false);
+      return;
+    }
+    const dx =
+      Number(event.key === "ArrowRight") - Number(event.key === "ArrowLeft");
+    const dy =
+      Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp");
+    if ((!dx && !dy) || gesture.current) return;
+    event.preventDefault();
+    if (stacked && mode === "move") {
+      const next = reorderBento(
+        layout,
+        item.id,
+        layout.findIndex((tile) => tile.id === item.id) + (dy || dx),
+      );
+      if (next !== layout) {
+        capture();
+        onLayout(next);
+      }
+      return;
+    }
+    const target =
+      mode === "move"
+        ? { ...item, x: item.x + dx, y: item.y + dy }
+        : {
+            ...item,
+            w: Math.min(bentoColumns - item.x, item.w + dx),
+            h: item.h + dy,
+          };
+    const next = snapBento(target);
+    if (sameBento(item, next)) return;
+    capture();
+    onLayout(moveBento(layout, item.id, next));
+    setNotice(
+      mode === "resize"
+        ? `Largeur ${next.w} colonnes, hauteur ${next.h} rangées.`
+        : `Carte déplacée en colonne ${next.x + 1}, rangée ${next.y + 1}.`,
+    );
+  }
+
+  function seekSlot(event: PointerEvent<HTMLDivElement>) {
+    if (
+      stacked ||
+      presenting ||
+      !canAdd ||
+      gesture.current ||
+      event.pointerType === "touch" ||
+      !grid.current
+    )
+      return;
+    const target = event.target as HTMLElement;
+    if (target.closest(".bento-slot-add")) return;
+    const { rect, stepX, stepY } = metrics();
+    const x = Math.floor((event.clientX - rect.left) / stepX);
+    const y = Math.floor((event.clientY - rect.top) / stepY);
+    const visibleSlot = target.closest("[data-bento-id]")
+      ? null
+      : freeBentoSlot(layout, x, y, rows);
+    setHoverSlot((previous) =>
+      previous && visibleSlot && sameBento(previous, visibleSlot)
+        ? previous
+        : visibleSlot,
+    );
+  }
+
+  function handles(item: BentoTile, mode: GestureMode) {
+    return {
+      onPointerDown: (event: PointerEvent<HTMLButtonElement>) =>
+        start(event, item, mode),
+      onPointerMove: pointerMove,
+      onPointerUp: (event: PointerEvent<HTMLButtonElement>) =>
+        finish(true, event.pointerId),
+      onPointerCancel: (event: PointerEvent<HTMLButtonElement>) =>
+        finish(false, event.pointerId),
+      onLostPointerCapture: (event: PointerEvent<HTMLButtonElement>) =>
+        finish(false, event.pointerId),
+      onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) =>
+        handleKey(event, item, mode),
+    };
+  }
+
+  return (
+    <>
+      <p className="screen-sr-only" id="bento-gesture-help">
+        Utilise les touches fléchées sur la poignée pour déplacer ou
+        redimensionner la carte.
+      </p>
+      <div className="screen-sr-only" role="status">
+        {notice}
+      </div>
+      <div
+        className="screen-bento"
+        ref={grid}
+        data-stacked={stacked}
+        data-gesture={!!held}
+        style={{ "--bento-rows": Math.min(bentoRows, rows) } as CSSProperties}
+        onPointerMove={seekSlot}
+        onPointerLeave={() => setHoverSlot(null)}
+      >
+        {rendered.map((item) => {
+          const widget = widgets.find((data) => data.id === item.id);
+          if (!widget) return null;
+          const { icon: Icon, label, tone } = widgetTypes[widget.kind];
+          const title = widget.title || label;
+          return (
+            <article
+              className="bento-tile"
+              data-bento-id={item.id}
+              data-held={item.id === held}
+              data-kind={widget.kind}
+              data-selected={activeWidget === item.id && !presenting}
+              data-retiring={retiring === item.id}
+              key={item.id}
+              style={
+                {
+                  gridArea: area(item),
+                  order: stacked
+                    ? visible.findIndex((tile) => tile.id === item.id)
+                    : undefined,
+                  "--bento-h": item.h,
+                  ...tileStyle(theme, appearance, widget.appearance),
+                } as CSSProperties
+              }
+            >
+              <div
+                className="bento-card"
+                data-font={widget.appearance?.font || undefined}
+              >
+                <div className="bento-card-head">
+                  {!presenting && (
+                    <button
+                      className="bento-grip"
+                      aria-label={`Déplacer ${title}`}
+                      title="Déplacer la carte"
+                      aria-describedby="bento-gesture-help"
+                      {...handles(item, "move")}
+                    >
+                      <Grip size={19} />
+                    </button>
+                  )}
+                  <span className="bento-card-icon" data-tone={tone}>
+                    <Icon size={16} aria-hidden="true" />
+                  </span>
+                  <h2>{title}</h2>
+                  {!presenting && (
+                    <button
+                      className="bento-edit"
+                      aria-label={`Modifier ${title}`}
+                      title="Modifier la carte"
+                      aria-expanded={activeWidget === item.id}
+                      onClick={() => onEdit(item.id)}
+                    >
+                      <Pencil size={16} />
+                    </button>
+                  )}
+                </div>
+                <div className="bento-card-body">
+                  <WidgetDisplay
+                    widget={widget}
+                    classes={classes}
+                    presenting={presenting}
+                  />
+                </div>
+                {!presenting && (
+                  <button
+                    className="bento-resize"
+                    aria-label={`Redimensionner ${title}`}
+                    title="Redimensionner la carte"
+                    aria-describedby="bento-gesture-help"
+                    {...handles(item, "resize")}
+                  >
+                    <Scaling size={17} />
+                  </button>
+                )}
+              </div>
+            </article>
+          );
+        })}
+        {!presenting && canAdd && !layout.length && (
+          <button className="bento-empty" onClick={() => onAdd({})}>
+            <Plus size={25} /> Ajouter une première carte
+          </button>
+        )}
+        {canAdd && hoverSlot && !presenting && !held && (
+          <div className="bento-slot-add" style={{ gridArea: area(hoverSlot) }}>
+            <button
+              type="button"
+              aria-label="Ajouter une carte ici"
+              onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                onAdd({
+                  slot: hoverSlot,
+                  anchor: {
+                    x: rect.left + rect.width / 2,
+                    y: rect.bottom + 10,
+                  },
+                });
+                setHoverSlot(null);
+              }}
+            >
+              <Plus size={23} />
+            </button>
+          </div>
+        )}
+        {held && !stacked && gesture.current?.mode === "move" && (
+          <div
+            className="bento-drop-marker"
+            aria-hidden="true"
+            style={{ gridArea: area(gesture.current.last) }}
+          />
+        )}
+      </div>
+    </>
+  );
+}

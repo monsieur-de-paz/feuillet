@@ -98,7 +98,7 @@ declare global {
   }
 }
 
-function HtmlFrame({ code, height }: { code: string; height: number }) {
+export function HtmlFrame({ code, height, title = "Intégration externe" }: { code: string; height?: number; title?: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     if (frame.current) return window.FeuilletMountEmbed?.(frame.current, code);
@@ -106,10 +106,10 @@ function HtmlFrame({ code, height }: { code: string; height: number }) {
   return (
     <iframe
       ref={frame}
-      title="Intégration externe"
+      title={title}
       sandbox="allow-scripts allow-forms"
       allow="fullscreen"
-      style={{ height }}
+      style={height === undefined ? undefined : { height }}
     />
   );
 }
@@ -144,6 +144,13 @@ function videoPlayer(link: URL): boolean {
   }
 }
 
+export function safeVideoPlayback(url: unknown, src: unknown, kind: unknown) {
+  const link = httpsLink(url);
+  const player = httpsLink(src);
+  const canPlay = player && (kind === "media" ? player.href === link?.href : videoPlayer(player));
+  return { link, src: canPlay ? player.href : "" };
+}
+
 function ExternalEmbedView({ node, editor, updateAttributes }: NodeViewProps) {
   const isHtml = node.type.name === "htmlEmbed";
   const { code, height, url, src, kind, label, portrait, title } = node.attrs;
@@ -151,13 +158,7 @@ function ExternalEmbedView({ node, editor, updateAttributes }: NodeViewProps) {
     editor.isEditable && (isHtml ? !code : !url),
   );
   const [loaded, setLoaded] = useState(false);
-  const safeUrl = httpsLink(url);
-  const source = httpsLink(src);
-  const safeSrc =
-    source &&
-    (kind === "media" ? source.href === safeUrl?.href : videoPlayer(source))
-      ? source.href
-      : "";
+  const { link: safeUrl, src: safeSrc } = safeVideoPlayback(url, src, kind);
   const [html, setHtml] = useState(code ?? "");
   const [frameHeight, setFrameHeight] = useState(height ?? 450);
   const [error, setError] = useState("");
