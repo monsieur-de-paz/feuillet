@@ -1,51 +1,349 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { Editor } from "@tiptap/core";
-import { Download, X } from "lucide-react";
+import { Columns3, Download, Plus, SlidersHorizontal, X } from "lucide-react";
 import { AppContext, useApp } from "./context";
 import CourseEditor, { type NotesRequest } from "./Editor";
-import { maxMindMapProjectBytes, readMindMapProject, saveMindMapFile } from "./mind-map-project";
+import { saveMindMapFile } from "./mind-map-project";
 import { noteMarkdown } from "./notes-markdown";
-import { type Doc, safeLink } from "./types";
+import { openNotesStorage, type NoteDraft, type NotesWorkspace, type NotesStorage } from "./visitor-notes-draft";
+import { emptyDoc, type Doc, safeLink } from "./types";
 
-const empty: Doc = { type: "doc", content: [{ type: "paragraph" }] };
-const fileLimit = 32 * 1024 * 1024;
-const raster = "image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp";
-const fileTypes = { image: raster, gallery: raster, pdf: "application/pdf,.pdf", audio: "audio/*", video: "video/*", file: "", mapLibrary: ".feuillet-map,.json" } as const;
-type FileKind = keyof typeof fileTypes;
-type NotesPrompt = { kind: Exclude<NotesRequest, "page" | "database">; editor: Editor };
+type SaveState = "opening" | "ready" | "saving" | "saved" | "unavailable" | "conflict";
+const saveMessages: Record<SaveState, string> = {
+  opening: "Ouverture des brouillons…",
+  ready: "Brouillons enregistrés dans ce navigateur",
+  saving: "Enregistrement local…",
+  saved: "Brouillons enregistrés dans ce navigateur",
+  unavailable: "Sauvegarde locale indisponible. Télécharge les notes que tu veux conserver.",
+  conflict: "Un autre onglet du navigateur a enregistré une version plus récente. Télécharge tes modifications avant de recharger.",
+};
 
-function attachmentData(file: File): Promise<string> {
-  const mime = /^(?:image\/(?:png|jpeg|gif|webp|avif|bmp)|audio\/[a-z\d.+-]+|video\/[a-z\d.+-]+|application\/pdf)$/i.test(file.type)
-    ? file.type : "application/octet-stream";
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Une pièce jointe est illisible."));
-    reader.onload = () => {
-      const result = String(reader.result);
-      resolve("data:" + mime + result.slice(result.indexOf(";base64,")));
-    };
-    reader.readAsDataURL(file);
-  });
+function newNote(): NoteDraft {
+  return { id: crypto.randomUUID(), title: "", doc: emptyDoc };
+}
+function blankWorkspace(): NotesWorkspace {
+  const note = newNote();
+  return { tabs: [note], active: note.id, panes: [note.id], split: false };
+}
+function restoreWorkspace(value: NotesWorkspace | null): NotesWorkspace {
+  if (!value || !Array.isArray(value.tabs) || !value.tabs.length) return blankWorkspace();
+  const tabs = value.tabs.filter(note => note && typeof note.id === "string" && typeof note.title === "string" &&
+    /^[a-f0-9-]{36}$/i.test(note.id) && note.doc?.type === "doc" && Array.isArray(note.doc.content));
+  if (!tabs.length) return blankWorkspace();
+  const ids = new Set(tabs.map(tab => tab.id));
+  const active = ids.has(value.active) ? value.active : tabs[0].id;
+  const panes = (Array.isArray(value.panes) ? value.panes : []).filter(id => ids.has(id));
+  return { tabs, active, panes: [...new Set([active, ...panes])].slice(0, 3), split: value.split === true && tabs.length > 1 };
+}
+function noteLabel(note: NoteDraft, index: number) {
+  return note.title.trim() || (index ? `Sans titre ${index + 1}` : "Sans titre");
+}
+
+function withPane(workspace: NotesWorkspace, id: string): string[] {
+  if (workspace.panes.includes(id)) return workspace.panes;
+  if (workspace.panes.length < 3) return [...workspace.panes, id];
+  const active = workspace.panes.indexOf(workspace.active);
+  return workspace.panes.map((pane, index) => index === (active < 0 ? 2 : active) ? id : pane);
 }
 
 export function VisitorNotes() {
+  const [workspace, setWorkspace] = useState(blankWorkspace);
+  const latest = useRef(workspace);
+  const storage = useRef<NotesStorage | null>(null);
+  const revision = useRef(0);
+  const queued = useRef<NotesWorkspace | null>(null);
+  const writing = useRef(false);
+  const statusRef = useRef<SaveState>("opening");
+  const [status, setStatus] = useState<SaveState>("opening");
+  const [download, setDownload] = useState("");
+  const [closing, setClosing] = useState<string | null>(null);
+  const dirty = useRef(new Set<string>());
+  const tabButtons = useRef(new Map<string, HTMLButtonElement>());
+  const closeDialog = useRef<HTMLDialogElement>(null);
+
+  function saveState(next: SaveState) {
+    statusRef.current = next;
+    setStatus(next);
+  }
+  useEffect(() => {
+    let alive = true;
+    const directory = new URL(".", document.baseURI).pathname;
+    void openNotesStorage(directory).then(async connection => {
+      if (!alive) { connection.close(); return; }
+      storage.current = connection;
+      const record = await connection.read();
+      if (!alive) return;
+      revision.current = record.revision;
+      const restored = restoreWorkspace(record.workspace);
+      latest.current = restored;
+      setWorkspace(restored);
+      saveState(record.workspace ? "saved" : "ready");
+    }).catch(() => {
+      if (!alive) return;
+      storage.current?.close();
+      storage.current = null;
+      saveState("unavailable");
+    });
+
+    const shortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        if (!event.repeat && statusRef.current !== "opening") exportNote(latest.current.active);
+      }
+    };
+    const leave = (event: BeforeUnloadEvent) => {
+      const current = statusRef.current;
+      if (current !== "saving" && !(dirty.current.size && (current === "unavailable" || current === "conflict"))) return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("keydown", shortcut, true);
+    window.addEventListener("beforeunload", leave);
+    return () => {
+      alive = false;
+      storage.current?.close();
+      storage.current = null;
+      window.removeEventListener("keydown", shortcut, true);
+      window.removeEventListener("beforeunload", leave);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (closing && !closeDialog.current?.open) closeDialog.current?.showModal();
+  }, [closing]);
+
+  async function persist() {
+    const connection = storage.current;
+    if (!connection) return;
+    writing.current = true;
+    saveState("saving");
+    try {
+      while (queued.current) {
+        const next = queued.current;
+        queued.current = null;
+        const saved = await connection.save(revision.current, next);
+        if (storage.current !== connection) return;
+        if (saved === null) {
+          saveState("conflict");
+          return;
+        }
+        revision.current = saved;
+      }
+      dirty.current.clear();
+      saveState("saved");
+    } catch {
+      if (storage.current === connection) saveState("unavailable");
+    } finally { writing.current = false; }
+  }
+
+  function change(next: NotesWorkspace) {
+    latest.current = next;
+    setWorkspace(next);
+    if (!storage.current || statusRef.current === "conflict") return;
+    queued.current = next;
+    if (!writing.current) void persist();
+  }
+
+  function update(id: string, patch: Partial<NoteDraft>) {
+    const current = latest.current;
+    if (!current.tabs.some(note => note.id === id)) return;
+    dirty.current.add(id);
+    setDownload("");
+    change({ ...current, tabs: current.tabs.map(note => note.id === id ? { ...note, ...patch } : note) });
+  }
+
+  function exportNote(id: string) {
+    const note = latest.current.tabs.find(item => item.id === id);
+    if (!note) return;
+    try {
+      saveMindMapFile(note.title.trim() || "Notes", ".md", noteMarkdown(note.doc), "text/markdown;charset=utf-8");
+      dirty.current.delete(id);
+      setDownload(`Fichier Markdown téléchargé · ${note.title.trim() || "Sans titre"}`);
+    } catch {
+      setDownload("Impossible de télécharger cette note.");
+    }
+  }
+
+  function activate(id: string, scroll = false) {
+    const current = latest.current;
+    if (id !== current.active) {
+      change({ ...current, active: id, panes: current.split ? withPane(current,id) : current.panes });
+    }
+    if (scroll) requestAnimationFrame(() => {
+      tabButtons.current.get(id)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      if (latest.current.split && matchMedia("(max-width: 860px)").matches)
+        document.getElementById(`notes-panel-${id}`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
+  }
+
+  function addNote() {
+    const current = latest.current;
+    const note = newNote();
+    change({ ...current, tabs: [...current.tabs, note], active: note.id,
+      panes: current.split ? withPane(current,note.id) : current.panes });
+    activate(note.id, true);
+    requestAnimationFrame(() => document.getElementById(`notes-title-${note.id}`)?.focus());
+  }
+
+  function requestClose(id: string) {
+    const note = latest.current.tabs.find(item => item.id === id);
+    if (!note) return;
+    if (!note.title.trim() && JSON.stringify(note.doc) === JSON.stringify(emptyDoc)) removeNote(id);
+    else setClosing(id);
+  }
+
+  function removeNote(id: string) {
+    const current = latest.current;
+    const index = current.tabs.findIndex(note => note.id === id);
+    if (index < 0) return;
+    const tabs = current.tabs.filter(note => note.id !== id);
+    dirty.current.delete(id);
+    if (!tabs.length) change(blankWorkspace());
+    else {
+      const active = current.active === id ? tabs[Math.min(index, tabs.length - 1)].id : current.active;
+      const panes = current.panes.filter(pane => pane !== id);
+      if (!panes.includes(active)) {
+        if (panes.length === 3) panes.pop();
+        panes.push(active);
+      }
+      change({ tabs, active, panes, split: current.split && tabs.length > 1 });
+    }
+    setClosing(null);
+    requestAnimationFrame(() => tabButtons.current.get(latest.current.active)?.focus());
+  }
+
+  function toggleSplit() {
+    const current = latest.current;
+    if (current.tabs.length < 2) return;
+    const panes = current.split || current.panes.length > 1 ? withPane(current,current.active) :
+      [current.active, ...current.tabs.filter(note => note.id !== current.active).slice(0, 2).map(note => note.id)];
+    change({ ...current, split: !current.split, panes });
+    if (!current.split) activate(current.active, true);
+  }
+
+  function togglePane(id: string) {
+    const current = latest.current;
+    if (current.panes.includes(id)) {
+      if (current.panes.length <= 1) return;
+      const panes = current.panes.filter(pane => pane !== id);
+      change({ ...current, panes, active: id === current.active ? panes[0] : current.active });
+    } else if (current.panes.length < 3) {
+      change({ ...current, panes: [...current.panes, id] });
+    }
+  }
+
+  function handleTabKeys(event: ReactKeyboardEvent<HTMLButtonElement>, index: number) {
+    const { tabs } = latest.current;
+    const next = event.key === "ArrowRight" ? (index + 1) % tabs.length :
+      event.key === "ArrowLeft" ? (index - 1 + tabs.length) % tabs.length :
+      event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : -1;
+    if (next >= 0) {
+      event.preventDefault();
+      activate(tabs[next].id, true);
+      tabButtons.current.get(tabs[next].id)?.focus({ preventScroll: true });
+    } else if (event.key === "Delete") {
+      event.preventDefault();
+      requestClose(tabs[index].id);
+    }
+  }
+
+  const { tabs, active, panes, split } = workspace;
+  const shown = split ? tabs.filter(note => panes.includes(note.id)) : tabs.filter(note => note.id === active);
+  const paneLayout = split && shown.length > 1;
+  const activeName = noteLabel(tabs.find(note => note.id === active)!, tabs.findIndex(note => note.id === active));
+  return <main className="visitor-notes" aria-label="Prise de notes" data-split={paneLayout}>
+    <header className="notes-toolbar">
+      <div className="notes-toolbar-main">
+        <a href="index.php" className="notes-home">Feuillet</a>
+        <span className="notes-draft-status" role="status" data-state={status}>{saveMessages[status]}</span>
+        <button type="button" className="notes-save" disabled={status === "opening"}
+          onClick={() => exportNote(active)} aria-label={`Enregistrer la note ${activeName}`}
+          title="Télécharger la note active en Markdown (Ctrl ou ⌘ + S)">
+          <Download size={17} aria-hidden="true" /> Enregistrer
+        </button>
+      </div>
+      {status !== "opening" && <div className="notes-tabbar">
+        <div className="notes-tabs" role="tablist" aria-label="Notes ouvertes">
+          {tabs.map((note,index) => {
+            const label = noteLabel(note,index);
+            return <div key={note.id} className="notes-tab-item" role="presentation" data-active={note.id === active}
+              data-pane={split && panes.includes(note.id)}>
+              <button type="button" id={`notes-tab-${note.id}`} role="tab" aria-selected={note.id === active}
+                aria-controls={`notes-panel-${note.id}`} tabIndex={note.id === active ? 0 : -1}
+                title={label} ref={element => { if (element) tabButtons.current.set(note.id,element); else tabButtons.current.delete(note.id); }}
+                onKeyDown={event => handleTabKeys(event,index)} onClick={() => activate(note.id,true)}>
+                {label}
+              </button>
+              <button type="button" className="notes-tab-close" aria-label={`Fermer la note ${label}`} tabIndex={-1}
+                onClick={() => requestClose(note.id)}><X size={14} aria-hidden="true" /></button>
+            </div>;
+          })}
+        </div>
+        <button type="button" className="notes-tool-icon" aria-label="Nouvelle note" title="Nouvelle note" onClick={addNote}>
+          <Plus size={19} aria-hidden="true" />
+        </button>
+        <button type="button" className="notes-tool-icon" aria-label="Afficher les notes côte à côte" title="Afficher les notes côte à côte"
+          aria-pressed={split} disabled={tabs.length < 2} onClick={toggleSplit}>
+          <Columns3 size={18} aria-hidden="true" />
+        </button>
+        {split && <details className="notes-pane-picker">
+          <summary className="notes-tool-icon" aria-label="Choisir les notes affichées" title="Choisir les notes affichées">
+            <SlidersHorizontal size={17} aria-hidden="true" />
+          </summary>
+          <div className="notes-pane-popover">
+            <strong>Notes affichées côte à côte</strong>
+            <small>{panes.length} sur 3</small>
+            {tabs.map((note,index) => <label key={note.id}>
+              <input type="checkbox" checked={panes.includes(note.id)}
+                disabled={panes.includes(note.id) ? panes.length <= 1 : panes.length >= 3}
+                onChange={() => togglePane(note.id)} />
+              <span>{noteLabel(note,index)}</span>
+            </label>)}
+          </div>
+        </details>}
+      </div>}
+    </header>
+    {download && <div className="notes-message" role="status">{download}</div>}
+    {status !== "opening" && tabs.filter(note => !shown.includes(note)).map(note =>
+      <div key={note.id} id={`notes-panel-${note.id}`} role="tabpanel" aria-labelledby={`notes-tab-${note.id}`} hidden />
+    )}
+    {status !== "opening" && <div className="notes-panes" style={paneLayout ? { gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` } : undefined}>
+      {shown.map(note => <NoteSheet key={note.id} note={note}
+        onUpdate={patch => update(note.id,patch)} onActivate={() => activate(note.id)}
+        onNotice={setDownload} selected={note.id === active} />)}
+    </div>}
+    <dialog ref={closeDialog} className="notes-dialog" aria-label="Fermer la note" onClose={() => setClosing(null)}>
+      <div>
+        <header><h2>Fermer cette note ?</h2><button type="button" aria-label="Annuler" onClick={() => closeDialog.current?.close()}><X size={20} aria-hidden="true" /></button></header>
+        <p>Cette action retire le brouillon de ce navigateur.</p>
+        <div className="notes-close-actions">
+          <button type="button" className="notes-save" onClick={() => { if (closing) exportNote(closing); }}>Télécharger la note</button>
+          <button type="button" className="notes-save" onClick={() => {
+            const id = closing;
+            closeDialog.current?.close();
+            if (id) removeNote(id);
+          }}>Fermer la note</button>
+        </div>
+      </div>
+    </dialog>
+  </main>;
+}
+
+type NotesPrompt = { kind: Exclude<NotesRequest, "page" | "database" | "mapLibrary">; editor: Editor };
+
+function NoteSheet({ note, selected, onUpdate, onActivate, onNotice }: {
+  note: NoteDraft;
+  selected: boolean;
+  onUpdate: (patch: Partial<NoteDraft>) => void;
+  onActivate: () => void;
+  onNotice: (message: string) => void;
+}) {
   const base = useApp();
   const [prompt, setPrompt] = useState<NotesPrompt | null>(null);
-  const [notice, setNotice] = useState("");
-  const [error, setError] = useState("");
+  const [promptError, setPromptError] = useState("");
   const [zoom, setZoom] = useState<{ src: string; name: string } | null>(null);
-  const title = useRef<HTMLInputElement>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const zoomDialog = useRef<HTMLDialogElement>(null);
-  const data = useRef(empty);
-  const assets = useRef(new Map<string, File>());
-  const changed = useRef(0);
-  const saved = useRef(0);
-  const saving = useRef(false);
-  const busyFiles = useRef(false);
-  const [busy, setBusy] = useState(false);
-  const [promptError, setPromptError] = useState("");
 
   useEffect(() => {
     if (prompt && !dialog.current?.open) dialog.current?.showModal();
@@ -53,60 +351,6 @@ export function VisitorNotes() {
   useEffect(() => {
     if (zoom) zoomDialog.current?.showModal();
   }, [zoom]);
-  useEffect(() => {
-    const files = assets.current;
-    return () => { files.forEach((_file, url) => URL.revokeObjectURL(url)); files.clear(); };
-  }, []);
-  useEffect(() => {
-    const shortcut = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s") {
-        event.preventDefault();
-        if (!event.repeat) void save();
-      }
-    };
-    const leave = (event: BeforeUnloadEvent) => {
-      if (saved.current === changed.current) return;
-      event.preventDefault();
-      event.returnValue = true;
-    };
-    window.addEventListener("keydown", shortcut, true);
-    window.addEventListener("beforeunload", leave);
-    return () => {
-      window.removeEventListener("keydown", shortcut, true);
-      window.removeEventListener("beforeunload", leave);
-    };
-  }, []);
-
-  function update() {
-    changed.current++;
-    setNotice("");
-    setError("");
-  }
-  async function save() {
-    if (saving.current) return;
-    saving.current = true;
-    setError("");
-    const revision = changed.current;
-    const doc = data.current;
-    const name = title.current?.value.trim() || "Notes";
-    setNotice("Préparation du fichier…");
-    const included = new Set<string>();
-    const scan = (node: Doc) => {
-      if (node.type === "notesAttachment" && assets.current.has(node.attrs?.url)) included.add(node.attrs?.url);
-      node.content?.forEach(scan);
-    };
-    scan(doc);
-    try {
-      const entries: [string, string][] = [];
-      for (const url of included) entries.push([url, await attachmentData(assets.current.get(url)!)]);
-      saveMindMapFile(name, ".md", noteMarkdown(doc, new Map(entries)), "text/markdown;charset=utf-8");
-      saved.current = revision;
-      setNotice(changed.current === revision ? "Fichier Markdown téléchargé." : "Fichier téléchargé. Des modifications sont encore en cours.");
-    } catch (cause) {
-      setNotice("");
-      setError((cause as Error).message);
-    } finally { saving.current = false; }
-  }
 
   function request(kind: NotesRequest, editor: Editor) {
     if (kind === "database") {
@@ -117,109 +361,60 @@ export function VisitorNotes() {
       editor.chain().focus().setHeading({ level: 2 }).run();
       return;
     }
+    if (kind === "mapLibrary") return;
     setPromptError("");
     setPrompt({ kind, editor });
   }
-  function finish(nodes: Doc[]) {
-    if (!prompt || prompt.editor.isDestroyed) return false;
-    const inserted = prompt.editor.chain().insertContent([...nodes, { type: "paragraph" }]).run();
-    if (inserted) {
+
+  function submitLink(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!prompt || prompt.editor.isDestroyed) return;
+    const form = new FormData(event.currentTarget);
+    const target = safeLink(String(form.get("url") || "").trim());
+    const pictures = prompt.kind === "image" || prompt.kind === "gallery";
+    const second = String(form.get("second-url") || "").trim();
+    const other = second ? safeLink(second) : "";
+    if ((pictures && (!target.startsWith("https://") || (second && !other.startsWith("https://")))) ||
+        (!pictures && !/^https?:\/\//i.test(target))) {
+      setPromptError(pictures ? "Indique une adresse HTTPS pour chaque image." : "Indique une adresse web commençant par https:// ou http://.");
+      return;
+    }
+    const label = String(form.get("label") || "").trim();
+    let node: Doc;
+    if (pictures) {
+      const image = (src: string): Doc => ({ type: "image", attrs: { src, alt: label } });
+      node = other ? { type: "columns", content: [target, other].map(url => ({ type: "column", content: [image(url)] })) } : image(target);
+    } else {
+      const title = label || (prompt.kind === "form" ? "Ouvrir le formulaire" : target);
+      node = { type: prompt.kind === "bookmark" ? "bookmark" : "buttonLink", attrs: { title, label: title, href: target, metadataHref: target } };
+    }
+    if (prompt.editor.chain().insertContent([node, { type: "paragraph" }]).run()) {
       dialog.current?.close();
       prompt.editor.commands.focus();
     }
-    return inserted;
-  }
-  function submitLink(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!prompt) return;
-    const form = new FormData(event.currentTarget);
-    const target = safeLink(String(form.get("url") || "").trim());
-    if (!target || !/^https?:\/\//i.test(target)) {
-      setPromptError("Indique une adresse web commençant par https:// ou http://.");
-      return;
-    }
-    const label = String(form.get("label") || "").trim() || (prompt.kind === "form" ? "Ouvrir le formulaire" : target);
-    const type = prompt.kind === "bookmark" ? "bookmark" : "buttonLink";
-    finish([{ type, attrs: { title: label, label, href: target, metadataHref: target } }]);
-  }
-  async function submitFiles(files: File[]) {
-    if (!prompt || busyFiles.current || !files.length) return;
-    setPromptError("");
-    if (prompt.kind === "mapLibrary") {
-      busyFiles.current = true; setBusy(true);
-      try {
-        if (files[0].size > maxMindMapProjectBytes) throw new Error("Ce fichier de carte mentale dépasse 32 Mo.");
-        finish([{ type: "mindMap", attrs: { map: readMindMapProject(await files[0].text()) } }]);
-      } catch (cause) { setPromptError((cause as Error).message); }
-      finally { busyFiles.current = false; setBusy(false); }
-      return;
-    }
-    const existing = [...assets.current.values()].reduce((total, file) => total + file.size, 0);
-    if (existing + files.reduce((total, file) => total + file.size, 0) > fileLimit) {
-      setPromptError("Les fichiers de cette note sont limités à 32 Mo au total.");
-      return;
-    }
-    const parts = files.map(file => {
-      const url = URL.createObjectURL(file);
-      assets.current.set(url, file);
-      return { type: "notesAttachment", attrs: { url, mime: file.type, name: file.name } };
-    });
-    let nodes: Doc[] = parts;
-    if (prompt.kind === "gallery" && parts.length > 1) {
-      nodes = [];
-      for (let index = 0; index < parts.length; index += 2) {
-        const pair = parts.slice(index,index + 2);
-        nodes.push(pair.length === 1 ? pair[0] : { type: "columns", content: pair.map(part => ({ type: "column", content: [part] })) });
-      }
-    }
-    if (!finish(nodes)) {
-      for (const part of parts) {
-        URL.revokeObjectURL(part.attrs.url);
-        assets.current.delete(part.attrs.url);
-      }
-    }
   }
 
-  const fileKind = prompt && Object.hasOwn(fileTypes, prompt.kind) ? prompt.kind as FileKind : null;
-  const linkOnly = !!prompt && !fileKind;
   return <AppContext.Provider value={{
-    ...base, admin: true, localNotes: true, notify: setNotice,
+    ...base, admin: true, localNotes: true, notify: onNotice,
     zoomImage: (src, name) => setZoom({ src, name: name || "Image" }),
   }}>
-    <main className="visitor-notes" aria-label="Prise de notes">
-      <div className="notes-toolbar">
-        <a href="index.php" className="notes-home">Feuillet</a>
-        <input ref={title} aria-label="Nom de la note" placeholder="Sans titre" maxLength={100} onChange={update} />
-        <button type="button" className="notes-save" onClick={() => void save()} title="Télécharger en Markdown (Ctrl ou ⌘ + S)">
-          <Download size={17} aria-hidden="true" /> Enregistrer
-        </button>
-      </div>
-      {(notice || error) && <div className="notes-message" role={error ? "alert" : "status"}>{error || notice}</div>}
-      <div className="notes-sheet">
-        <CourseEditor content={empty} admin notes={request} onRequest={request} onChange={doc => { data.current = doc; update(); }} />
-      </div>
-    </main>
+    <article id={`notes-panel-${note.id}`} role="tabpanel" aria-labelledby={`notes-tab-${note.id}`}
+      className="notes-sheet" data-active={selected} onFocusCapture={onActivate} onPointerDownCapture={onActivate}>
+      <input id={`notes-title-${note.id}`} className="notes-title" aria-label="Nom de la note" placeholder="Sans titre" maxLength={100}
+        value={note.title} onChange={event => onUpdate({ title: event.target.value })} />
+      <CourseEditor content={note.doc} admin notes={request} onRequest={request} onChange={doc => onUpdate({ doc })} />
+    </article>
     <dialog ref={dialog} className="notes-dialog" aria-label="Insérer une ressource" onClose={() => setPrompt(null)}>
       {prompt && <div>
-        <header><h2>{fileKind ? "Ajouter un fichier" : "Ajouter un lien"}</h2><button type="button" aria-label="Fermer" onClick={() => dialog.current?.close()}><X size={20} aria-hidden="true" /></button></header>
-        {fileKind && <>
-          <button type="button" className="small-button" disabled={busy} onClick={() => fileInput.current?.click()}>{busy ? "Lecture…" : fileKind === "gallery" ? "Choisir les images" : "Choisir sur cet appareil"}</button>
-          <input ref={fileInput} hidden aria-label="Choisir le fichier" type="file" accept={fileTypes[fileKind]} multiple={fileKind === "gallery"}
-            onChange={event => { void submitFiles(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = ""; }} />
-        </>}
-        {(linkOnly || fileKind === "image" || fileKind === "video") && <form className="notes-resource-form" onSubmit={event => {
-          if (fileKind === "image") {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            const url = safeLink(String(form.get("url") || "").trim());
-            if (!/^https:\/\//i.test(url)) { setPromptError("Indique l’adresse HTTPS de l’image."); return; }
-            finish([{ type: "image", attrs: { src: url, alt: String(form.get("label") || "") } }]);
-          } else submitLink(event);
-        }}>
+        <header><h2>{prompt.kind === "image" || prompt.kind === "gallery" ? "Ajouter une image en ligne" : "Ajouter un lien"}</h2>
+          <button type="button" aria-label="Fermer" onClick={() => dialog.current?.close()}><X size={20} aria-hidden="true" /></button>
+        </header>
+        <form className="notes-resource-form" onSubmit={submitLink}>
           <label>Adresse web<input autoComplete="url" name="url" type="url" placeholder="https://…" required /></label>
+          {prompt.kind === "gallery" && <label>Adresse de la deuxième image<input autoComplete="url" name="second-url" type="url" placeholder="https://…" /></label>}
           <label>Texte du lien ou description<input name="label" maxLength={200} /></label>
           <button type="submit" className="notes-save">Insérer</button>
-        </form>}
+        </form>
         {promptError && <p role="alert" className="form-error">{promptError}</p>}
       </div>}
     </dialog>

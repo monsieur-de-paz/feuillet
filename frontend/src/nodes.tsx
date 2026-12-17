@@ -313,7 +313,7 @@ function ResizableImageView({
           >
             <AlignRight size={15} />
           </button>
-          <button
+          {!app.localNotes && <button
             title="Remplacer l’image"
             onClick={() =>
               app.chooseImage("image", (file) =>
@@ -334,7 +334,7 @@ function ResizableImageView({
           >
             <RefreshCw size={15} />
             <span>Remplacer</span>
-          </button>
+          </button>}
           <button title="Renommer l’image" onClick={rename}>
             <Pencil size={15} />
             <span>Renommer</span>
@@ -1122,7 +1122,7 @@ function LinkResourceView({
           onClose={() => setIconPicker(false)}
         />
       )}
-      {app.admin && isCard && (
+      {app.admin && !app.localNotes && isCard && (
         <div className="link-preview-status">
           <button
             type="button"
@@ -1138,7 +1138,7 @@ function LinkResourceView({
           {previewMessage && <small role="status">{previewMessage}</small>}
         </div>
       )}
-      {app.admin && isCard && (
+      {app.admin && !app.localNotes && isCard && (
         <button
           type="button"
           className="small-button"
@@ -1254,10 +1254,10 @@ function LinkResourceView({
                 maxLength={2000}
                 onChange={(event) => setDescription(event.target.value)}
               />
-              <small>
+              {!app.localNotes && <small>
                 Le titre, l’icône et l’image sont récupérés automatiquement. Tu
                 peux ensuite les personnaliser.
-              </small>
+              </small>}
             </label>
           )}
           {error && (

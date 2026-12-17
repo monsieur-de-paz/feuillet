@@ -17,9 +17,8 @@ function fencedLiteral(value: string, language = "") {
 const link = (label: unknown, href: string, image = false) => href && href !== "#"
   ? (image ? "!" : "") + "[" + escape(label || href) + "](<" + href.replace(/[<>\s]/g, encodeURIComponent) + ">)"
   : escape(label);
-const raster = /^image\/(?:png|jpeg|gif|webp|avif|bmp)$/;
 
-export function noteMarkdown(doc: Doc, attachments: ReadonlyMap<string, string> = new Map()): string {
+export function noteMarkdown(doc: Doc): string {
   function render(node: Doc): string {
     const attrs = node.attrs ?? {};
     const children = node.content ?? [];
@@ -77,8 +76,6 @@ export function noteMarkdown(doc: Doc, attachments: ReadonlyMap<string, string> 
         return block(link(attrs.label || attrs.title || attrs.buttonLabel, safeLink(attrs.href || attrs.url)));
       case "image":
         return block(link(attrs.alt || "Image", safeLink(attrs.src), true));
-      case "notesAttachment":
-        return block(link(attrs.name, attachments.get(attrs.url) || "", raster.test(attrs.mime)));
       case "mindMap":
         try { return block(mindMapMarkdown(normalizePortableMap(attrs.map)).trim()); } catch { return ""; }
       case "mapBlock":

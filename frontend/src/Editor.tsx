@@ -6,7 +6,6 @@ import {
 } from "./BlockClipboard";
 import { normalizeNotionClipboard } from "./notion-clipboard";
 import { EditorFileDrop } from "./EditorFileDrop";
-import { NotesAttachment } from "./NotesAttachment";
 import { ColoredTableCell, ColoredTableHeader } from "./table-formatting";
 import { TableControls } from "./TableControls";
 import { PinnedTable } from "./table-pinning";
@@ -48,7 +47,7 @@ import {
   TableRow,
 } from "@tiptap/extension-table";
 import Highlight from "@tiptap/extension-highlight";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Bold,
@@ -195,6 +194,7 @@ export default function CourseEditor({
   notes,
 }: Props) {
   const app = useApp();
+  const commandId = useId();
   const pageCompetencies = usePageCompetencies(admin && pedagogyEnabled, app.currentId);
   const [formatMenu, setFormatMenu] = useState<"transform" | "colors" | null>(
     null,
@@ -235,7 +235,6 @@ export default function CourseEditor({
     extensions: [
       BlockSelection,
       BlockMotion,
-      ...(notes ? [NotesAttachment] : []),
       StarterKit.configure({
         link: {
           openOnClick: !admin,
@@ -265,23 +264,17 @@ export default function CourseEditor({
       ColoredTableCell,
       Highlight.configure({ multicolor: true }),
       Callout,
-      PedagogyCompetencies,
       Columns,
       Column,
       Details,
       ToggleHeading,
       MapBlock,
       MindMapBlock,
-      WebVideo,
       HtmlEmbed,
-      PageLink,
       ButtonLink,
       Bookmark,
-      FileBlock,
-      Gallery,
       Quiz,
-      DatabaseEmbed,
-      FormEmbed,
+      ...(notes ? [] : [PedagogyCompetencies, WebVideo, PageLink, FileBlock, Gallery, DatabaseEmbed, FormEmbed]),
     ],
     content: editableDocument(content) as any,
     editable: admin,
@@ -289,7 +282,11 @@ export default function CourseEditor({
     onCreate: ({ editor: ready }) => setMountedEditor(ready),
     editorProps: {
       handlePaste: (view, event) => {
-        if (notes) return false;
+        if (notes) {
+          if (!event.clipboardData?.files.length) return false;
+          event.preventDefault();
+          return true;
+        }
         if (!admin || !event.clipboardData) return false;
         const copied = normalizeNotionClipboard(
           event.clipboardData,
@@ -691,28 +688,28 @@ export default function CourseEditor({
         {
           id: "pdf",
           label: "PDF",
-          description: "Un document à lire et télécharger",
+          description: notes ? "Le lien d’un PDF en ligne" : "Un document à lire et télécharger",
           icon: <FileText />,
           keywords: "pdf fichier document",
         },
         {
           id: "audio",
           label: "Audio",
-          description: "Un lecteur audio",
+          description: notes ? "Le lien d’une piste audio en ligne" : "Un lecteur audio",
           icon: <Music />,
           keywords: "audio son musique",
         },
         {
           id: "video",
           label: "Vidéo",
-          description: "Un fichier ou un lien vidéo sur Internet",
+          description: notes ? "Le lien d’une vidéo en ligne" : "Un fichier ou un lien vidéo sur Internet",
           icon: <Video />,
           keywords: "video film youtube dailymotion tiktok vimeo",
         },
         {
           id: "file",
           label: "Fichier",
-          description: "Une pièce jointe à télécharger",
+          description: notes ? "Le lien d’un fichier en ligne" : "Une pièce jointe à télécharger",
           icon: <Paperclip />,
           keywords: "fichier telecharger document",
         },
@@ -811,14 +808,14 @@ export default function CourseEditor({
       icon: <LayoutGrid />,
       run: (ed) => insertNode(ed, {type: "mindMap", attrs: {map: makeMap()}}),
     },
-    {
+    ...(!notes ? [{
       id: "mind-map-library",
-      label: notes ? "Importer une carte mentale" : "Carte mentale de la bibliothèque",
-      description: notes ? "Choisir un fichier .feuillet-map" : "Insérer une copie d’une carte existante",
+      label: "Carte mentale de la bibliothèque",
+      description: "Insérer une copie d’une carte existante",
       keywords: "carte mentale mindmap réutiliser insérer bibliothèque",
       icon: <LayoutGrid />,
-      run: (ed) => (notes || onRequest)("mapLibrary", ed),
-    },
+      run: (ed: Editor) => onRequest("mapLibrary", ed),
+    }] : []),
     {
       id: "map",
       label: "Lieu / Google Maps",
@@ -834,7 +831,7 @@ export default function CourseEditor({
     {
       id: "gallery",
       label: "Galerie",
-      description: notes ? "Disposer des images côte à côte" : "Une collection de pages en cartes",
+      description: notes ? "Disposer deux images en ligne côte à côte" : "Une collection de pages en cartes",
       keywords: "galerie cartes collection notes ressources",
       icon: <LayoutGrid />,
       run: (ed) => notes ? notes("gallery", ed) :
@@ -944,7 +941,7 @@ export default function CourseEditor({
   useEffect(() => {
     if (menu)
       document
-        .getElementById(`command-${filtered[active]?.id}`)
+        .getElementById(`command-${commandId}-${filtered[active]?.id}`)
         ?.scrollIntoView({ block: "nearest" });
   }, [active, menu?.query]);
   function currentBlock() {
@@ -1762,7 +1759,7 @@ export default function CourseEditor({
             <div className="command-list" role="listbox">
               {filtered.map((command, i) => (
                 <button
-                  id={`command-${command.id}`}
+                  id={`command-${commandId}-${command.id}`}
                   key={command.id}
                   role="option"
                   aria-selected={i === active}

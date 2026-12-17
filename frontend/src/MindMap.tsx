@@ -96,23 +96,27 @@ export function MindMap({
   data,
   onChange,
   portable,
+  allowImport = true,
 }: {
   data: MapData;
   onChange?: (d: MapData) => void;
   portable?: PortableMapActions;
+  allowImport?: boolean;
 }) {
   return data.nodes.length ? (
-    <MindMapCanvas data={data} onChange={onChange} portable={portable} />
+    <MindMapCanvas data={data} onChange={onChange} portable={portable} allowImport={allowImport} />
   ) : (
-    <MindMapStart data={data} onChange={onChange} />
+    <MindMapStart data={data} onChange={onChange} allowImport={allowImport} />
   );
 }
 function MindMapStart({
   data,
   onChange,
+  allowImport,
 }: {
   data: MapData;
   onChange?: (d: MapData) => void;
+  allowImport: boolean;
 }) {
   const [title, setTitle] = useState(data.title || "");
   const [startChoice, setStartChoice] = useState<"blank" | "import" | null>(
@@ -130,7 +134,7 @@ function MindMapStart({
       <span className="mm-start-orbit" aria-hidden="true">
         <GitBranch size={30} />
       </span>
-      {onChange && !startChoice ? (
+      {onChange && allowImport && !startChoice ? (
         <div className="mm-start-choices">
           <span className="mm-eyebrow">Une carte à ton image</span>
           <h3>Comment veux-tu commencer ?</h3>
@@ -165,9 +169,9 @@ function MindMapStart({
             if (title.trim()) onChange(startMap(data, title));
           }}
         >
-          <button type="button" onClick={() => setStartChoice(null)}>
+          {allowImport && <button type="button" onClick={() => setStartChoice(null)}>
             ← Retour au choix
-          </button>
+          </button>}
           <span className="mm-eyebrow">Tout commence par une idée</span>
           <h3>Quel sujet veux-tu explorer ?</h3>
           <p>Le titre de ta carte deviendra sa première idée centrale.</p>
@@ -199,10 +203,12 @@ function MindMapCanvas({
   data,
   onChange,
   portable,
+  allowImport = true,
 }: {
   data: MapData;
   onChange?: (d: MapData) => void;
   portable?: PortableMapActions;
+  allowImport?: boolean;
 }) {
   const [redistributeOpen, setRedistributeOpen] = useState(false);
   const [centreCandidate, setCentreCandidate] = useState("");
@@ -1523,9 +1529,9 @@ function MindMapCanvas({
           )}
           {onChange && (
             <>
-              <button type="button" onClick={() => setImportOpen(true)}>
+              {allowImport && <button type="button" onClick={() => setImportOpen(true)}>
                 Importer MD / TEX
-              </button>
+              </button>}
               {!portable && <button
                 type="button"
                 data-mm-options

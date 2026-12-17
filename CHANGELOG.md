@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 0.53.1 — 2026-12-17
+
+- Le serveur de développement utilise Vite 7.3.8, qui corrige l’avis GHSA-p4f5-76q4-ffq7.
+- Les brouillons de la prise de notes, les onglets ouverts et leur disposition se restaurent après fermeture ou rechargement du navigateur.
+- La prise de notes accepte autant d’onglets que nécessaire. Jusqu’à trois notes peuvent être affichées côte à côte.
+- Les ressources s’ajoutent par lien dans les notes visiteurs. L’atelier de notes ne propose plus d’import de fichiers.
+- Cette version inclut la recherche publique et les fiches de fichiers de la version 0.53.0.
+
 ## 0.53.0 — 2026-12-17
 
 - Le bandeau de lecture publique regroupe les réglages de thème, les outils, l’application et la connexion dans un menu centré. Le lanceur visiteur s’adapte aux petits écrans.
