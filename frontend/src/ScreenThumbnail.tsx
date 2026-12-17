@@ -119,6 +119,7 @@ export function ScreenThumbnail({
             ) : tile.kind === "image" && tile.file ? (
               <img
                 alt=""
+                draggable={false}
                 loading="lazy"
                 src={thumbUrl(tile.file, 96)}
                 data-shape={tile.shape}

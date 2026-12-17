@@ -317,6 +317,18 @@
   opacity:.75;
 }
 .projection-screens .screen-library-card { width:100%; height:100%; padding:11px; gap:6px; }
+.screen-library-card[draggable=true] { cursor:grab; }
+.screen-library-entry[data-dragging=true] { opacity:.5; }
+.screen-folder-entry[data-drop-available=true] .screen-folder-open,
+.projection-screens .screen-library-root-drop[data-drop-available=true] {
+  outline:1px dashed var(--screen-accent);
+  outline-offset:2px;
+}
+.screen-folder-entry[data-drop-over=true] .screen-folder-open,
+.projection-screens .screen-library-root-drop[data-drop-over=true] {
+  outline:2px solid var(--screen-accent);
+  background:color-mix(in srgb,var(--screen-primary) 20%,var(--screen-panel));
+}
 .screen-library-card-title { display:flex; align-items:center; justify-content:space-between; min-width:0; width:100%; gap:7px; }
 .screen-library-card-title svg { flex:none; color:var(--screen-muted); }
 .projection-screens .screen-library-quick {

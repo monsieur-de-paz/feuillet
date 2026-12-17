@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 0.60.1 — 2026-12-18
+
+- Dans « Mes écrans », un dashboard peut être glissé sur un dossier pour le ranger, ou sur « Mes écrans » dans le fil d’Ariane pour le ressortir.
+
 ## 0.60.0 — 2026-12-18
 
 - Les réglages des dashboards se trouvent dans un panneau à défilement indépendant du Bento. Les rubriques Ambiance, Fond, Cartes et Grille restent accessibles sur ordinateur et sur mobile.

@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties, type DragEvent } from "react";
 import {
   ArrowUpRight,
   BookOpen,
@@ -365,6 +365,9 @@ export function ScreenLibrary({
   const [writing, setWriting] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [dragged, setDragged] = useState("");
+  const [dropTarget, setDropTarget] = useState<string | null | undefined>();
+  const dragSource = useRef("");
   const active = folders.find((folder) => folder.id === folderId);
   const edit =
     dialog?.kind === "folder"
@@ -395,9 +398,10 @@ export function ScreenLibrary({
   }
 
   async function editLibrary(operation: () => Promise<string>) {
-    if (writing) return;
+    if (busy || writing) return;
     setWriting(true);
     setError("");
+    setMessage("");
     try {
       setMessage(await operation());
       setDialog(null);
@@ -413,13 +417,69 @@ export function ScreenLibrary({
     }
   }
 
+  function moveScreen(source: ScreenSummary, folderId: string | null) {
+    void editLibrary(async () => {
+      const { screen } = await api<{ screen: ScreenSummary }>("screen_move", {
+        id: source.id,
+        revision: source.revision,
+        folderId,
+      });
+      onMoved(screen);
+      const target = folders.find((folder) => folder.id === screen.folderId);
+      return target
+        ? `Écran déplacé dans « ${target.name} ».`
+        : "Écran déplacé dans « Mes écrans ».";
+    });
+  }
+
+  function endDrag() {
+    dragSource.current = "";
+    setDragged("");
+    setDropTarget(undefined);
+  }
+
+  function dropZone(destination: string | null) {
+    return {
+      "data-drop-available": !!dragged,
+      "data-drop-over": dropTarget === destination,
+      onDragOver(event: DragEvent<HTMLElement>) {
+        if (!dragSource.current || busy || writing || dialog) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        setDropTarget(destination);
+      },
+      onDragLeave(event: DragEvent<HTMLElement>) {
+        const next = event.relatedTarget;
+        if (!(next instanceof Node) || !event.currentTarget.contains(next))
+          setDropTarget((previous) =>
+            previous === destination ? undefined : previous,
+          );
+      },
+      onDrop(event: DragEvent<HTMLElement>) {
+        if (!dragSource.current || busy || writing || dialog) return;
+        event.preventDefault();
+        const source = visible.find(
+          (screen) => screen.id === dragSource.current,
+        );
+        endDrag();
+        if (source && (source.folderId ?? null) !== destination)
+          moveScreen(source, destination);
+      },
+    };
+  }
+
   return (
     <section className="screen-library-page" data-font="sans">
       <div className="screen-library-heading">
         <div className="screen-library-titles">
           {active && (
             <nav aria-label="Chemin du dossier">
-              <button type="button" onClick={() => onFolder(null)}>
+              <button
+                type="button"
+                className="screen-library-root-drop"
+                {...dropZone(null)}
+                onClick={() => onFolder(null)}
+              >
                 Mes écrans
               </button>
               <ChevronRight size={14} aria-hidden="true" />
@@ -465,6 +525,11 @@ export function ScreenLibrary({
           <Check size={16} aria-hidden="true" /> {message}
         </p>
       )}
+      {!dialog && error && (
+        <p className="screen-alert" role="alert">
+          {error}
+        </p>
+      )}
       {!active && sortedFolders.length > 0 && (
         <section className="screen-library-section">
           <h2>Dossiers</h2>
@@ -474,7 +539,11 @@ export function ScreenLibrary({
                 (screen) => screen.folderId === folder.id,
               ).length;
               return (
-                <div className="screen-folder-entry" key={folder.id}>
+                <div
+                  className="screen-folder-entry"
+                  key={folder.id}
+                  {...dropZone(folder.id)}
+                >
                   <button
                     type="button"
                     className="screen-folder-open"
@@ -512,11 +581,30 @@ export function ScreenLibrary({
         {visible.length ? (
           <div className="screen-library">
             {visible.map((screen) => (
-              <div className="screen-library-entry" key={screen.id}>
+              <div
+                className="screen-library-entry"
+                key={screen.id}
+                data-dragging={dragged === screen.id}
+              >
                 <button
                   type="button"
                   className="screen-library-card"
-                  disabled={busy}
+                  disabled={busy || writing}
+                  draggable={folders.length > 0 && !busy && !writing}
+                  onDragStart={(event) => {
+                    if (busy || writing || dialog || !folders.length) {
+                      event.preventDefault();
+                      return;
+                    }
+                    event.dataTransfer.setData(
+                      "application/x-feuillet-screen",
+                      screen.id,
+                    );
+                    event.dataTransfer.effectAllowed = "move";
+                    dragSource.current = screen.id;
+                    setDragged(screen.id);
+                  }}
+                  onDragEnd={endDrag}
                   onClick={() => onOpen(screen.id)}
                 >
                   <ScreenThumbnail
@@ -622,21 +710,7 @@ export function ScreenLibrary({
               busy={writing}
               error={error}
               onClose={close}
-              onMove={(folderId) =>
-                void editLibrary(async () => {
-                  const { screen } = await api<{ screen: ScreenSummary }>(
-                    "screen_move",
-                    { id: move.id, revision: move.revision, folderId },
-                  );
-                  onMoved(screen);
-                  const target = folders.find(
-                    (folder) => folder.id === screen.folderId,
-                  );
-                  return target
-                    ? `Écran déplacé dans « ${target.name} ».`
-                    : "Écran déplacé dans « Mes écrans ».";
-                })
-              }
+              onMove={(folderId) => moveScreen(move, folderId)}
             />
           ) : (
             <p className="screen-alert" role="alert">
