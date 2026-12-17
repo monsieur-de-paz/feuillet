@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 0.53.3 — 2026-12-17
+
+- Les aperçus de fichiers restent alignés dans les résultats de recherche publique, y compris sur mobile.
+- Sur mobile, la liste des résultats défile indépendamment de la page et s’adapte à la place disponible au-dessus du clavier.
+
 ## 0.53.2 — 2026-12-17
 
 - Le bouton Ajouter se trouve au bas de chaque note. Le menu privilégie les blocs de rédaction, et les images choisies sur l’appareil sont redimensionnées et conservées dans le navigateur.

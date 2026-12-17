@@ -71,11 +71,50 @@ export function PageSearch({ pages, admin, reader, onOpen, onClose }: {
 
   useEffect(() => {
     const node = dialog.current;
+    if (!node) return;
     const previous = document.activeElement;
-    node?.showModal();
-    input.current?.focus();
+    const root = document.documentElement;
+    const viewport = window.visualViewport;
+
+    function syncViewport() {
+      if (!node || !viewport) return;
+      node.style.setProperty("--search-viewport-height", `${viewport.height}px`);
+      node.style.setProperty("--search-viewport-top", `${viewport.offsetTop}px`);
+    }
+
+    let lastTouchY = 0;
+    function rememberTouch(event: TouchEvent) {
+      if (event.touches.length === 1) lastTouchY = event.touches[0].clientY;
+    }
+    function containTouch(event: TouchEvent) {
+      if (event.touches.length !== 1) return;
+      const y = event.touches[0].clientY;
+      const delta = y - lastTouchY;
+      lastTouchY = y;
+      const results = list.current;
+      if (results && event.target instanceof Node && results.contains(event.target)) {
+        const atTop = results.scrollTop <= 0;
+        const atBottom = results.scrollTop + results.clientHeight >= results.scrollHeight - 1;
+        if ((delta > 0 && !atTop) || (delta < 0 && !atBottom)) return;
+      }
+      if (event.cancelable) event.preventDefault();
+    }
+
+    root.classList.add("page-search-open");
+    syncViewport();
+    viewport?.addEventListener("resize", syncViewport);
+    viewport?.addEventListener("scroll", syncViewport);
+    document.addEventListener("touchstart", rememberTouch, { capture: true, passive: true });
+    document.addEventListener("touchmove", containTouch, { capture: true, passive: false });
+    node.showModal();
+    input.current?.focus({ preventScroll: true });
     return () => {
-      node?.close();
+      viewport?.removeEventListener("resize", syncViewport);
+      viewport?.removeEventListener("scroll", syncViewport);
+      document.removeEventListener("touchstart", rememberTouch, true);
+      document.removeEventListener("touchmove", containTouch, true);
+      root.classList.remove("page-search-open");
+      node.close();
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
     };
   }, []);
@@ -130,7 +169,14 @@ export function PageSearch({ pages, admin, reader, onOpen, onClose }: {
       event.preventDefault();
       const next = (selected + (event.key === "ArrowDown" ? 1 : -1) + count) % count;
       setActive(next);
-      list.current?.querySelectorAll('[role="option"]')[next]?.scrollIntoView({ block: "nearest" });
+      const resultsList = list.current;
+      const option = resultsList?.querySelectorAll('[role="option"]')[next];
+      if (resultsList && option) {
+        const visible = resultsList.getBoundingClientRect();
+        const row = option.getBoundingClientRect();
+        if (row.top < visible.top) resultsList.scrollTop += row.top - visible.top;
+        else if (row.bottom > visible.bottom) resultsList.scrollTop += row.bottom - visible.bottom;
+      }
     }
   }
 
@@ -142,7 +188,7 @@ export function PageSearch({ pages, admin, reader, onOpen, onClose }: {
         <div className="page-search-input">
           <Search size={22} aria-hidden="true" />
           <input ref={input} role="combobox" aria-label="Rechercher dans Feuillet" placeholder={reader ? "Dans cette page et ses sous-pages…" : admin ? "Une page, un fichier, une donnée…" : "Rechercher une page…"}
-            autoComplete="off" aria-expanded="true" aria-autocomplete="list" aria-controls="page-search-results"
+            autoComplete="off" autoCorrect="off" inputMode="search" enterKeyHint="search" aria-expanded="true" aria-autocomplete="list" aria-controls="page-search-results"
             aria-activedescendant={count ? `page-search-result-${selected}` : undefined}
             maxLength={150} value={query} onKeyDown={navigate} onChange={(event) => changeQuery(event.target.value)} />
           <button type="button" className="icon-button" aria-label="Fermer la recherche" onClick={onClose}><X size={18} /></button>
