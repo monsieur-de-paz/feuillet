@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 0.58.0 — 2026-12-17
+
+- Le Bento permet de sélectionner plusieurs cartes avec Maj et clic, puis de les déplacer, de les dupliquer ou de les copier dans un autre écran en conservant leur disposition.
+- Le catalogue propose onze modèles, dont deux Liquid Glass réalisés avec Glisse. Les fonds acceptent une couleur unie, un dégradé linéaire, radial ou conique, une image et un grain réglable.
+- Les cartes utilisent davantage l’espace disponible. L’horloge agrandit et centre ses chiffres, y compris avec les secondes affichées.
+- L’horloge géante prend en charge les titres, le gras, l’italique, le soulignement, les couleurs du texte, le surlignage, les listes et l’alignement. Les blocs de texte vides sont masqués.
+
 ## 0.57.0 — 2026-12-17
 
 - Le contenu des cartes Bento se modifie directement dans la grille. Un clic à côté rend la carte à son affichage normal et les changements s’enregistrent automatiquement.

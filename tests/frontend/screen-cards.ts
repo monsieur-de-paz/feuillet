@@ -7,8 +7,10 @@ import {
 import {
   changeScreenCardKind,
   decodeScreenCard,
+  decodeScreenCards,
   duplicateScreenCard,
   encodeScreenCard,
+  encodeScreenCards,
 } from "../../frontend/src/screen-card-clipboard";
 
 const scope = "http://localhost/feuillet/admin";
@@ -80,4 +82,30 @@ assert.equal(
 );
 console.log(
   "Bento cards: all clipboard types, instance scope, independent checklist copies and conversion passed.",
+);
+
+const second = {
+  ...text,
+  id: crypto.randomUUID(),
+  grid: { x: 8, y: 4, w: 4, h: 3 },
+};
+const batch = encodeScreenCards([original, second], scope);
+assert.deepEqual(decodeScreenCards(batch, scope), [original, second]);
+assert.equal(decodeScreenCards(batch, otherScope), null);
+assert.deepEqual(decodeScreenCards(encodeScreenCard(original, scope), scope), [
+  original,
+]);
+assert.equal(
+  decodeScreenCards(encodeScreenCards([original, original], scope), scope),
+  null,
+);
+assert.equal(
+  decodeScreenCards(
+    encodeScreenCards([original, { ...second, grid: original.grid }], scope),
+    scope,
+  ),
+  null,
+);
+console.log(
+  "Bento groups: relative geometry, legacy clipboard and atomic rejection passed.",
 );

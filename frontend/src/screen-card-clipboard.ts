@@ -1,10 +1,14 @@
-import { snapBento } from "./bento-layout";
+import { insertBentoGroup, snapBento } from "./bento-layout";
 import { makeWidget, widgetKinds, type ScreenWidget } from "./ScreenWidgets";
 import { newScreenListItem } from "./ScreenList";
 import { screenFonts } from "./screen-appearance";
 import { safeVideoPlayback } from "./ExternalEmbed";
 
 export const screenCardClipboardPrefix = "FEUILLET_BENTO_CARD_V1\n";
+const groupPrefix = "FEUILLET_BENTO_CARDS_V2\n";
+export const maxCardClipboardSize = 1000000;
+export const isScreenCardClipboard = (text: string) =>
+  text.startsWith(screenCardClipboardPrefix) || text.startsWith(groupPrefix);
 const key = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/;
 const isText = (value: unknown, max: number): value is string =>
   typeof value === "string" &&
@@ -40,35 +44,84 @@ export function decodeScreenCard(
     const { scope: owner, widget } = JSON.parse(
       text.slice(screenCardClipboardPrefix.length),
     );
-    if (
-      owner !== scope ||
-      !widget ||
-      !widgetKinds.includes(widget.kind) ||
-      typeof widget.id !== "string" ||
-      !key.test(widget.id) ||
-      !isText(widget.title, 100) ||
-      typeof widget.wide !== "boolean"
-    )
-      return null;
-    if (
-      widget.appearance &&
-      (typeof widget.appearance !== "object" ||
-        Array.isArray(widget.appearance) ||
-        (widget.appearance.background !== undefined &&
-          !/^#[a-f\d]{6}$/i.test(widget.appearance.background)) ||
-        (widget.appearance.font !== undefined &&
-          !screenFonts.some(({ id }) => id === widget.appearance.font)) ||
-        (widget.appearance.textSize !== undefined &&
-          !["small", "normal", "large"].includes(widget.appearance.textSize)))
-    )
-      return null;
-    const valid = validateContent(widget);
-    if (!valid) return null;
-    if (widget.grid) widget.grid = snapBento(widget.grid);
-    return widget;
+    return owner === scope ? readCard(widget) : null;
   } catch {
     return null;
   }
+}
+
+export function encodeScreenCards(widgets: ScreenWidget[], scope: string) {
+  return widgets.length === 1
+    ? encodeScreenCard(widgets[0], scope)
+    : groupPrefix + JSON.stringify({ scope, widgets });
+}
+
+export function decodeScreenCards(
+  text: string,
+  scope: string,
+): ScreenWidget[] | null {
+  if (text.startsWith(screenCardClipboardPrefix)) {
+    const card = decodeScreenCard(text, scope);
+    return card ? [card] : null;
+  }
+  if (!text.startsWith(groupPrefix) || text.length > maxCardClipboardSize)
+    return null;
+  try {
+    const { scope: owner, widgets } = JSON.parse(
+      text.slice(groupPrefix.length),
+    );
+    if (
+      owner !== scope ||
+      !Array.isArray(widgets) ||
+      widgets.length < 2 ||
+      widgets.length > 16
+    )
+      return null;
+    const cards = [];
+    for (const widget of widgets) {
+      const card = readCard(widget);
+      if (!card?.grid) return null;
+      cards.push({ ...card, grid: card.grid });
+    }
+    if (
+      new Set(cards.map(({ id }) => id)).size !== cards.length ||
+      !insertBentoGroup(
+        [],
+        cards.map(({ id, grid }) => ({ id, ...grid })),
+      )
+    )
+      return null;
+    return cards;
+  } catch {
+    return null;
+  }
+}
+
+function readCard(widget: ScreenWidget): ScreenWidget | null {
+  if (
+    !widget ||
+    !widgetKinds.includes(widget.kind) ||
+    typeof widget.id !== "string" ||
+    !key.test(widget.id) ||
+    !isText(widget.title, 100) ||
+    typeof widget.wide !== "boolean"
+  )
+    return null;
+  const { appearance } = widget;
+  if (
+    appearance &&
+    (typeof appearance !== "object" ||
+      Array.isArray(appearance) ||
+      (appearance.background !== undefined &&
+        !/^#[a-f\d]{6}$/i.test(appearance.background)) ||
+      (appearance.font !== undefined &&
+        !screenFonts.some(({ id }) => id === appearance.font)) ||
+      (appearance.textSize !== undefined &&
+        !["small", "normal", "large"].includes(appearance.textSize)))
+  )
+    return null;
+  if (!validateContent(widget)) return null;
+  return widget.grid ? { ...widget, grid: snapBento(widget.grid) } : widget;
 }
 
 function validateContent(widget: ScreenWidget): boolean {

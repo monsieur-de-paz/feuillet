@@ -15,8 +15,10 @@ type Kind = ScreenWidget["kind"];
 
 export function ScreenCardMenu({
   widget,
+  count,
   kinds,
   canAdd,
+  canDuplicate,
   onStyle,
   onCopy,
   onPaste,
@@ -25,8 +27,10 @@ export function ScreenCardMenu({
   onRemove,
 }: {
   widget?: ScreenWidget;
+  count: number;
   kinds: Kind[];
   canAdd: boolean;
+  canDuplicate: boolean;
   onStyle: () => void;
   onCopy: () => void;
   onPaste: () => void;
@@ -94,7 +98,7 @@ export function ScreenCardMenu({
         </>
       ) : (
         <>
-          {widget && (
+          {widget && count <= 1 && (
             <>
               <button type="button" role="menuitem" onClick={onStyle}>
                 <Palette size={16} /> Style et taille
@@ -107,37 +111,44 @@ export function ScreenCardMenu({
                 <Replace size={16} /> Changer de type{" "}
                 <ChevronRight className="screen-menu-arrow" size={14} />
               </button>
-              <button type="button" role="menuitem" onClick={onCopy}>
-                <Copy size={16} /> Copier la carte
-              </button>
             </>
           )}
+          {widget && (
+            <button type="button" role="menuitem" onClick={onCopy}>
+              <Copy size={16} />{" "}
+              {count > 1 ? `Copier les ${count} cartes` : "Copier la carte"}
+            </button>
+          )}
+
           <button
             type="button"
             role="menuitem"
             disabled={!canAdd}
             onClick={onPaste}
           >
-            <ClipboardPaste size={16} /> Coller une carte
+            <ClipboardPaste size={16} /> Coller
           </button>
           {widget && (
             <>
               <button
                 type="button"
                 role="menuitem"
-                disabled={!canAdd}
+                disabled={!canDuplicate}
                 onClick={onDuplicate}
               >
-                <Layers2 size={16} /> Dupliquer
+                <Layers2 size={16} />{" "}
+                {count > 1 ? `Dupliquer les ${count} cartes` : "Dupliquer"}
               </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="screen-card-remove"
-                onClick={onRemove}
-              >
-                <Trash2 size={16} /> Retirer la carte
-              </button>
+              {count <= 1 && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="screen-card-remove"
+                  onClick={onRemove}
+                >
+                  <Trash2 size={16} /> Retirer la carte
+                </button>
+              )}
             </>
           )}
         </>

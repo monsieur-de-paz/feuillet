@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -7,16 +9,19 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import { Ellipsis, Expand, Palette, Plus, Scaling, X } from "lucide-react";
+import { Check, Ellipsis, Expand, Palette, Plus, Scaling, X } from "lucide-react";
 import {
   bentoBottom,
   bentoColumns,
   bentoRows,
   freeBentoSlot,
   moveBento,
+  moveBentoGroup,
   reorderBento,
+  reorderBentoGroup,
   sameBento,
   snapBento,
+  snapBentoGroup,
   type BentoRect,
   type BentoTile,
 } from "./bento-layout";
@@ -35,6 +40,8 @@ import {
 
 import { isCardTextTarget } from "./screen-card-clipboard";
 
+const ScreenGlass = lazy(() => import("./ScreenGlass"));
+
 export type AddPosition = {
   slot?: BentoRect;
   anchor?: { x: number; y: number };
@@ -45,7 +52,8 @@ type Gesture = {
   mode: GestureMode;
   pointer: number;
   target: HTMLElement;
-  tile: HTMLElement;
+  elements: HTMLElement[];
+  group: BentoTile[];
   base: BentoTile[];
   item: BentoTile;
   next: BentoTile[];
@@ -57,6 +65,7 @@ type Gesture = {
   last: BentoRect;
   started: boolean;
   fromControl: boolean;
+  toggle: boolean;
 };
 
 function area(tile: BentoRect) {
@@ -95,10 +104,12 @@ export function ScreenBento({
   presenting,
   fitted,
   activeWidget,
+  selectedCards,
   retiring,
   canAdd,
   onLayout,
   onSelect,
+  onToggleSelection,
   onStyle,
   onContext,
   onRemove,
@@ -115,10 +126,12 @@ export function ScreenBento({
   presenting: boolean;
   fitted: boolean;
   activeWidget: string;
+  selectedCards: string[];
   retiring: string;
   canAdd: boolean;
   onLayout: (layout: BentoTile[]) => void;
   onSelect: (id: string, focus?: boolean) => void;
+  onToggleSelection: (id: string) => void;
   onStyle: (id: string, anchor: HTMLElement) => void;
   onContext: (id: string, anchor: HTMLElement, point: { x: number; y: number }, slot?: BentoRect) => void;
   onRemove: (id: string) => void;
@@ -225,7 +238,7 @@ export function ScreenBento({
       if (
         !old ||
         !next ||
-        (id === held && gesture.current?.mode === "move") ||
+        (gesture.current?.mode === "move" && gesture.current.group.some(item => item.id === id)) ||
         !next.width ||
         !next.height ||
         !tile.animate
@@ -282,6 +295,10 @@ export function ScreenBento({
     };
   }
 
+  function groupFor(item: BentoTile) {
+    return selectedCards.includes(item.id) ? layout.filter(tile => selectedCards.includes(tile.id)) : [item];
+  }
+
   function start(
     event: PointerEvent<HTMLElement>,
     item: BentoTile,
@@ -302,14 +319,17 @@ export function ScreenBento({
     if (event.pointerType === "mouse" || mode === "resize") event.preventDefault();
     target.setPointerCapture(event.pointerId);
     const { rect, stepX, stepY, gapY } = metrics();
-    const centers = tileElements().map((element) => {
+    const elements = tileElements();
+    const group = mode === "move" ? groupFor(item) : [item];
+    const centers = elements.map((element) => {
       const box = element.getBoundingClientRect();
       return box.top + box.height / 2 - rect.top;
     });
     gesture.current = {
       id: item.id,
       mode,
-      tile,
+      elements: elements.filter(element => group.some(tile => tile.id === element.dataset.bentoId)),
+      group,
       target,
       base: layout,
       item,
@@ -323,6 +343,7 @@ export function ScreenBento({
       last: item,
       started: false,
       fromControl: mode === "resize",
+      toggle: mode === "move" && event.shiftKey,
     };
     setHoverSlot(null);
   }
@@ -330,7 +351,7 @@ export function ScreenBento({
   function updateGesture() {
     frame.current = 0;
     const drag = gesture.current;
-    if (!drag || !grid.current) return;
+    if (!drag || drag.toggle || !grid.current) return;
     const rect = grid.current.getBoundingClientRect();
     const dx = drag.point.x - rect.left - drag.start.x;
     const dy = drag.point.y - rect.top - drag.start.y;
@@ -351,11 +372,10 @@ export function ScreenBento({
             : closest,
         index,
       );
-      const next = reorderBento(drag.base, drag.id, destination);
-      if (
-        next.findIndex((tile) => tile.id === drag.id) !==
-        drag.next.findIndex((tile) => tile.id === drag.id)
-      ) {
+      const next = drag.group.length > 1
+        ? reorderBentoGroup(drag.base, drag.group, drag.id, destination)
+        : reorderBento(drag.base, drag.id, destination);
+      if (next.some((tile,i) => drag.next[i]?.id !== tile.id || !sameBento(tile,drag.next[i]))) {
         capture();
         drag.next = next;
         setPreview(next);
@@ -366,13 +386,10 @@ export function ScreenBento({
         bentoRows - item.h,
         Math.max(0, bentoBottom(drag.base) + 2 - item.h),
       );
+      const displacement = snapBentoGroup(drag.group,unitsX,unitsY,Math.min(bentoRows,bentoBottom(drag.base)+2));
       const proposed =
         drag.mode === "move"
-          ? snapBento({
-              ...item,
-              x: item.x + unitsX,
-              y: Math.min(driftLimit, item.y + unitsY),
-            })
+          ? { ...item, x: item.x + displacement.dx, y: Math.min(driftLimit,item.y + displacement.dy) }
           : snapBento({
               ...item,
               w: stacked
@@ -383,11 +400,14 @@ export function ScreenBento({
       if (!sameBento(drag.last, proposed)) {
         capture();
         drag.last = proposed;
-        drag.next = moveBento(drag.base, drag.id, proposed);
+        drag.next = drag.group.length > 1
+          ? moveBentoGroup(drag.base, drag.group, displacement.dx, displacement.dy)
+          : moveBento(drag.base, drag.id, proposed);
         setPreview(drag.next);
       }
       if (!stacked && drag.mode === "move") {
-        drag.tile.style.translate = `${Math.max(-24, Math.min(24, dx - (proposed.x - item.x) * drag.stepX))}px ${Math.max(-24, Math.min(24, dy - (proposed.y - item.y) * drag.stepY))}px`;
+        const glide = `${Math.max(-24, Math.min(24, dx - (proposed.x - item.x) * drag.stepX))}px ${Math.max(-24, Math.min(24, dy - (proposed.y - item.y) * drag.stepY))}px`;
+        for (const element of drag.elements) element.style.translate = glide;
       }
     }
     const root = document.scrollingElement;
@@ -425,7 +445,7 @@ export function ScreenBento({
     gesture.current = null;
     if (drag.started) {
       capture();
-      drag.tile.style.removeProperty("translate");
+      for (const element of drag.elements) element.style.removeProperty("translate");
       setPreview(null);
       setHeld("");
       if (
@@ -440,6 +460,8 @@ export function ScreenBento({
         setNotice(
           drag.mode === "resize"
             ? `Largeur ${tile.w} colonnes, hauteur ${tile.h} rangées.`
+            : drag.group.length > 1
+            ? `${drag.group.length} cartes déplacées ensemble.`
             : `Carte déplacée en colonne ${tile.x + 1}, rangée ${tile.y + 1}.`,
         );
       }
@@ -448,7 +470,8 @@ export function ScreenBento({
       drag.target.releasePointerCapture(drag.pointer);
     if (commit && !drag.started && !drag.fromControl) {
       drag.target.focus({ preventScroll: true });
-      onSelect(drag.id, true);
+      if (drag.toggle) onToggleSelection(drag.id);
+      else onSelect(drag.id, true);
     }
   }
 
@@ -460,7 +483,8 @@ export function ScreenBento({
     if (event.target !== event.currentTarget) return;
     if (mode === "move" && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
-      onSelect(item.id,true);
+      if (event.shiftKey) onToggleSelection(item.id);
+      else onSelect(item.id,true);
       return;
     }
     if (mode === "move" && (event.key === "ContextMenu" || event.shiftKey && event.key === "F10")) {
@@ -480,17 +504,20 @@ export function ScreenBento({
       Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp");
     if ((!dx && !dy) || gesture.current) return;
     event.preventDefault();
-    if (stacked && mode === "move") {
-      const next = reorderBento(
-        layout,
-        item.id,
-        layout.findIndex((tile) => tile.id === item.id) + (dy || dx),
-      );
-      if (next !== layout) {
-        capture();
-        onLayout(next);
+    if (mode === "move") {
+      const group = groupFor(item);
+      const index = layout.findIndex(tile => tile.id === item.id) + (dy || dx);
+      if (stacked || group.length > 1) {
+        const next = stacked
+          ? group.length > 1 ? reorderBentoGroup(layout, group, item.id, index) : reorderBento(layout,item.id,index)
+          : moveBentoGroup(layout,group,dx,dy);
+        if (next !== layout) {
+          capture();
+          onLayout(next);
+          if (group.length > 1) setNotice(`${group.length} cartes déplacées ensemble.`);
+        }
+        return;
       }
-      return;
     }
     const target =
       mode === "move"
@@ -558,7 +585,7 @@ export function ScreenBento({
     <>
       {!presenting && <>
         <p className="screen-sr-only" id="bento-gesture-help">
-          Fais glisser la carte pour la déplacer. Au clavier, Entrée permet de la modifier et les flèches de la déplacer ou de la redimensionner. Majuscule F10 ouvre les actions.
+          Fais glisser la carte pour la déplacer. Maintiens Maj pour sélectionner plusieurs cartes. Au clavier, utilise Maj et Espace pour modifier la sélection, les flèches pour déplacer et Maj et F10 pour ouvrir les actions.
         </p>
         <div className="screen-sr-only" role="status">{notice}</div>
       </>}
@@ -586,13 +613,26 @@ export function ScreenBento({
           const title = widget.title || (widget.kind === "sessions" ? "Séances" : label);
           const expandedControl = fitted && overflowing.includes(item.id);
           const editing = activeWidget === item.id && !presenting;
+          const selected = !presenting && selectedCards.includes(item.id);
+          const grouped = selected && selectedCards.length > 1;
+          const material = appearance?.material;
+          const style = tileStyle(theme, appearance, widget.appearance);
           return (
             <article
               className="bento-tile"
               data-bento-id={item.id}
-              data-held={item.id === held}
+              data-held={!!held && gesture.current?.group.some(tile => tile.id === item.id)}
               data-kind={widget.kind}
-              data-selected={activeWidget === item.id && !presenting}
+              data-selected={selected}
+              data-grouped={grouped}
+              onClickCapture={event => {
+                if (!presenting && event.shiftKey && (event.target as Element).closest("button,input,textarea,select,label,a")) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  event.currentTarget.querySelector<HTMLElement>(".bento-card")?.focus({preventScroll:true});
+                  onToggleSelection(item.id);
+                }
+              }}
               data-retiring={retiring === item.id}
               key={item.id}
               style={
@@ -602,15 +642,17 @@ export function ScreenBento({
                     ? visible.findIndex((tile) => tile.id === item.id)
                     : undefined,
                   "--bento-h": item.h,
-                  ...tileStyle(theme, appearance, widget.appearance),
+                  ...style,
                 } as CSSProperties
               }
             >
               <div
                 className="bento-card"
+                data-material={material}
+                data-theme={material === "glass" ? style.colorScheme : undefined}
                 data-font={widget.appearance?.font || undefined}
                 tabIndex={presenting ? undefined : 0}
-                aria-label={presenting ? undefined : title}
+                aria-label={presenting ? undefined : grouped ? `${title}, carte sélectionnée` : title}
                 aria-describedby={presenting ? undefined : "bento-gesture-help"}
                 {...(!presenting && handles(item,"move"))}
                 onContextMenu={event => {
@@ -619,6 +661,7 @@ export function ScreenBento({
                   onContext(item.id,event.currentTarget,{x:event.clientX,y:event.clientY});
                 }}
               >
+                {material === "glass" && <Suspense fallback={null}><ScreenGlass /></Suspense>}
                 <div className="bento-card-head">
                   <span className="bento-card-icon" data-tone={tone}><Icon size={16} aria-hidden="true" /></span>
                   {editing ? <input className="bento-title-input" aria-label="Titre de la carte" maxLength={100}
@@ -629,7 +672,7 @@ export function ScreenBento({
                 </div>
                 <ScreenCardBody key={widget.kind} widget={widget} editing={editing}
                   classes={classes} presenting={presenting} onChange={onWidgetChange} />
-                {!presenting && (
+                {!presenting && !grouped && (
                   <button
                     className="bento-resize"
                     aria-label={`Redimensionner ${title}`}
@@ -641,6 +684,7 @@ export function ScreenBento({
                   </button>
                 )}
               </div>
+              {grouped && <span className="bento-selection-mark" aria-hidden="true"><Check size={12} /></span>}
               {!presenting && <div className="bento-card-actions">
                   {editing && <button className="bento-style" aria-label={`Style de ${title}`}
                     title="Style et taille" onClick={event => onStyle(item.id,event.currentTarget.closest(".bento-tile")!.querySelector<HTMLElement>(".bento-card")!)}><Palette size={16} /></button>}
@@ -650,8 +694,8 @@ export function ScreenBento({
                       const bounds = event.currentTarget.getBoundingClientRect();
                       onContext(item.id,anchor,{x:bounds.left,y:bounds.bottom+4});
                     }}><Ellipsis size={18} /></button>
-                  <button className="bento-close" aria-label={`Retirer ${title}`} title="Retirer la carte"
-                    onClick={() => onRemove(item.id)}><X size={16} /></button>
+                  {!grouped && <button className="bento-close" aria-label={`Retirer ${title}`} title="Retirer la carte"
+                    onClick={() => onRemove(item.id)}><X size={16} /></button>}
                 </div>}
             </article>
           );
@@ -682,13 +726,11 @@ export function ScreenBento({
             </button>
           </div>
         )}
-        {held && !stacked && gesture.current?.mode === "move" && (
-          <div
-            className="bento-drop-marker"
-            aria-hidden="true"
-            style={{ gridArea: area(gesture.current.last) }}
-          />
-        )}
+        {held && !stacked && gesture.current?.mode === "move" &&
+          visible.filter(item => gesture.current?.group.some(tile => tile.id === item.id)).map(item =>
+            <div key={item.id} className="bento-drop-marker" aria-hidden="true" style={{ gridArea: area(item) }} />
+          )}
+
       </div>
     </>
   );

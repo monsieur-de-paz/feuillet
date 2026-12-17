@@ -1,15 +1,18 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Check, Scan, Copy, LayoutDashboard, Maximize, Palette, Pencil, Plus, Presentation, Trash2, Undo2, WandSparkles, X } from "lucide-react";
+import { ArrowLeft, Check, Scan, Copy, Layers2, LayoutDashboard, LayoutTemplate, Maximize, Palette, Pencil, Plus, Trash2, Undo2, WandSparkles, X } from "lucide-react";
 import { api, ApiError, setCsrf } from "./types";
 import { makeWidget, widgetKinds, widgetSizeHint, widgetTypes, WidgetDisplay, type ClassCount, type ScreenWidget } from "./ScreenWidgets";
 import { ScreenBento, type AddPosition } from "./ScreenBento";
-import { automaticBento, bentoFromWidgets, compactBento, fitBento, insertBento, moveBento, reorderBento, sameBento, snapBento, type BentoRect, type BentoTile } from "./bento-layout";
-import { screenStyle, type ScreenAppearance, type ScreenTheme } from "./screen-appearance";
+import { automaticBento, bentoFromWidgets, compactBento, fitBento, insertBento, insertBentoGroup, moveBento, reorderBento, sameBento, snapBento, type BentoRect, type BentoTile } from "./bento-layout";
+import { screenStyle } from "./screen-appearance";
 import { ScreenAddButton, ScreenAppearanceFields, ScreenCardStyleFields, ScreenDialog, ScreenWidgetChooser, WidgetPalette, type WidgetKind } from "./ScreenInspector";
 import { ScreenThumbnail, previewTiles, type PreviewTile } from "./ScreenThumbnail";
 import { FloatingSurface } from "./FloatingSurface";
 import { ScreenCardMenu } from "./ScreenCardMenu";
-import { changeScreenCardKind, decodeScreenCard, duplicateScreenCard, encodeScreenCard, isCardTextTarget, screenCardClipboardPrefix } from "./screen-card-clipboard";
+import { changeScreenCardKind, decodeScreenCards, duplicateScreenCard, encodeScreenCards, isCardTextTarget, isScreenCardClipboard, maxCardClipboardSize } from "./screen-card-clipboard";
+import { ScreenBackdrop } from "./ScreenBackdrop";
+import { ScreenPresets } from "./ScreenPresets";
+import { emptyScreen, type ScreenContent } from "./screen-presets";
 import "./projection-screens.css";
 import "./screen-bento.css";
 
@@ -19,43 +22,12 @@ type CardSurface =
 
 type CardClipboard = { text: string; at: number };
 
-type ScreenContent = { name: string; theme: ScreenTheme; appearance?: ScreenAppearance; columns: 1 | 2; fitProjection?: boolean; widgets: ScreenWidget[] };
 type SavedScreen = ScreenContent & { id: string; revision: number; updated_at: string };
 type ScreenSummary = Omit<SavedScreen, "widgets"> & { widgetCount: number; preview: PreviewTile[] };
 function summarize({ widgets, ...screen }: SavedScreen): ScreenSummary {
   return { ...screen, widgetCount: widgets.length, preview: previewTiles(widgets) };
 }
 const visitorKey = "feuillet.visitor-projection-screen";
-const emptyScreen: ScreenContent = { name: "Écran sans titre", theme: "nuit", columns: 2, widgets: [] };
-
-const presets = [
-  { id: "blank", name: "Écran vierge", note: "Compose ton écran à partir de zéro." },
-  { id: "class", name: "Séance de classe", note: "Horloge, consignes, agenda et compteur." },
-  { id: "exam", name: "Épreuve", note: "Horloge et consignes lisibles de loin." },
-] as const;
-type Preset = typeof presets[number]["id"];
-
-function presetContent(id: Preset): ScreenContent {
-  if (id === "blank") return { ...emptyScreen };
-  const isClass = id === "class";
-  const clock = makeWidget("clock");
-  const instructions = makeWidget("text");
-  return {
-    ...emptyScreen,
-    name: isClass ? "Séance de classe" : "Épreuve",
-    theme: isClass ? "lagon" : "nuit",
-    widgets: isClass ? [
-      { ...clock, grid: { x: 0, y: 0, w: 5, h: 4 } },
-      { ...instructions, title: "Consignes", grid: { x: 5, y: 0, w: 7, h: 4 } },
-      { ...makeWidget("agenda"), grid: { x: 0, y: 4, w: 8, h: 3 } },
-      { ...makeWidget("sessions"), grid: { x: 8, y: 4, w: 4, h: 3 } },
-    ] : [
-      { ...clock, grid: { x: 0, y: 0, w: 12, h: 5 } },
-      { ...instructions, title: "Consignes", grid: { x: 0, y: 5, w: 12, h: 3 } },
-    ],
-  };
-}
-
 function useScreenMedia(query: string) {
   const [matches, setMatches] = useState(() => matchMedia(query).matches);
   useEffect(() => {
@@ -95,14 +67,17 @@ export function ProjectionScreens() {
   const pending = useRef<Promise<boolean> | null>(null);
   const [library, setLibrary] = useState(admin);
   const [activeWidget, setActiveWidget] = useState("");
+  const [selectedCards, setSelectedCards] = useState<string[]>([]);
   const [cardSurface, setCardSurface] = useState<CardSurface | null>(null);
-  const [cardFocus, setCardFocus] = useState<{ id: string; reveal: boolean } | null>(null);
+  const [cardFocus, setCardFocus] = useState<{ id: string; reveal: boolean; edit: boolean } | null>(null);
   const [conversionUndo, setConversionUndo] = useState<ScreenWidget | null>(null);
   const clipboard = useRef<CardClipboard | null>(null);
   const clipboardChannel = useRef<BroadcastChannel | null>(null);
   const clipboardScope = new URL("./", location.href).href + (admin ? "admin" : "visitor");
   const [panel, setPanel] = useState<"widgets" | "appearance">("widgets");
   const [panelOpen, setPanelOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [templateCandidate, setTemplateCandidate] = useState<ScreenContent | null>(null);
   const [chooser, setChooser] = useState<AddPosition | null>(null);
   const [retiring, setRetiring] = useState("");
   const [layoutUndo, setLayoutUndo] = useState<BentoTile[] | null>(null);
@@ -147,13 +122,13 @@ export function ProjectionScreens() {
   editingBoardRef.current = editingBoard;
 
   useLayoutEffect(() => {
-    if (!cardFocus || cardFocus.id !== activeWidget) return;
+    if (!cardFocus) return;
     const card = canvas.current?.querySelector<HTMLElement>(
       `[data-bento-id="${CSS.escape(cardFocus.id)}"] .bento-card`,
     );
     if (!card) return;
     if (cardFocus.reveal) card.scrollIntoView({ block: "nearest", inline: "nearest" });
-    const text = card.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+    const text = cardFocus.edit && card.querySelector<HTMLInputElement | HTMLTextAreaElement>(
       '.screen-inline-fields :is(textarea,input:not([type],[disabled]))',
     );
     if (text) {
@@ -161,14 +136,14 @@ export function ProjectionScreens() {
       text.setSelectionRange(text.value.length, text.value.length);
     } else card.focus({ preventScroll: true });
     setCardFocus(null);
-  }, [activeWidget, cardFocus]);
+  }, [cardFocus]);
 
   useEffect(() => {
-    if (!editingBoard || (!activeWidget && !cardSurface)) return;
+    if (!editingBoard || (!selectedCards.length && !cardSurface)) return;
     function clickOutside(event: PointerEvent) {
       const target = event.target;
-      if (!(target instanceof Element) || target.closest(".screen-card-surface")) return;
-      if (target.closest<HTMLElement>("[data-bento-id]")?.dataset.bentoId !== activeWidget) deselectCard();
+      if (!(target instanceof Element) || target.closest(".screen-card-surface, [data-bento-id], [data-bento-selection]")) return;
+      deselectCard();
     }
     function escape(event: KeyboardEvent) {
       if (event.key === "Escape" && !event.defaultPrevented && !cardSurface && !stage.current?.querySelector("dialog[open]")) {
@@ -183,7 +158,7 @@ export function ProjectionScreens() {
       window.removeEventListener("pointerdown", clickOutside, true);
       document.removeEventListener("keydown", escape);
     };
-  }, [activeWidget, cardSurface, editingBoard]);
+  }, [selectedCards.length, cardSurface, editingBoard]);
 
   useEffect(() => {
     if (typeof BroadcastChannel !== "function") return;
@@ -192,8 +167,8 @@ export function ProjectionScreens() {
     channel.onmessage = ({ data }) => {
       if (data === "latest") {
         if (clipboard.current) channel.postMessage(clipboard.current);
-      } else if (typeof data?.text === "string" && data.text.length <= 200000 && Number.isFinite(data.at) &&
-                 data.at > (clipboard.current?.at ?? 0) && data.text.startsWith(screenCardClipboardPrefix)) {
+      } else if (typeof data?.text === "string" && data.text.length <= maxCardClipboardSize && Number.isFinite(data.at) &&
+                 data.at > (clipboard.current?.at ?? 0) && isScreenCardClipboard(data.text)) {
         clipboard.current = { text: data.text, at: data.at };
       }
     };
@@ -204,25 +179,26 @@ export function ProjectionScreens() {
   useEffect(() => {
     if (!editingBoard) return;
     function onCopy(event: ClipboardEvent) {
-      if (event.defaultPrevented || !event.clipboardData || !activeWidget || document.getSelection()?.toString()) return;
+      if (event.defaultPrevented || !event.clipboardData || !selectedCards.length || document.getSelection()?.toString()) return;
       const target = event.target;
       if (isCardTextTarget(target)) {
         if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) ||
             !target.closest("[data-bento-id]") || target.selectionStart === null ||
             target.selectionStart !== target.selectionEnd) return;
       }
-      const widget = current.current.widgets.find(item => item.id === activeWidget);
-      if (!widget) return;
-      event.clipboardData.setData("text/plain", rememberCard(widget));
+      const widgets = cardsForSelection(selectedCards);
+      if (!widgets.length) return;
+      event.clipboardData.setData("text/plain", rememberCards(widgets));
       event.preventDefault();
-      reportCardAction("Carte copiée.");
+      reportCardAction(cardActionMessage(widgets.length,"copiée"));
     }
+
     function onPaste(event: ClipboardEvent) {
       if (event.defaultPrevented || !event.clipboardData || stage.current?.querySelector("dialog[open]")) return;
       const text = event.clipboardData.getData("text/plain");
-      if (!text.startsWith(screenCardClipboardPrefix)) return;
+      if (!isScreenCardClipboard(text)) return;
       event.preventDefault();
-      pasteCard(text, cardSurface?.kind === "menu" ? cardSurface.slot : undefined);
+      pasteCards(text, cardSurface?.kind === "menu" ? cardSurface.slot : undefined);
     }
     document.addEventListener("copy", onCopy);
     document.addEventListener("paste", onPaste);
@@ -230,7 +206,7 @@ export function ProjectionScreens() {
       document.removeEventListener("copy", onCopy);
       document.removeEventListener("paste", onPaste);
     };
-  }, [activeWidget, cardSurface, editingBoard, clipboardScope]);
+  }, [selectedCards, cardSurface, editingBoard, clipboardScope]);
 
   function openScreen(screen: SavedScreen) {
     saved.current = screen;
@@ -353,8 +329,19 @@ export function ProjectionScreens() {
     finally { setBusy(false); }
   }
 
+  function closeTemplates() {
+    setTemplatesOpen(false);
+    setTemplateCandidate(null);
+  }
+
   async function create(content: ScreenContent, saveOriginal = true) {
-    if (!admin) { change(content); closeInspector(); return; }
+    if (!admin) {
+      change(content);
+      closeInspector();
+      closeTemplates();
+      window.scrollTo(0,0);
+      return;
+    }
     if (busy) return;
     setBusy(true);
     try {
@@ -389,6 +376,7 @@ export function ProjectionScreens() {
 
   function deselectCard() {
     setActiveWidget("");
+    setSelectedCards([]);
     setCardFocus(null);
     setCardSurface(null);
   }
@@ -401,7 +389,15 @@ export function ProjectionScreens() {
 
   function selectCard(id: string, focus = false, reveal = false) {
     setActiveWidget(id);
-    if (focus) setCardFocus({ id, reveal });
+    setSelectedCards([id]);
+    if (focus) setCardFocus({ id, reveal, edit: true });
+  }
+
+  function toggleCardSelection(id: string) {
+    setActiveWidget("");
+    setCardFocus(null);
+    setCardSurface(null);
+    setSelectedCards(ids => ids.includes(id) ? ids.filter(key => key !== id) : [...ids,id]);
   }
 
   function openCardStyle(id: string, anchor: HTMLElement) {
@@ -411,7 +407,8 @@ export function ProjectionScreens() {
   }
 
   function openCardMenu(id: string, anchor: HTMLElement, point: { x: number; y: number }, slot?: BentoRect) {
-    setActiveWidget(id);
+    if (!id) deselectCard();
+    else if (!selectedCards.includes(id)) selectCard(id);
     setCardSurface({ kind: "menu", id, anchor: anchor.closest<HTMLElement>(".bento-tile") ?? anchor, point, slot });
   }
 
@@ -428,32 +425,40 @@ export function ProjectionScreens() {
     setLayoutNotice(message);
   }
 
-  function rememberCard(widget: ScreenWidget) {
-    const data = current.current;
-    const tile = bentoFromWidgets(data.widgets, data.columns).find(item => item.id === widget.id);
-    const grid = tile && { x: tile.x, y: tile.y, w: tile.w, h: tile.h };
-    const text = encodeScreenCard({ ...widget, grid }, clipboardScope);
+  function cardsForSelection(ids: string[]) {
+    const {widgets, columns} = current.current;
+    return bentoFromWidgets(widgets,columns).filter(tile => ids.includes(tile.id)).map(({id,...grid}) =>
+      ({...widgets.find(widget => widget.id === id)!, grid}));
+  }
+
+  function rememberCards(widgets: ScreenWidget[]) {
+    const text = encodeScreenCards(widgets, clipboardScope);
     const entry = { text, at: Date.now() };
     clipboard.current = entry;
     clipboardChannel.current?.postMessage(entry);
     return text;
   }
 
-  function copyCard(widget: ScreenWidget) {
-    const text = rememberCard(widget);
-    void navigator.clipboard?.writeText(text).catch(() => {});
-    closeCardSurface();
-    reportCardAction("Carte copiée.");
+  function cardActionMessage(count: number, action: "copiée" | "collée" | "dupliquée") {
+    return count === 1 ? `Carte ${action}.` : `${count} cartes ${action}s.`;
   }
 
-  function pasteCard(text: string, slot?: BentoRect) {
-    const widget = decodeScreenCard(text, clipboardScope);
-    if (!widget || (!admin && !widgetTypes[widget.kind].local)) {
+  function copySelection() {
+    const widgets = cardsForSelection(selectedCards);
+    if (!widgets.length) return;
+    const text = rememberCards(widgets);
+    void navigator.clipboard?.writeText(text).catch(() => {});
+    closeCardSurface();
+    reportCardAction(cardActionMessage(widgets.length,"copiée"));
+  }
+
+  function pasteCards(text: string, slot?: BentoRect) {
+    const widgets = decodeScreenCards(text, clipboardScope);
+    if (!widgets || (!admin && widgets.some(widget => !widgetTypes[widget.kind].local))) {
       reportCardAction("Copie une carte de cet espace avant de la coller.");
       return;
     }
-    if (insertCard(duplicateScreenCard(widget), slot)) reportCardAction("Carte collée.");
-    else reportCardAction("Cet écran contient déjà 16 cartes.");
+    insertCopies(widgets,"collée",slot);
   }
 
   async function pasteFromMenu(slot?: BentoRect) {
@@ -461,11 +466,37 @@ export function ProjectionScreens() {
     const screenId = saved.current?.id;
     const text = clipboard.current?.text || await navigator.clipboard?.readText().catch(() => "") || "";
     if (!editingBoardRef.current || saved.current?.id !== screenId) return;
-    pasteCard(text, slot);
+    pasteCards(text, slot);
   }
 
-  function duplicateCard(widget: ScreenWidget) {
-    if (insertCard(duplicateScreenCard(widget))) reportCardAction("Carte dupliquée.");
+  function insertCopies(widgets: ScreenWidget[], action: "collée" | "dupliquée", slot?: BentoRect) {
+    const data = current.current;
+    if (!widgets.length) return;
+    if (data.widgets.length + widgets.length > 16) {
+      reportCardAction("Cet écran peut contenir jusqu’à 16 cartes.");
+      return;
+    }
+    const previous = bentoFromWidgets(data.widgets,data.columns);
+    const copies = widgets.map(duplicateScreenCard);
+    if (copies.length === 1) insertCard(copies[0],slot);
+    else {
+      const next = insertBentoGroup(previous,copies.map(({id,grid}) => ({id,...grid!})),slot);
+      if (!next) {
+        reportCardAction("Il manque de place pour cette disposition. Resserre les cartes ou choisis un autre écran.");
+        return;
+      }
+      writeLayout(next,[...data.widgets,...copies]);
+      setCardSurface(null);
+      setActiveWidget("");
+      setSelectedCards(copies.map(({id}) => id));
+      setCardFocus({id:copies[0].id,reveal:true,edit:false});
+    }
+    reportCardAction(cardActionMessage(copies.length,action));
+    setLayoutUndo(previous);
+  }
+
+  function duplicateSelection() {
+    insertCopies(cardsForSelection(selectedCards),"dupliquée");
   }
 
   function convertCard(widget: ScreenWidget, kind: WidgetKind) {
@@ -487,6 +518,11 @@ export function ProjectionScreens() {
     setLayoutUndo(null);
     setLayoutNotice("");
     setConversionUndo(null);
+    setSelectedCards(ids => {
+      const keep = ids.filter(id => next.some(tile => tile.id === id));
+      return keep.length === ids.length ? ids : keep;
+    });
+    if (activeWidget && !next.some(tile => tile.id === activeWidget)) setActiveWidget("");
     const indexed = new Map(widgets.map(widget => [widget.id,widget]));
     change({ ...current.current, widgets: next.flatMap(({ id, ...grid }) => {
       const widget = indexed.get(id);
@@ -600,16 +636,27 @@ export function ProjectionScreens() {
   const appearance = showBoard ? draft.appearance : undefined;
   const panelTitle = panel === "appearance" ? "Apparence de l’écran" : "Ajouter une carte";
   const canAdd = draft.widgets.length < 16;
+  const groupCount = selectedCards.length;
+  const surfaceCount = surfaceWidget ? groupCount : 0;
+  const canDuplicate = draft.widgets.length + groupCount <= 16;
 
   const inspectorContents = panel === "appearance"
-    ? <ScreenAppearanceFields theme={draft.theme} appearance={draft.appearance} canCompact={layout.length > 1}
-        onTheme={theme => change({ ...current.current, theme, appearance: { font: current.current.appearance?.font } })}
+    ? <ScreenAppearanceFields theme={draft.theme} appearance={draft.appearance} admin={admin} canCompact={layout.length > 1}
+        onTheme={theme => change({ ...current.current, theme, appearance: { ...current.current.appearance, background:undefined,accent:undefined } })}
         onStyle={value => change({ ...current.current, appearance: value })}
+        onBackdrop={patch => {
+          const state = current.current;
+          change({...state,appearance:{...state.appearance,backdrop:{kind:"solid",...state.appearance?.backdrop,...patch}}});
+        }}
         onCompact={() => writeLayout(compactBento(layout))} />
     : <WidgetPalette kinds={kinds} admin={admin} disabled={!canAdd} onPick={kind => add(kind)} compact />;
 
   return <main className="projection-screens" ref={stage} data-screen-theme={activeTheme} data-font={appearance?.font || "sans"}
-    style={screenStyle(activeTheme,appearance)} data-projecting={presenting} data-fit={fitted} aria-label="Écrans de projection">
+    style={screenStyle(activeTheme,appearance)} data-projecting={presenting} data-fit={fitted}
+    data-custom-backdrop={!!appearance?.backdrop && appearance.backdrop.kind !== "solid"}
+    data-glisse-refraction={appearance?.material === "glass" && draft.widgets.length > 8 ? "off" : undefined}
+    aria-label="Écrans de projection">
+    <ScreenBackdrop theme={activeTheme} appearance={appearance} />
     <header className="screens-toolbar">
       {!presenting && (admin && showBoard ?
         <button className="screen-back" type="button" onClick={() => void returnToLibrary()} disabled={busy}>
@@ -646,11 +693,7 @@ export function ProjectionScreens() {
           </button>;
         })}</div>}
         <h2>Nouvel écran</h2>
-        <div className="screen-library">{presets.map(preset => <button type="button" key={preset.id}
-          className="screen-preset" disabled={busy} onClick={() => void create(presetContent(preset.id))}>
-          {preset.id === "blank" ? <Plus size={23} /> : <Presentation size={23} />}
-          <span><strong>{preset.name}</strong><small>{preset.note}</small></span><ArrowUpRight size={17} />
-        </button>)}</div>
+        <ScreenPresets admin busy={busy} onPick={content => void create(content)} />
       </div>}
       {showBoard && <>
         {presenting ? <h1 className="screen-projection-heading">{draft.name.trim() || emptyScreen.name}</h1> :
@@ -668,11 +711,18 @@ export function ProjectionScreens() {
         <div className="screen-editor-layout" data-has-inspector={!presenting && !compact}>
           <div className="screen-canvas" ref={canvas}>
             {!presenting && <div className="screen-canvas-bar">
-              <div><LayoutDashboard size={16} aria-hidden="true" /><strong>Grille Bento</strong></div>
+              {groupCount > 1 ? <div className="screen-group-actions" data-bento-selection>
+                <span role="status">{groupCount} cartes sélectionnées</span>
+                <button type="button" aria-label="Copier la sélection" title="Copier la sélection" onClick={copySelection}><Copy size={17} /></button>
+                <button type="button" aria-label="Dupliquer la sélection" title="Dupliquer la sélection" disabled={!canDuplicate} onClick={duplicateSelection}><Layers2 size={17} /></button>
+                <button type="button" aria-label="Désélectionner les cartes" title="Désélectionner les cartes" onClick={deselectCard}><X size={17} /></button>
+              </div> : <div><LayoutDashboard size={16} aria-hidden="true" /><strong>Grille Bento</strong></div>}
               <div className="screen-canvas-actions">
                 {compact && <button type="button" aria-label="Apparence de l’écran" onClick={() => {
                   deselectCard(); setPanel("appearance"); setPanelOpen(true);
                 }}><Palette size={17} /></button>}
+                {!admin && <button type="button" aria-label="Modèles d’écran" title="Modèles d’écran"
+                  onClick={() => setTemplatesOpen(true)}><LayoutTemplate size={17} /></button>}
                 {admin && <>
                   <button type="button" disabled={busy} aria-label="Dupliquer l’écran" title="Dupliquer l’écran"
                     onClick={() => void create({ ...draft, name: duplicateName(draft.name) })}><Copy size={17} /></button>
@@ -694,8 +744,8 @@ export function ProjectionScreens() {
               }}><Undo2 size={15} /> Annuler</button>}
             </div>}
             <ScreenBento key={selected?.id || "visitor"} layout={fittedLayout} widgets={draft.widgets} classes={classes} appearance={draft.appearance} theme={draft.theme}
-              stacked={stacked && !fitted} presenting={presenting} fitted={fitted} activeWidget={activeWidget} retiring={retiring}
-              canAdd={canAdd} onLayout={writeLayout} onSelect={selectCard} onStyle={openCardStyle}
+              stacked={stacked && !fitted} presenting={presenting} fitted={fitted} activeWidget={activeWidget} selectedCards={selectedCards} retiring={retiring}
+              canAdd={canAdd} onLayout={writeLayout} onSelect={selectCard} onToggleSelection={toggleCardSelection} onStyle={openCardStyle}
               onContext={openCardMenu} onRemove={removeWidget} onExpand={setExpanded} onWidgetChange={changeWidget} onAdd={setChooser} />
           </div>
           {!presenting && !compact &&
@@ -725,11 +775,11 @@ export function ProjectionScreens() {
           anchor={cardSurface.anchor} point={cardSurface.point} onClose={closeCardSurface}
           className="screen-card-surface screen-card-menu" label={surfaceWidget ? "Actions de la carte" : "Actions de la grille"}
           matchAnchorWidth={false}>
-          <ScreenCardMenu widget={surfaceWidget} kinds={kinds} canAdd={canAdd}
+          <ScreenCardMenu widget={surfaceWidget} count={surfaceCount} kinds={kinds} canAdd={canAdd} canDuplicate={canDuplicate}
             onStyle={() => surfaceWidget && openCardStyle(surfaceWidget.id, cardSurface.anchor)}
-            onCopy={() => surfaceWidget && copyCard(surfaceWidget)}
+            onCopy={copySelection}
             onPaste={() => void pasteFromMenu(cardSurface.slot)}
-            onDuplicate={() => surfaceWidget && duplicateCard(surfaceWidget)}
+            onDuplicate={duplicateSelection}
             onKind={kind => surfaceWidget && convertCard(surfaceWidget, kind)}
             onRemove={() => surfaceWidget && removeWidget(surfaceWidget.id)} />
         </FloatingSurface>}
@@ -740,6 +790,18 @@ export function ProjectionScreens() {
         </ScreenDialog>}
         {!presenting && compact && panelOpen && !chooser && <ScreenDialog title={panelTitle} sheet onClose={closeInspector}>
           {inspectorContents}
+        </ScreenDialog>}
+        {!presenting && templatesOpen && <ScreenDialog title="Modèles d’écran" onClose={closeTemplates}>
+          {templateCandidate ? <div className="screen-template-confirm">
+            <p>Remplacer cet écran par « {templateCandidate.name} » ?</p>
+            <div className="screen-fields-inline">
+              <button type="button" onClick={() => setTemplateCandidate(null)}>Revenir aux modèles</button>
+              <button type="button" className="screen-primary" onClick={() => void create(templateCandidate)}>Appliquer ce modèle</button>
+            </div>
+          </div> : <ScreenPresets admin={false} onPick={content => {
+            if (draft.widgets.length || draft.appearance || draft.name !== emptyScreen.name) setTemplateCandidate(content);
+            else void create(content);
+          }} />}
         </ScreenDialog>}
         {!presenting && chooser && <ScreenDialog title={chooser.slot ? "Ajouter à cet emplacement" : "Ajouter une carte"} anchor={chooser.anchor}
           onClose={() => setChooser(null)}>

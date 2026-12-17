@@ -52,11 +52,19 @@ export function ScreenList({ format, items, onItems }: ListProps) {
     </li>
   ));
   return format === "letter" || format === "number" ? (
-    <ol className="screen-list" type={format === "letter" ? "a" : "1"}>
+    <ol
+      className="screen-list"
+      data-spacious={populated.length <= 4}
+      type={format === "letter" ? "a" : "1"}
+    >
       {rows}
     </ol>
   ) : (
-    <ul className="screen-list" data-check={format === "check"}>
+    <ul
+      className="screen-list"
+      data-spacious={populated.length <= 4}
+      data-check={format === "check"}
+    >
       {rows}
     </ul>
   );

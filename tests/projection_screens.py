@@ -52,6 +52,9 @@ class ProjectionScreens(unittest.TestCase):
         self.expect(self.admin.api('screen_save', {'widgets': [widget('table', rows=[['a'], ['b','c']])]}), 400)
         screen = self.expect(self.admin.api('screen_save', {
             'name': 'Présentation privée', 'theme': 'lagon',
+            'appearance': {'material':'glass','backdrop':{'kind':'image','imageId':image['id'],
+                'angle':-28,'x':84,'grain':91,'colors':['#114477','#ffffee','url(https://example.com)'],
+                'localImage':'data:image/webp;base64,abc','shade':72}},
             'widgets': [
                 widget('text', text='  Consigne\nDeuxième ligne'),
                 widget('image', file=image['id'], alt='Plan'),
@@ -60,6 +63,8 @@ class ProjectionScreens(unittest.TestCase):
         }), 201)['screen']
         first = self.expect(self.admin.api('screen_read', query='&id=' + screen['id']))['screen']
         self.assertEqual(first, screen)
+        self.assertEqual(first['appearance'],{'material':'glass','backdrop':{'kind':'image','imageId':image['id'],
+            'angle':0,'x':84,'grain':50,'colors':['#114477','#ffffee'],'shade':72}})
         self.expect(self.guest.api('screen_read', query='&id=' + screen['id']), 401)
         self.expect(self.guest.request('media.php?id=' + image['id']), 404)
         self.assertNotIn('widgets', self.expect(self.admin.api('screen_list'))['screens'][0])
@@ -73,6 +78,8 @@ class ProjectionScreens(unittest.TestCase):
         copied_id = next(item['id'] for item in listing if item['id'] != screen['id'])
         copied = self.expect(self.admin.api('screen_read', query='&id=' + copied_id))['screen']
         self.assertNotEqual(copied['widgets'][1]['file'], image['id'])
+        self.assertEqual(copied['appearance']['backdrop']['imageId'],copied['widgets'][1]['file'])
+        self.assertEqual(copied['appearance']['backdrop']['colors'],first['appearance']['backdrop']['colors'])
         self.assertNotEqual(copied['widgets'][2]['classId'], classroom['id'])
         self.assertEqual(copied['widgets'][0]['text'], '  Consigne\nDeuxième ligne')
         self.expect(self.admin.api('screen_delete', updated))

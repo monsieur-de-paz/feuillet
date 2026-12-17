@@ -68,3 +68,35 @@
 @media (prefers-reduced-motion:reduce) {
   .screen-widget { animation:none; }
 }
+
+.clock-rich-editor { min-width:0; }
+.clock-format-actions,.clock-format-colors { display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding:6px; border:1px solid var(--screen-edge); }
+.clock-format-actions { border-radius:11px 11px 0 0; background:color-mix(in srgb,var(--screen-ink) 6%,transparent); }
+.clock-format-colors { border-top:0; }
+.clock-content-settings :is(.clock-format-actions,.clock-format-colors) button:not(.icon-button) {
+  min-height:30px; min-width:30px; padding:4px; justify-self:auto; border-radius:6px; font-size:12px;
+}
+.clock-content-settings .clock-format-actions button:is([aria-pressed=true],[aria-expanded=true]) {
+  border-color:currentColor; background:color-mix(in srgb,var(--screen-ink) 15%,transparent);
+}
+.clock-content-settings .clock-format-colors input { width:32px; height:30px; padding:1px; border:0; background:none; }
+.clock-rich-input {
+  min-height:112px; max-height:220px; overflow:auto; overflow-wrap:anywhere; padding:10px 12px;
+  border:1px solid var(--screen-edge); border-top:0; border-radius:0 0 11px 11px;
+  background:var(--screen-card); color:var(--screen-ink); line-height:1.55; outline:0;
+}
+.clock-rich-input:focus-visible { box-shadow:inset 0 0 0 1px var(--screen-accent); }
+.clock-rich-content {
+  font-size:clamp(16px,2.4vw,36px);
+  line-height:1.43;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+:is(.clock-rich-content,.clock-rich-input) :is(p,h3,h4,ul,ol,li) { margin:0; }
+:is(.clock-rich-content,.clock-rich-input) > * + * { margin-block-start:.34em; }
+:is(.clock-rich-content,.clock-rich-input) :is(ul,ol) { padding-inline-start:1.45em; }
+:is(.clock-rich-content,.clock-rich-input) li + li { margin-block-start:.18em; }
+.clock-rich-content h3 { font-size:1.37em; line-height:1.2; }
+.clock-rich-content h4 { font-size:1.16em; line-height:1.24; }
+.clock-rich-content span[style*="background-color"] { border-radius:.14em; }
+@media (max-width:680px) { .clock-rich-input { font-size:16px; } }

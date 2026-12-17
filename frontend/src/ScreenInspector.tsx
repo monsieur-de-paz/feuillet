@@ -29,9 +29,11 @@ import {
   screenPalettes,
   tileSwatches,
   type ScreenAppearance,
+  type ScreenBackdrop as Backdrop,
   type ScreenTheme,
   type TileAppearance,
 } from "./screen-appearance";
+import { ScreenBackdrop, ScreenBackdropFields } from "./ScreenBackdrop";
 import { widgetTypes, type ScreenWidget } from "./ScreenWidgets";
 
 export type WidgetKind = ScreenWidget["kind"];
@@ -108,13 +110,17 @@ function ColorControl({
 export function ScreenAppearanceFields({
   theme,
   appearance,
+  admin,
   onTheme,
   onStyle,
+  onBackdrop,
   onCompact,
   canCompact,
 }: {
   theme: ScreenTheme;
   appearance?: ScreenAppearance;
+  admin: boolean;
+  onBackdrop: (patch: Partial<Backdrop>) => void;
   onTheme: (theme: ScreenTheme) => void;
   onStyle: (appearance: ScreenAppearance) => void;
   onCompact: () => void;
@@ -146,9 +152,15 @@ export function ScreenAppearanceFields({
           </button>
         ))}
       </fieldset>
+      <div className="screen-backdrop-sample" aria-hidden="true">
+        <ScreenBackdrop theme={theme} appearance={appearance} small />
+        <span data-material={appearance?.material || "solid"} style={{ backgroundColor: appearance?.material === "glass" ? undefined : palette.card }} />
+        <span data-material={appearance?.material || "solid"} style={{ backgroundColor: appearance?.material === "glass" ? undefined : palette.card }} />
+      </div>
+      <ScreenBackdropFields theme={theme} appearance={appearance} admin={admin} onChange={onBackdrop} />
       <div className="screen-control-pair">
         <ColorControl
-          label="Fond de l’écran"
+          label="Couleur de base"
           value={appearance?.background}
           fallback={palette.background}
           onChange={(background) => onStyle({ ...appearance, background })}
@@ -160,6 +172,14 @@ export function ScreenAppearanceFields({
           onChange={(accent) => onStyle({ ...appearance, accent })}
         />
       </div>
+      <label>Matière des cartes
+        <select value={appearance?.material || "solid"} onChange={event => {
+          onStyle({...appearance,material:event.target.value === "glass" ? "glass" : "solid"});
+        }}>
+          <option value="solid">Opaque</option>
+          <option value="glass">Liquid Glass</option>
+        </select>
+      </label>
       <FontControl
         value={appearance?.font}
         onChange={(font) => onStyle({ ...appearance, font })}

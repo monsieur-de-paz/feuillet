@@ -11,6 +11,7 @@ import {
   type ScreenTheme,
 } from "./screen-appearance";
 import { widgetTypes, type ScreenWidget } from "./ScreenWidgets";
+import { ScreenBackdrop } from "./ScreenBackdrop";
 import { thumbUrl } from "./types";
 
 export type PreviewTile = Pick<
@@ -81,6 +82,7 @@ export function ScreenThumbnail({
       className="screen-library-thumbnail"
       aria-hidden="true"
       data-font={appearance?.font}
+      data-material={appearance?.material}
       style={
         {
           ...screenStyle(theme, appearance),
@@ -88,6 +90,7 @@ export function ScreenThumbnail({
         } as CSSProperties
       }
     >
+      <ScreenBackdrop theme={theme} appearance={appearance} small />
       {geometry.map((layout) => {
         const tile = tiles.find((item) => item.id === layout.id)!;
         const { icon: Icon, label } = widgetTypes[tile.kind];

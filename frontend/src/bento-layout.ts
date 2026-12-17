@@ -118,6 +118,108 @@ export function moveBento(
   return sortBento([...still, active]);
 }
 
+function groupFrame(tiles: BentoRect[]): BentoRect {
+  const x = Math.min(...tiles.map((tile) => tile.x));
+  const y = Math.min(...tiles.map((tile) => tile.y));
+  return {
+    x,
+    y,
+    w: Math.max(...tiles.map((tile) => tile.x + tile.w)) - x,
+    h: bentoBottom(tiles) - y,
+  };
+}
+
+export function snapBentoGroup(
+  tiles: BentoTile[],
+  dx: number,
+  dy: number,
+  bottomLimit = bentoRows,
+) {
+  const bounds = groupFrame(tiles);
+  return {
+    dx: Math.min(
+      bentoColumns - bounds.x - bounds.w,
+      Math.max(-bounds.x, Math.round(dx)),
+    ),
+    dy: Math.min(
+      bottomLimit - bounds.y - bounds.h,
+      Math.max(-bounds.y, Math.round(dy)),
+    ),
+  };
+}
+
+export function moveBentoGroup(
+  layout: BentoTile[],
+  selected: BentoTile[],
+  dx: number,
+  dy: number,
+) {
+  if (!selected.length) return layout;
+  const delta = snapBentoGroup(selected, dx, dy);
+  if (!delta.dx && !delta.dy) return layout;
+  const ids = new Set(selected.map((tile) => tile.id));
+  const moved = selected.map((tile) => ({
+    ...tile,
+    x: tile.x + delta.dx,
+    y: tile.y + delta.dy,
+  }));
+  const idle = layout.filter((tile) => !ids.has(tile.id));
+  const still = [...moved, ...idle.filter((tile) => available(moved, tile))];
+  for (const tile of idle.filter((tile) => !available(moved, tile))) {
+    const nextRow = bentoBottom(
+      moved.filter((target) => overlaps(target, tile)),
+    );
+    still.push({ id: tile.id, ...pack(still, { ...tile, y: nextRow }, true) });
+  }
+  return sortBento(still);
+}
+
+export function insertBentoGroup(
+  layout: BentoTile[],
+  incoming: BentoTile[],
+  slot?: BentoRect,
+) {
+  if (
+    !incoming.length ||
+    incoming.some(
+      (tile, i) =>
+        !sameBento(tile, snapBento(tile)) ||
+        !available(incoming.slice(0, i), tile),
+    )
+  )
+    return null;
+  const bounds = groupFrame(incoming);
+  const local = incoming.map((tile) => ({
+    ...tile,
+    x: tile.x - bounds.x,
+    y: tile.y - bounds.y,
+  }));
+  const place = (x: number, y: number) => {
+    if (x + bounds.w > bentoColumns || y + bounds.h > bentoRows) return null;
+    const moved = local.map((tile) => ({
+      ...tile,
+      x: x + tile.x,
+      y: y + tile.y,
+    }));
+    return moved.every((tile) => available(layout, tile))
+      ? sortBento([...layout, ...moved])
+      : null;
+  };
+  if (slot) {
+    const atCursor = place(Math.min(slot.x, bentoColumns - bounds.w), slot.y);
+    if (atCursor) return atCursor;
+  }
+  const after = place(bounds.x, bentoBottom(layout));
+  if (after) return after;
+  for (let y = 0; y <= bentoRows - bounds.h; y++) {
+    for (let x = 0; x <= bentoColumns - bounds.w; x++) {
+      const result = place(x, y);
+      if (result) return result;
+    }
+  }
+  return null;
+}
+
 export function compactBento(layout: BentoTile[]): BentoTile[] {
   const result: BentoTile[] = [];
   let row = 0;
@@ -141,6 +243,27 @@ export function reorderBento(
   const [tile] = tiles.splice(from, 1);
   tiles.splice(index, 0, tile);
   return compactBento(tiles);
+}
+
+export function reorderBentoGroup(
+  layout: BentoTile[],
+  selected: BentoTile[],
+  anchor: string,
+  index: number,
+) {
+  const target = layout[index];
+  if (!target || selected.some((tile) => tile.id === target.id)) return layout;
+  const rest = layout.filter(
+    (tile) => !selected.some((item) => item.id === tile.id),
+  );
+  const insertion =
+    rest.indexOf(target) +
+    Number(index > layout.findIndex((tile) => tile.id === anchor));
+  return compactBento([
+    ...rest.slice(0, insertion),
+    ...selected,
+    ...rest.slice(insertion),
+  ]);
 }
 
 export function bentoBottom(layout: BentoRect[]): number {

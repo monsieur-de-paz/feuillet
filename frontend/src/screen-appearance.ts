@@ -3,10 +3,25 @@ import { accentForeground, contrast, mixColor } from "./theme-colors";
 import type { Appearance } from "./types";
 
 export type ScreenTheme = "nuit" | "papier" | "lagon" | "prune" | "sable";
+export type ScreenBackdropStyle =
+  "solid" | "linear" | "radial" | "conic" | "image";
+export type ScreenBackdrop = {
+  kind: ScreenBackdropStyle;
+  colors?: string[];
+  angle?: number;
+  x?: number;
+  y?: number;
+  shade?: number;
+  grain?: number;
+  imageId?: string;
+  localImage?: string;
+};
 export type ScreenAppearance = {
   background?: string;
   accent?: string;
   font?: Appearance["font"];
+  material?: "solid" | "glass";
+  backdrop?: ScreenBackdrop;
 };
 export type TileAppearance = {
   background?: string;
@@ -88,6 +103,56 @@ export function paletteFor(theme: ScreenTheme, appearance?: ScreenAppearance) {
   return { background, card, accent, ink };
 }
 
+export const backdropNumber = (
+  value: number | undefined,
+  min: number,
+  max: number,
+  fallback: number,
+) =>
+  typeof value === "number" && Number.isFinite(value)
+    ? Math.min(max, Math.max(min, Math.round(value)))
+    : fallback;
+
+export function backdropColors(
+  theme: ScreenTheme,
+  appearance?: ScreenAppearance,
+) {
+  const { background, card, accent } = paletteFor(theme, appearance);
+  const colors = appearance?.backdrop?.colors;
+  const valid =
+    Array.isArray(colors) &&
+    colors.length >= 2 &&
+    colors.length <= 3 &&
+    colors.every(hexColor);
+  return valid
+    ? colors
+    : [mixColor(accent, background, 0.34), card, background];
+}
+
+export function backdropGradient(
+  theme: ScreenTheme,
+  appearance?: ScreenAppearance,
+) {
+  const backdrop = appearance?.backdrop;
+  const colors = backdropColors(theme, appearance);
+  const { background } = paletteFor(theme, appearance);
+  const point = `${backdropNumber(backdrop?.x, 0, 100, 42)}% ${backdropNumber(backdrop?.y, 0, 100, 38)}%`;
+  const angle = `${backdropNumber(backdrop?.angle, 0, 360, 138)}deg`;
+  switch (backdrop?.kind) {
+    case "linear":
+      return `linear-gradient(${angle}, ${colors.join(", ")})`;
+    case "radial":
+      return `radial-gradient(ellipse at ${point}, ${colors.join(", ")})`;
+    case "conic":
+      return `conic-gradient(from ${angle} at ${point}, ${[...colors, colors[0]].join(", ")})`;
+    case "solid":
+    case "image":
+      return "none";
+    default:
+      return `radial-gradient(ellipse at 74% -10%, ${mixColor(paletteFor(theme, appearance).accent, background, 0.16)}, transparent 58%)`;
+  }
+}
+
 export function screenStyle(
   theme: ScreenTheme,
   appearance?: ScreenAppearance,
@@ -114,12 +179,25 @@ export function tileStyle(
   const { card, accent } = paletteFor(theme, appearance);
   const background = hexColor(tile?.background) || card;
   const ink = accentForeground(background);
+  // Design text against the least favourable underlying colour of either glass palette.
+  const dark = ink === "#FFFFFF";
+  const tint = mixColor(dark ? "#000000" : "#FFFFFF", background, 0.36);
+  // Regular Glisse uses 86% of the supplied tint over its frosting.
+  const opacity =
+    [0.67, 0.73, 0.79, 0.85, 0.92].find(
+      (strength) => contrast(ink, mixColor(tint, ink, strength * 0.86)) >= 4.65,
+    ) ?? 0.96;
+  const overGlass =
+    appearance?.material === "glass"
+      ? mixColor(tint, ink, opacity * 0.86)
+      : background;
   return {
     colorScheme: ink === "#FFFFFF" ? "dark" : "light",
     "--tile-fill": background,
     "--tile-ink": ink,
-    "--tile-muted": readable(mixColor(ink, background, 0.68), background, ink),
-    "--tile-accent": readable(accent, background, ink),
+    "--tile-glass": `color-mix(in srgb,${tint} ${Math.round(opacity * 100)}%,transparent)`,
+    "--tile-muted": readable(mixColor(ink, overGlass, 0.76), overGlass, ink),
+    "--tile-accent": readable(accent, overGlass, ink),
     "--tile-text-scale":
       tile?.textSize === "large" ? 1.24 : tile?.textSize === "small" ? 0.84 : 1,
   } as CSSProperties;

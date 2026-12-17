@@ -2,17 +2,22 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Clock3, Maximize, Minimize, PanelTop, Plus, Settings2, Trash2, X } from "lucide-react";
 
 import { makeWidget, WidgetDisplay, WidgetFields, type ContentWidget } from "./ScreenWidgets";
+import { ClockTextDisplay, ClockTextEditor } from "./ClockText";
+import { cleanClockTextDocument, clockDocumentFromText, clockDocumentHasText, clockTextColor } from "./clock-text-document";
+import { mixColor } from "./theme-colors";
+import type { Doc } from "./types";
 import "./projection-screens.css";
 
 const placements = { before: "Au-dessus", left: "À gauche", right: "À droite", after: "En dessous" } as const;
-type ClockContent = { place: keyof typeof placements; widget: ContentWidget };
+type ClockContent = { place: keyof typeof placements; widget: ContentWidget; textDocument?: Doc };
 const contentKey = "feuillet.clock-content." + (document.body.dataset.toolAdmin === "1" ? "admin" : "visitor");
 
 function readContent(): ClockContent[] {
   try {
     const saved = JSON.parse(localStorage.getItem(contentKey) || "[]");
     if (Array.isArray(saved)) return saved.filter(item => item && Object.hasOwn(placements, item.place) &&
-      (item.widget?.kind === "text" || item.widget?.kind === "table"));
+      (item.widget?.kind === "text" && typeof item.widget.text === "string" || item.widget?.kind === "table"))
+      .map(item => ({...item,textDocument:cleanClockTextDocument(item.textDocument)}));
   } catch {}
   return [];
 }
@@ -69,6 +74,8 @@ export function SessionClock() {
   const [settings, setSettings] = useState(readSettings);
   const [config, setConfig] = useState(false);
   const [content, setContent] = useState(readContent);
+  const contentRef = useRef(content);
+  const [cardSurface, setCardSurface] = useState("#252830");
   const [editingContent, setEditingContent] = useState(false);
   const [contentId, setContentId] = useState("");
   const [contentError, setContentError] = useState(false);
@@ -86,6 +93,14 @@ export function SessionClock() {
   const period = display.find((part) => part.type === "dayPeriod")?.value.toUpperCase();
   const day = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(date);
   const readable = numbers.map(({ value }) => value).join(":") + (period ? " " + period : "");
+
+  useEffect(() => {
+    if (!stage.current) return;
+    const style = getComputedStyle(stage.current);
+    const background = clockTextColor(style.getPropertyValue("--clock-bg").trim());
+    const ink = clockTextColor(style.getPropertyValue("--clock-ink").trim());
+    if (background && ink) setCardSurface(mixColor(ink,background,.12));
+  }, [settings.theme]);
 
   useEffect(() => {
     try { localStorage.setItem(storageKey, JSON.stringify(settings)); } catch {}
@@ -116,24 +131,28 @@ export function SessionClock() {
   }, [config, editingContent]);
 
   function updateContent(next: ClockContent[]) {
+    contentRef.current = next;
     setContent(next);
     try { localStorage.setItem(contentKey, JSON.stringify(next)); setContentError(false); }
     catch { setContentError(true); }
   }
   function addContent(kind: ContentWidget["kind"]) {
     const widget = makeWidget(kind);
-    updateContent([...content, { place: "after", widget }]);
+    updateContent([...contentRef.current, { place: "after", widget }]);
     setContentId(widget.id);
   }
   function writeContent(patch: Partial<ClockContent>) {
-    updateContent(content.map(item => item.widget.id === contentId ? { ...item, ...patch } : item));
+    updateContent(contentRef.current.map(item => item.widget.id === contentId ? { ...item, ...patch } : item));
   }
+  const visibleContent = content.filter(({widget,textDocument}) => widget.kind !== "text" ||
+    widget.title.trim() || (textDocument ? clockDocumentHasText(textDocument) : widget.text.trim()));
   function contentZone(place: ClockContent["place"]) {
-    const items = content.filter(item => item.place === place);
+    const items = visibleContent.filter(item => item.place === place);
     return items.length > 0 && <div className={`clock-content-zone clock-zone-${place}`}>
-      {items.map(({widget}) => <article className="screen-widget" key={widget.id}>
+      {items.map(({widget,textDocument}) => <article className="screen-widget" key={widget.id}>
         {widget.title && <h2>{widget.title}</h2>}
-        <WidgetDisplay widget={widget} />
+        {widget.kind === "text" && textDocument ? <ClockTextDisplay doc={textDocument} background={cardSurface} /> :
+          <WidgetDisplay widget={widget} />}
       </article>)}
     </div>;
   }
@@ -159,7 +178,7 @@ export function SessionClock() {
     } catch { setError("Le navigateur n’a pas activé le plein écran natif."); }
   }
 
-  return <main className="session-clock" ref={stage} data-clock-style={settings.theme} data-clock-font={settings.font} data-has-content={content.length > 0} aria-label="Horloge géante">
+  return <main className="session-clock" ref={stage} data-clock-style={settings.theme} data-clock-font={settings.font} data-has-content={visibleContent.length > 0} aria-label="Horloge géante">
     <header>
       <a className="clock-home" href={document.body.dataset.toolAdmin === "1" ? "index.php?dashboard=1" : "index.php?read=1"}><ArrowLeft size={17} /> Feuillet</a>
       <span className="clock-tool-title"><Clock3 size={18} /> Horloge géante</span>
@@ -206,7 +225,12 @@ export function SessionClock() {
         <label>Placement<select value={editingItem.place} onChange={event => writeContent({place:event.target.value as ClockContent["place"]})}>
           {Object.entries(placements).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
         </select></label>
-        <WidgetFields widget={editingItem.widget} change={widget => { if (widget.kind === "text" || widget.kind === "table") writeContent({ widget }); }} />
+        {editingItem.widget.kind === "text" ? <ClockTextEditor key={contentId}
+          doc={editingItem.textDocument || clockDocumentFromText(editingItem.widget.text)}
+          onChange={(textDocument,text) => {
+            const widget = contentRef.current.find(item => item.widget.id === contentId)?.widget;
+            if (widget?.kind === "text") writeContent({textDocument,widget:{...widget,text}});
+          }} /> : <WidgetFields widget={editingItem.widget} change={widget => { if (widget.kind === "table") writeContent({ widget }); }} />}
         <button type="button" onClick={() => { updateContent(content.filter(item => item.widget.id !== contentId)); setContentId(""); }}><Trash2 size={16} /> Retirer ce bloc</button>
       </div>}
       {contentError && <p role="alert">Impossible d’enregistrer le contenu sur cet appareil.</p>}

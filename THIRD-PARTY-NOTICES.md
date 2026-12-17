@@ -127,3 +127,5 @@ Les dessins [Twemoji 17.0.3](https://github.com/jdecked/twemoji/tree/v17.0.3) so
 ### Polices web supplémentaires
 
 Nunito, Lexend, Lora et Source Serif 4 sont distribuées sous SIL Open Font License 1.1. Les fichiers WOFF2 latins proviennent de Google Fonts et sont servis localement. Chaque licence est incluse dans `public/fonts/`. [Nunito](https://github.com/google/fonts/tree/main/ofl/nunito) · [Lexend](https://github.com/google/fonts/tree/main/ofl/lexend) · [Lora](https://github.com/google/fonts/tree/main/ofl/lora) · [Source Serif 4](https://github.com/google/fonts/tree/main/ofl/sourceserif4).
+
+- **Glisse** (Kelvin Zhang), licence MIT. [Texte de la licence](public/glisse-LICENSE.txt).

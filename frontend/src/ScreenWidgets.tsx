@@ -81,6 +81,11 @@ export function makeWidget(kind: ScreenWidget["kind"]): ScreenWidget {
   }
 }
 
+const bentoClockFormats = [
+  new Intl.DateTimeFormat("fr-FR", {hour:"2-digit",minute:"2-digit"}),
+  new Intl.DateTimeFormat("fr-FR", {hour:"2-digit",minute:"2-digit",second:"2-digit"}),
+];
+const bentoClockDate = new Intl.DateTimeFormat("fr-FR", {weekday:"long",day:"numeric",month:"long"});
 function WidgetClock({ seconds, date }: { seconds: boolean; date: boolean }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -89,9 +94,9 @@ function WidgetClock({ seconds, date }: { seconds: boolean; date: boolean }) {
     document.addEventListener("visibilitychange", tick);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
   }, []);
-  return <div className="screen-widget-clock">
-    <time data-seconds={seconds}>{new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", second: seconds ? "2-digit" : undefined }).format(now)}</time>
-    {date && <span>{new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" }).format(now)}</span>}
+  return <div className="screen-widget-clock" data-date={date}>
+    <time data-seconds={seconds}>{bentoClockFormats[Number(seconds)].format(now)}</time>
+    {date && <span>{bentoClockDate.format(now)}</span>}
   </div>;
 }
 
@@ -100,8 +105,10 @@ export function WidgetDisplay({ widget, classes = [], presenting = false, onChan
   widget: ScreenWidget; classes?: ClassCount[]; presenting?: boolean; onChange?: (widget: ScreenWidget) => void;
 }) {
   switch (widget.kind) {
-    case "text": return <p className="screen-widget-text">{widget.text || "Consignes à renseigner"}</p>;
-    case "table": return <div className="screen-table-wrap"><table aria-label={widget.title || "Tableau"}><thead><tr>
+    case "text": return widget.text.trim()
+      ? <p className="screen-widget-text" data-spacious={widget.text.length <= 95 && widget.text.split("\n").length <= 3}>{widget.text}</p>
+      : null;
+    case "table": return <div className="screen-table-wrap" data-spacious={widget.rows.length > 0 && widget.rows.length <= 4}><table aria-label={widget.title || "Tableau"}><thead><tr>
       {widget.rows[0]?.map((cell, index) => <th key={index} scope="col">{cell || "\u00a0"}</th>)}
     </tr></thead><tbody>{widget.rows.slice(1).map((row, i) => <tr key={i}>
       {row.map((cell, j) => <td key={j}>{cell || "\u00a0"}</td>)}
@@ -136,7 +143,7 @@ export function WidgetDisplay({ widget, classes = [], presenting = false, onChan
     case "agenda": {
       const events = widget.events.filter(event => event.label.trim()).sort((a,b) =>
         (a.date || "9999").localeCompare(b.date || "9999") || a.time.localeCompare(b.time));
-      return events.length ? <ul className="screen-agenda">
+      return events.length ? <ul className="screen-agenda" data-spacious={events.length <= 3}>
         {events.map((event,index) => <li key={index}>
           {(event.date || event.time) && <span>{event.date && agendaDate.format(new Date(event.date + "T12:00:00Z"))}{event.date && event.time && " · "}{event.time}</span>}
           <strong>{event.label}</strong>
@@ -179,7 +186,7 @@ function ScreenEmbed({ code, title, auto, presenting }: { code: string; title: s
   </div>;
 }
 
-function ScreenLibraryPicker({ kind, selected, onSelect }: {
+export function ScreenLibraryPicker({ kind, selected, onSelect }: {
   kind: "image" | "video"; selected: string; onSelect: (id: string, title: string) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -213,7 +220,7 @@ function ScreenLibraryPicker({ kind, selected, onSelect }: {
   </div>;
 }
 
-function ScreenUpload({ kind, onFile }: { kind: "image" | "video"; onFile: (file: FileRecord) => void }) {
+export function ScreenUpload({ kind, onFile }: { kind: "image" | "video"; onFile: (file: FileRecord) => void }) {
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState("");
   const mounted = useRef(false);
@@ -279,7 +286,7 @@ export function WidgetFields({ widget, classes = [], inline = false, change }: {
     case "text": return <label className={inline ? "screen-inline-text" : undefined}>
       <span className={inline ? "screen-sr-only" : undefined}>Texte à projeter</span>
       <textarea rows={inline ? 1 : 4} maxLength={4000} value={widget.text}
-        placeholder={inline ? "Écrire les consignes…" : undefined}
+        placeholder={inline ? "Écrire du texte…" : undefined}
         onChange={event => change({ ...widget, text: event.target.value })} />
     </label>;
     case "table": {

@@ -10,7 +10,9 @@ import {
   compactBento,
   freeBentoSlot,
   insertBento,
+  insertBentoGroup,
   moveBento,
+  moveBentoGroup,
   reorderBento,
   sameBento,
   snapBento,
@@ -168,3 +170,39 @@ const fitted = fitBento(tall, hints, 1280, 520);
 verify(fitted);
 assert.equal(fitted.length, tall.length);
 assert(bentoBottom(fitted) < bentoBottom(withoutEmptyBentoRows(tall)));
+
+const shape = [
+  { id: "a", x: 0, y: 0, w: 4, h: 3 },
+  { id: "b", x: 6, y: 1, w: 4, h: 2 },
+];
+const keep = { id: "c", x: 11, y: 7, w: 1, h: 3 };
+const obstacle = { id: "d", x: 8, y: 4, w: 4, h: 3 };
+const source = [...shape, obstacle];
+const movedGroup = moveBentoGroup(source, shape, 10, 3);
+assert.deepEqual(
+  movedGroup.find((tile) => tile.id === "a"),
+  { ...shape[0], x: 2, y: 3 },
+);
+assert.deepEqual(
+  movedGroup.find((tile) => tile.id === "b"),
+  { ...shape[1], x: 8, y: 4 },
+);
+assert.ok(movedGroup.find((tile) => tile.id === "d")!.y >= 6);
+assert.deepEqual(source[0], shape[0]);
+const pasted = insertBentoGroup([{ ...keep, x: 9, w: 3 }], shape, {
+  x: 2,
+  y: 3,
+  w: 3,
+  h: 2,
+})!;
+assert.deepEqual(
+  pasted.filter((tile) => tile.id !== "c"),
+  movedGroup.filter((tile) => tile.id !== "d"),
+);
+assert.equal(
+  insertBentoGroup([], [{ ...shape[0] }, { ...shape[1], x: 1 }]),
+  null,
+);
+console.log(
+  "Bento groups: common grid limits, non-overlapping moves and paste preserve group geometry.",
+);

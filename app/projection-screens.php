@@ -13,6 +13,22 @@ function projection_screen_list(mixed $items,int $limit): array {
     return $items;
 }
 
+function projection_screen_backdrop(mixed $value): array {
+    $kind=is_array($value)?($value['kind']??null):null;
+    if(!in_array($kind,['solid','linear','radial','conic','image'],true))return [];
+    $clean=['kind'=>$kind];
+    $colors=$value['colors']??null;
+    if(is_array($colors)&&array_is_list($colors)&&count($colors)>=2&&count($colors)<=3){
+        $colors=array_filter($colors,static fn($color)=>is_string($color)&&preg_match('/\A#[a-fA-F0-9]{6}\z/',$color));
+        if(count($colors)>=2)$clean['colors']=array_values(array_map('strtolower',$colors));
+    }
+    foreach(['angle'=>360,'x'=>100,'y'=>100,'shade'=>100,'grain'=>50] as $key=>$max){
+        if(is_int($value[$key]??null))$clean[$key]=max(0,min($max,$value[$key]));
+    }
+    if(is_string($value['imageId']??null)&&preg_match('/\A[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\z/',$value['imageId']))$clean['imageId']=$value['imageId'];
+    return $clean;
+}
+
 function projection_screen_appearance(mixed $value,bool $tile=false): array {
     $value=is_array($value)?$value:[];
     $appearance=[];
@@ -22,6 +38,8 @@ function projection_screen_appearance(mixed $value,bool $tile=false): array {
     $font=$value['font']??null;
     if(in_array($font,['sans','serif','mono','quicksand','fraunces','nunito','lexend','lora','source-serif'],true))$appearance['font']=$font;
     if($tile&&in_array($value['textSize']??null,['small','normal','large'],true))$appearance['textSize']=$value['textSize'];
+    if(!$tile&&in_array($value['material']??null,['solid','glass'],true))$appearance['material']=$value['material'];
+    if(!$tile&&($backdrop=projection_screen_backdrop($value['backdrop']??null)))$appearance['backdrop']=$backdrop;
     return $appearance;
 }
 
@@ -214,6 +232,11 @@ function projection_screen_restore(mixed $input,array $fileMap,array $classMap):
     foreach(projection_screen_list($input,1000) as $record){
         if(!is_array($record))fail('Écran de sauvegarde invalide.');
         $screen=projection_screen_data($record)+['id'=>uuid(),'revision'=>1,'updated_at'=>now()];
+        if(isset($screen['appearance']['backdrop']['imageId'])){
+            $backdropId=$screen['appearance']['backdrop']['imageId'];
+            unset($screen['appearance']['backdrop']['imageId']);
+            if(isset($fileMap[$backdropId]))$screen['appearance']['backdrop']['imageId']=$fileMap[$backdropId];
+        }
         foreach($screen['widgets'] as &$widget){
             if(in_array($widget['kind'],['image','video'],true))$widget['file']=$fileMap[$widget['file']]??'';
             if($widget['kind']==='sessions')$widget['classId']=$classMap[$widget['classId']]??'';
