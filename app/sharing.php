@@ -90,12 +90,22 @@ function reader_scope_request(string $fallback=''): void {
     if(!$root||$root['deleted_at']||$root['visibility']!=='public'||!$root['published']||!ancestors_active($root,$all)){if(!$explicit)return;fail('Page introuvable.',404,'not_found');}
     if($root['id']===$home){reader_home_scope($root,$all);return;}
     $GLOBALS['feuillet_reader_root']=$root['id'];
-    $pending=[$root['id']];$seen=[];$children=[];foreach($all as $row)if($row['parent_id'])$children[$row['parent_id']][]=$row['id'];
-    // Stop at unpublished/private parents: their branches must not appear to readers.
-    while($pending){$id=array_pop($pending);if(isset($seen[$id]))continue;$seen[$id]=true;$row=$all[$id]??null;
+    $GLOBALS['feuillet_reader_scope']=reader_published_branch($root['id'],$all);
+}
+function reader_published_branch(string $root,array $all): array {
+    $branch=[];$seen=[];$children=[];
+    foreach($all as $row)if($row['parent_id'])$children[$row['parent_id']][]=$row['id'];
+    $pending=[$root];
+    while($pending){
+        $id=array_pop($pending);
+        if(isset($seen[$id]))continue;
+        $seen[$id]=true;
+        $row=$all[$id]??null;
         if(!$row||$row['deleted_at']||$row['visibility']!=='public'||!$row['published'])continue;
-        $GLOBALS['feuillet_reader_scope'][$id]=true;foreach($children[$id]??[] as $child)$pending[]=$child;
+        $branch[$id]=true;
+        foreach($children[$id]??[] as $child)$pending[]=$child;
     }
+    return $branch;
 }
 function reader_page_url(array $page,bool $keepRoot=false): string {
     return 'index.php?page='.rawurlencode($page['slug']??$page['id']).'&read=1'.(!empty($GLOBALS['feuillet_student_preview'])?'&student=1':'').(reader_root_id()?'&root='.rawurlencode(!$keepRoot&&reader_is_home()&&$page['id']!==reader_root_id()?$page['id']:reader_root_id()):'');

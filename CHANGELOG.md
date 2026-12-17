@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 0.53.2 — 2026-12-17
+
+- Le bouton Ajouter se trouve au bas de chaque note. Le menu privilégie les blocs de rédaction, et les images choisies sur l’appareil sont redimensionnées et conservées dans le navigateur.
+- La recherche publique couvre la page affichée et ses sous-pages, y compris quand cette page a été ouverte depuis un partage plus large.
+- La barre de lecture publique affiche une icône par action et regroupe les actions secondaires dans un menu sur mobile. L’installation de l’application est indiquée par une flèche dirigée vers un smartphone.
+
 ## 0.53.1 — 2026-12-17
 
 - Le serveur de développement utilise Vite 7.3.8, qui corrige l’avis GHSA-p4f5-76q4-ffq7.

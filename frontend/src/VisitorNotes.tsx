@@ -5,6 +5,7 @@ import { AppContext, useApp } from "./context";
 import CourseEditor, { type NotesRequest } from "./Editor";
 import { saveMindMapFile } from "./mind-map-project";
 import { noteMarkdown } from "./notes-markdown";
+import { noteImageFormats, prepareNoteImage } from "./note-image";
 import { openNotesStorage, type NoteDraft, type NotesWorkspace, type NotesStorage } from "./visitor-notes-draft";
 import { emptyDoc, type Doc, safeLink } from "./types";
 
@@ -329,7 +330,7 @@ export function VisitorNotes() {
   </main>;
 }
 
-type NotesPrompt = { kind: Exclude<NotesRequest, "page" | "database" | "mapLibrary">; editor: Editor };
+type NotesPrompt = { kind: NotesRequest; editor: Editor };
 
 function NoteSheet({ note, selected, onUpdate, onActivate, onNotice }: {
   note: NoteDraft;
@@ -341,6 +342,8 @@ function NoteSheet({ note, selected, onUpdate, onActivate, onNotice }: {
   const base = useApp();
   const [prompt, setPrompt] = useState<NotesPrompt | null>(null);
   const [promptError, setPromptError] = useState("");
+  const [preparing, setPreparing] = useState(false);
+  const imageJob = useRef(0);
   const [zoom, setZoom] = useState<{ src: string; name: string } | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const zoomDialog = useRef<HTMLDialogElement>(null);
@@ -353,44 +356,44 @@ function NoteSheet({ note, selected, onUpdate, onActivate, onNotice }: {
   }, [zoom]);
 
   function request(kind: NotesRequest, editor: Editor) {
-    if (kind === "database") {
-      editor.chain().focus().insertTable({ rows: 4, cols: 3, withHeaderRow: true }).run();
-      return;
-    }
-    if (kind === "page") {
-      editor.chain().focus().setHeading({ level: 2 }).run();
-      return;
-    }
-    if (kind === "mapLibrary") return;
+    imageJob.current++;
+    setPreparing(false);
     setPromptError("");
     setPrompt({ kind, editor });
   }
 
-  function submitLink(event: FormEvent<HTMLFormElement>) {
+  async function submitResource(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!prompt || prompt.editor.isDestroyed) return;
+    if (!prompt || prompt.editor.isDestroyed || preparing) return;
+    const job=++imageJob.current;
+    const { editor, kind } = prompt;
     const form = new FormData(event.currentTarget);
-    const target = safeLink(String(form.get("url") || "").trim());
-    const pictures = prompt.kind === "image" || prompt.kind === "gallery";
-    const second = String(form.get("second-url") || "").trim();
-    const other = second ? safeLink(second) : "";
-    if ((pictures && (!target.startsWith("https://") || (second && !other.startsWith("https://")))) ||
-        (!pictures && !/^https?:\/\//i.test(target))) {
-      setPromptError(pictures ? "Indique une adresse HTTPS pour chaque image." : "Indique une adresse web commençant par https:// ou http://.");
-      return;
-    }
+    const address = String(form.get("url") || "").trim();
     const label = String(form.get("label") || "").trim();
-    let node: Doc;
-    if (pictures) {
-      const image = (src: string): Doc => ({ type: "image", attrs: { src, alt: label } });
-      node = other ? { type: "columns", content: [target, other].map(url => ({ type: "column", content: [image(url)] })) } : image(target);
-    } else {
-      const title = label || (prompt.kind === "form" ? "Ouvrir le formulaire" : target);
-      node = { type: prompt.kind === "bookmark" ? "bookmark" : "buttonLink", attrs: { title, label: title, href: target, metadataHref: target } };
-    }
-    if (prompt.editor.chain().insertContent([node, { type: "paragraph" }]).run()) {
-      dialog.current?.close();
-      prompt.editor.commands.focus();
+    const target = address ? safeLink(address) : "";
+    const file = form.get("image-file");
+    setPromptError("");
+    try {
+      let node: Doc;
+      if (kind === "image") {
+        const picked = file instanceof File && file.size > 0;
+        if (!picked && !target.startsWith("https://")) throw new Error("Choisis une image ou indique son adresse HTTPS.");
+        if (picked) setPreparing(true);
+        const src = picked ? await prepareNoteImage(file) : target;
+        node = { type: "image", attrs: { src, alt: label } };
+      } else {
+        if (!/^https?:\/\//i.test(target)) throw new Error("Indique une adresse web commençant par https:// ou http://.");
+        node = { type: "bookmark", attrs: { title: label || target, href: target, metadataHref: target } };
+      }
+      if (job === imageJob.current && !editor.isDestroyed &&
+          editor.chain().insertContent([node, { type: "paragraph" }]).run()) {
+        dialog.current?.close();
+        editor.commands.focus();
+      }
+    } catch (error) {
+      if (job === imageJob.current) setPromptError((error as Error).message);
+    } finally {
+      if (job === imageJob.current) setPreparing(false);
     }
   }
 
@@ -402,18 +405,20 @@ function NoteSheet({ note, selected, onUpdate, onActivate, onNotice }: {
       className="notes-sheet" data-active={selected} onFocusCapture={onActivate} onPointerDownCapture={onActivate}>
       <input id={`notes-title-${note.id}`} className="notes-title" aria-label="Nom de la note" placeholder="Sans titre" maxLength={100}
         value={note.title} onChange={event => onUpdate({ title: event.target.value })} />
-      <CourseEditor content={note.doc} admin notes={request} onRequest={request} onChange={doc => onUpdate({ doc })} />
+      <CourseEditor content={note.doc} admin notes={request} onChange={doc => onUpdate({ doc })} />
     </article>
-    <dialog ref={dialog} className="notes-dialog" aria-label="Insérer une ressource" onClose={() => setPrompt(null)}>
+    <dialog ref={dialog} className="notes-dialog" aria-label="Insérer une ressource" onClose={() => { imageJob.current++; setPrompt(null); }}>
       {prompt && <div>
-        <header><h2>{prompt.kind === "image" || prompt.kind === "gallery" ? "Ajouter une image en ligne" : "Ajouter un lien"}</h2>
+        <header><h2>{prompt.kind === "image" ? "Ajouter une image" : "Ajouter un lien"}</h2>
           <button type="button" aria-label="Fermer" onClick={() => dialog.current?.close()}><X size={20} aria-hidden="true" /></button>
         </header>
-        <form className="notes-resource-form" onSubmit={submitLink}>
-          <label>Adresse web<input autoComplete="url" name="url" type="url" placeholder="https://…" required /></label>
-          {prompt.kind === "gallery" && <label>Adresse de la deuxième image<input autoComplete="url" name="second-url" type="url" placeholder="https://…" /></label>}
-          <label>Texte du lien ou description<input name="label" maxLength={200} /></label>
-          <button type="submit" className="notes-save">Insérer</button>
+        <form className="notes-resource-form" onSubmit={submitResource}>
+          {prompt.kind === "image" && <label>Image de cet appareil<input name="image-file" type="file" accept={noteImageFormats} disabled={preparing} /></label>}
+          <label>{prompt.kind === "image" ? "Ou adresse de l’image" : "Adresse web"}
+            <input autoComplete="url" name="url" type="url" placeholder="https://…" required={prompt.kind === "link"} disabled={preparing} />
+          </label>
+          <label>{prompt.kind === "image" ? "Description de l’image" : "Texte du lien"}<input name="label" maxLength={200} disabled={preparing} /></label>
+          <button type="submit" className="notes-save" disabled={preparing}>{preparing ? "Préparation locale…" : "Insérer"}</button>
         </form>
         {promptError && <p role="alert" className="form-error">{promptError}</p>}
       </div>}

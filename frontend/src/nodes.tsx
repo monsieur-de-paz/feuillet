@@ -44,6 +44,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useApp } from "./context";
 import { DatabaseView, FormView } from "./Database";
 import { imageSource } from "./MediaLightbox";
+import { noteImageSource } from "./note-image";
 import { FeuilletIcon, IconPicker } from "./IconPicker";
 import { createPortal } from "react-dom";
 import {
@@ -130,13 +131,16 @@ function ResizableImageView({
   const align = ["left", "center", "right"].includes(node.attrs.align)
     ? node.attrs.align
     : "center";
+  const src = node.attrs.fileId && !app.localNotes ? fileUrl(node.attrs.fileId) :
+    app.localNotes ? noteImageSource(node.attrs.src) : node.attrs.src;
+  const zoomSrc = app.localNotes ? src : imageSource(src);
   const label = node.attrs.title || node.attrs.alt || "Image";
   const [storedAttribution, setStoredAttribution] =
     useState<MediaAttribution | null>(null);
   useEffect(() => {
     let cancelled = false;
     setStoredAttribution(null);
-    if (node.attrs.fileId && !node.attrs.attribution) {
+    if (!app.localNotes && node.attrs.fileId && !node.attrs.attribution) {
       void api("file_info", undefined, { id: String(node.attrs.fileId) })
         .then(({ file }) => {
           if (!cancelled) setStoredAttribution(file.attribution || null);
@@ -146,7 +150,7 @@ function ResizableImageView({
     return () => {
       cancelled = true;
     };
-  }, [node.attrs.fileId, node.attrs.attribution]);
+  }, [node.attrs.fileId, node.attrs.attribution, app.localNotes]);
   const rename = () => {
     if (!node.attrs.fileId) return;
     app.renameFile({
@@ -207,9 +211,7 @@ function ResizableImageView({
           style={{ width: `${preview ?? width}%` }}
         >
           <img
-            src={
-              node.attrs.fileId ? fileUrl(node.attrs.fileId) : node.attrs.src
-            }
+            src={src || undefined}
             alt={node.attrs.alt || ""}
             title={node.attrs.title || undefined}
             draggable={false}
@@ -219,22 +221,12 @@ function ResizableImageView({
             aria-label={`Agrandir : ${label}`}
             className="zoomable-image"
             onClick={() =>
-              app.zoomImage(
-                node.attrs.fileId
-                  ? fileUrl(node.attrs.fileId)
-                  : imageSource(node.attrs.src),
-                label,
-              )
+              app.zoomImage(zoomSrc, label)
             }
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
-                app.zoomImage(
-                  node.attrs.fileId
-                    ? fileUrl(node.attrs.fileId)
-                    : imageSource(node.attrs.src),
-                  label,
-                );
+                app.zoomImage(zoomSrc, label);
               }
             }}
           />
@@ -335,10 +327,10 @@ function ResizableImageView({
             <RefreshCw size={15} />
             <span>Remplacer</span>
           </button>}
-          <button title="Renommer l’image" onClick={rename}>
+          {!app.localNotes && <button title="Renommer l’image" onClick={rename}>
             <Pencil size={15} />
             <span>Renommer</span>
-          </button>
+          </button>}
         </div>
       )}
     </NodeViewWrapper>

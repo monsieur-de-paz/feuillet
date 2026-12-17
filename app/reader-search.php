@@ -48,8 +48,11 @@ function reader_search(): array {
     $term=workspace_search_fold(str_limit($_GET['q']??'',120));
     $words=preg_split('/\s+/',trim($term),-1,PREG_SPLIT_NO_EMPTY)?:[];
     $matches=[];$references=[];$bundles=[];$all=page_rows();
-    foreach($all as $row){
-        if(!reader_page_allowed($row['id'])||$row['deleted_at']||$row['visibility']!=='public'||!$row['published']||!ancestors_active($row,$all))continue;
+    $branch=reader_published_branch($active['id'],$all);
+    // Keep the original root for navigation, and restrict results to this page's subtree.
+    foreach($branch as $id=>$_){
+        if(!reader_page_allowed($id))continue;
+        $row=$all[$id];
         $published=json_decode($row['published'],true);
         if(!is_array($published)||!is_array($published['content']??null))continue;
         $title=$published['title'];

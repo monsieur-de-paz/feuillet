@@ -45,23 +45,21 @@ function render_reader_header_contents(?array $page): string {
 
 function render_reader_actions(?array $page,string $editUrl): string {
     $launcher=visitor_launcher_template();
-    $actionLink=fn(string $icon,string $label,string $extra)=>'<span class="reader-command-symbol">'.visitor_launcher_icon($icon).'</span><span>'.h($label).'</span>'.visitor_launcher_icon($extra);
     $themes='';
-    foreach(['system'=>'Système','light'=>'Clair','dark'=>'Sombre','oled'=>'Noir OLED','inherit'=>'Carnet'] as $value=>$label){
+    foreach(['system'=>'Système','light'=>'Clair','dark'=>'Sombre','oled'=>'Noir OLED','inherit'=>'Thème du carnet'] as $value=>$label){
         $themes.='<button type="button" data-theme-value="'.$value.'" aria-pressed="false">'.h($label).'</button>';
     }
-    $search=$page?'<button type="button" class="reader-action-icon" data-reader-search="'.h(reader_root_id()??'').'" aria-label="Rechercher dans les pages partagées" aria-haspopup="dialog" aria-expanded="false" title="Rechercher">'.visitor_launcher_icon('search').'</button>':'';
+    $search=$page?'<button type="button" class="reader-action-icon" data-reader-search="'.h(reader_root_id()??'').'" aria-label="Rechercher dans cette page et ses sous-pages" aria-haspopup="dialog" aria-expanded="false" title="Rechercher">'.visitor_launcher_icon('search').'</button>':'';
+    $theme='<details class="reader-action-theme" data-reader-theme><summary class="reader-action-icon" aria-label="Choisir le thème" title="Choisir le thème">'
+        .visitor_launcher_icon('sun').visitor_launcher_icon('moon').'</summary><div class="reader-theme-choices" aria-label="Thème">'.$themes.'</div></details>';
+    $tools=$launcher?'<a class="reader-action-icon" href="index.php?tool=visitors" data-visitor-launcher aria-haspopup="dialog" aria-expanded="false" aria-label="Outils" title="Outils">'.visitor_launcher_icon('boxes').'</a>':'';
+    $install='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        .'<path d="M12 5h5a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-3m5 1h2M3 10h10m-3-3 3 3-3 3"/></svg>';
+    $account=admin()?'Modifier la page':'Connexion';
     return '<div class="reader-header-actions reader-command-bar" data-reader-command-bar>'.$search
-        .'<button type="button" class="reader-action-icon reader-action-more" data-reader-options aria-label="Options de lecture" aria-haspopup="dialog" aria-expanded="false" title="Options de lecture">'.visitor_launcher_icon('ellipsis').'</button>'
-        .'<dialog class="tool-launcher-dialog reader-command-dialog" aria-label="Options de lecture">'
-        .'<div class="tool-launcher-dialog-body"><header class="tool-launcher-dialog-head"><h2>Options de lecture</h2>'
-        .'<form method="dialog"><button class="tool-launcher-close" aria-label="Fermer les options">'.visitor_launcher_icon('x').'</button></form></header>'
-        .'<div class="reader-theme-section"><div class="reader-theme-section-head"><strong id="reader-theme-heading">Apparence</strong>'
-        .'<button type="button" class="reader-theme-quick" data-theme-main aria-label="Activer le mode sombre"><span class="theme-symbols" aria-hidden="true">'.visitor_launcher_icon('moon').visitor_launcher_icon('sun').'</span></button></div>'
-        .'<div class="reader-theme-choices" role="group" aria-labelledby="reader-theme-heading">'.$themes.'</div></div>'
-        .'<div class="reader-command-list">'
-        .($launcher?'<a class="reader-command" href="index.php?tool=visitors" data-visitor-launcher aria-haspopup="dialog" aria-expanded="false">'.$actionLink('boxes','Outils','chevron-right').'</a>':'')
-        .'<button type="button" class="reader-command" data-pwa-open aria-haspopup="dialog">'.$actionLink('app-window','Application','chevron-right').'</button>'
-        .'<a class="reader-command" href="'.h($editUrl).'">'.$actionLink(admin()?'pencil':'log-in',admin()?'Modifier la page':'Connexion','chevron-right').'</a>'
-        .'</div></div></dialog>'.$launcher.'</div>';
+        .'<button type="button" class="reader-action-icon reader-mobile-toggle" data-reader-mobile aria-controls="reader-toolbar-actions" aria-label="Actions de lecture" aria-expanded="false" title="Actions de lecture">'.visitor_launcher_icon('menu').'</button>'
+        .'<div class="reader-toolbar-actions" id="reader-toolbar-actions">'.$theme.$tools
+        .'<button type="button" class="reader-action-icon" data-pwa-open aria-haspopup="dialog" aria-label="Installer Feuillet" title="Installer Feuillet">'.$install.'</button>'
+        .'<a class="reader-action-icon" href="'.h($editUrl).'" aria-label="'.h($account).'" title="'.h($account).'">'.visitor_launcher_icon(admin()?'pencil':'log-in').'</a>'
+        .'</div>'.$launcher.'</div>';
 }

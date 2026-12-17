@@ -75,7 +75,7 @@ class Reader(unittest.TestCase):
   self.publish(child);updated=self.state(root,state['token']);self.assertIn('TITRE_BROUILLON_SECRET</strong>',updated['html']);self.assertNotEqual(updated['token'],state['token'])
   self.assertEqual(self.ok(self.admin.api('page',query='&id='+root['id']))['page']['content']['content'][0]['content'][0]['content'][0]['attrs']['label'],'Sans titre')
  def test_05_empty_home_brand_and_theme_controls(self):
-  n=self.ok(self.admin.api('settings'))['notebook'];self.ok(self.admin.api('settings',{'notebook':{**n,'icon':'lucide:book-open:#2563EB'}}));state=self.ok(self.visitor.request('reader-state.php'));self.assertIn('icons.svg#book-open',state['breadcrumbs']);self.assertIn('#2563EB',state['breadcrumbs']);html=self.ok(self.visitor.request('index.php?read=1')).decode();self.assertIn('theme-toggle.css',html);self.assertIn('theme.js',html);self.assertIn('data-theme-main',html)
+  n=self.ok(self.admin.api('settings'))['notebook'];self.ok(self.admin.api('settings',{'notebook':{**n,'icon':'lucide:book-open:#2563EB'}}));state=self.ok(self.visitor.request('reader-state.php'));self.assertIn('icons.svg#book-open',state['breadcrumbs']);self.assertIn('#2563EB',state['breadcrumbs']);html=self.ok(self.visitor.request('index.php?read=1')).decode();self.assertIn('theme-toggle.css',html);self.assertIn('theme.js',html);self.assertIn('data-reader-theme',html);self.assertIn('data-reader-mobile',html);self.assertIn('aria-label="Installer Feuillet"',html);self.assertNotIn('reader-command-dialog',html)
   self.ok(self.visitor.request('reader-state.php',{},method='POST'),405)
  def test_07_many_readers_on_same_ip_can_follow_public_subpages(self):
   from concurrent.futures import ThreadPoolExecutor
@@ -155,4 +155,23 @@ class Reader(unittest.TestCase):
   self.assertEqual(self.ok(self.admin.api('workspace_search',query='&q=azimutal&type=file'))['results'][0]['file_id'],visible['id'])
   self.assertNotIn('description',self.ok(self.visitor.api('file_info',query='&id='+visible['id']))['file'])
   self.assertIn(b'data-reader-search',self.ok(self.visitor.request('index.php?read=1&page='+child['id']+'&root='+root['id'])))
+ def test_search_does_not_follow_links_or_include_siblings_of_the_displayed_page(self):
+  from urllib.parse import urlencode
+  self.ok(self.admin.api('settings', {'notebook':{'auto_publish':False,'auto_publish_children':False}}))
+  distant=self.publish(self.page('Catalogue externe', [{'type':'paragraph','content':[{'type':'text','text':'PROJET_EXTERNE'}]}]))
+  home=self.publish(self.page('Accueil partagé',[{'type':'gallery','attrs':{'manual':True,'pageIds':[distant['id']]}}]))
+  self.ok(self.admin.api('public_home',{'page_id':home['id']}))
+  self.addCleanup(lambda:self.ok(self.admin.api('public_home',{'page_id':None})))
+  def under(title,parent):
+   return self.publish(self.ok(self.admin.api('save',{'parent_id':parent['id'],'title':title}))['page'])
+  branch=under('Branche principale',home)
+  sibling=under('PROJET_VOISIN',home)
+  deep=under('PROJET_PROFOND',under('Sous-page intermédiaire',branch))
+  self.ok(self.admin.api('save_share_path',{'id':branch['id'],'path':'branche-principale'}))
+  def search(client,page,term):
+   return self.ok(client.request('api.php?'+urlencode({'action':'reader_search','page':page['id'],'root':home['id'],'q':term})))['results']
+  for client in (self.visitor,self.admin):
+   self.assertEqual({row['id'] for row in search(client,home,'PROJET')},{sibling['id'],deep['id']})
+   self.assertEqual([row['id'] for row in search(client,branch,'PROJET')],[deep['id']])
+   self.assertEqual(search(client,branch,'Accueil partagé'),[])
 if __name__=='__main__':unittest.main(argv=[__file__,*h.REMAINING],verbosity=2)

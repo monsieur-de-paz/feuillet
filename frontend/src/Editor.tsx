@@ -172,12 +172,17 @@ export type EditorRequest =
   | "bookmark"
   | "buttonLink"
   | "mapLibrary";
-export type NotesRequest = EditorRequest | "gallery" | "form" | "database" | "page";
+export type NotesRequest = "image" | "link";
+const noteCommands = new Set([
+  "text", "h1", "h2", "h3", "toggle-h1", "toggle-h2", "toggle-h3",
+  "bullet", "ordered", "task", "callout", "quote", "details",
+  "columns", "columns-3", "columns-4", "table", "separator", "code", "image", "bookmark",
+]);
 type Props = {
   content: Doc;
   admin: boolean;
   onChange: (doc: Doc) => void;
-  onRequest: (kind: EditorRequest, editor: Editor) => void;
+  onRequest?: (kind: EditorRequest, editor: Editor) => void;
   onReady?: (editor: Editor) => void;
   onTemplates?: () => void;
   pedagogyEnabled?: boolean;
@@ -649,11 +654,10 @@ export default function CourseEditor({
     {
       id: "page",
       label: "Page",
-      description: notes ? "Insérer une nouvelle section dans la note" : "Créer une vraie sous-page",
+      description: "Créer une vraie sous-page",
       keywords: "page souspage nouvelle creer",
       icon: <FileText />,
       run: async (ed) => {
-        if (notes) { notes("page", ed); return; }
         if (creatingPage.current) return;
         creatingPage.current = true;
         try {
@@ -688,28 +692,28 @@ export default function CourseEditor({
         {
           id: "pdf",
           label: "PDF",
-          description: notes ? "Le lien d’un PDF en ligne" : "Un document à lire et télécharger",
+          description: "Un document à lire et télécharger",
           icon: <FileText />,
           keywords: "pdf fichier document",
         },
         {
           id: "audio",
           label: "Audio",
-          description: notes ? "Le lien d’une piste audio en ligne" : "Un lecteur audio",
+          description: "Un lecteur audio",
           icon: <Music />,
           keywords: "audio son musique",
         },
         {
           id: "video",
           label: "Vidéo",
-          description: notes ? "Le lien d’une vidéo en ligne" : "Un fichier ou un lien vidéo sur Internet",
+          description: "Un fichier ou un lien vidéo sur Internet",
           icon: <Video />,
           keywords: "video film youtube dailymotion tiktok vimeo",
         },
         {
           id: "file",
           label: "Fichier",
-          description: notes ? "Le lien d’un fichier en ligne" : "Une pièce jointe à télécharger",
+          description: "Une pièce jointe à télécharger",
           icon: <Paperclip />,
           keywords: "fichier telecharger document",
         },
@@ -737,8 +741,13 @@ export default function CourseEditor({
       ] as const
     ).map((c) => ({
       ...c,
+      ...(notes && c.id === "image" ? { description: "Une image traitée dans ton navigateur" } : {}),
+      ...(notes && c.id === "bookmark" ? { label: "Lien", description: "Une adresse à ouvrir depuis la note" } : {}),
       run: (ed: Editor) => {
-        if (notes) { notes(c.id, ed); return; }
+        if (notes && (c.id === "image" || c.id === "bookmark")) {
+          notes(c.id === "image" ? "image" : "link", ed);
+          return;
+        }
         if (c.id === "image") {
           app.chooseImage("image", (file) => {
             if (!ed.isDestroyed)
@@ -765,16 +774,16 @@ export default function CourseEditor({
                 },
               });
           });
-        } else onRequestRef.current(c.id, ed);
+        } else onRequestRef.current?.(c.id, ed);
       },
     })),
     {
       id: "database",
       label: "Base de données",
-      description: notes ? "Créer un tableau de données local" : "Une base personnalisée à afficher dans la page",
+      description: "Une base personnalisée à afficher dans la page",
       keywords: "base database tableau table données",
       icon: <DatabaseIcon />,
-      run: (ed) => notes ? notes("database", ed) :
+      run: (ed) =>
         app.chooseDatabase((dbId) => {
           if (!ed.isDestroyed)
             insertNode(ed, { type: "databaseView", attrs: { dbId } });
@@ -783,10 +792,10 @@ export default function CourseEditor({
     {
       id: "form",
       label: "Formulaire",
-      description: notes ? "Insérer le lien d’un formulaire existant" : "Recueillir des réponses reliées à une base",
+      description: "Recueillir des réponses reliées à une base",
       keywords: "formulaire form réponses enquête",
       icon: <ClipboardList />,
-      run: (ed) => notes ? notes("form", ed) :
+      run: (ed) =>
         app.chooseForm((formId) => {
           if (!ed.isDestroyed)
             insertNode(ed, { type: "formView", attrs: { formId } });
@@ -814,7 +823,7 @@ export default function CourseEditor({
       description: "Insérer une copie d’une carte existante",
       keywords: "carte mentale mindmap réutiliser insérer bibliothèque",
       icon: <LayoutGrid />,
-      run: (ed: Editor) => onRequest("mapLibrary", ed),
+      run: (ed: Editor) => onRequest?.("mapLibrary", ed),
     }] : []),
     {
       id: "map",
@@ -831,10 +840,10 @@ export default function CourseEditor({
     {
       id: "gallery",
       label: "Galerie",
-      description: notes ? "Disposer deux images en ligne côte à côte" : "Une collection de pages en cartes",
+      description: "Une collection de pages en cartes",
       keywords: "galerie cartes collection notes ressources",
       icon: <LayoutGrid />,
-      run: (ed) => notes ? notes("gallery", ed) :
+      run: (ed) =>
         insertNode(ed, {
           type: "gallery",
           attrs: {
@@ -871,7 +880,7 @@ export default function CourseEditor({
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "");
   const filtered = commands.filter((c) =>
-    normalize(c.label + " " + c.keywords).includes(
+    (!notes || noteCommands.has(c.id)) && normalize(c.label + " " + c.keywords).includes(
       normalize(menu?.query || ""),
     ),
   );
@@ -909,9 +918,21 @@ export default function CourseEditor({
     }
     openInsert();
   }
-  function openInsert() {
+  function addNoteBlock(event: React.MouseEvent<HTMLButtonElement>) {
     if (!editor) return;
-    const coords = editor.view.coordsAtPos(editor.state.selection.from);
+    const { state } = editor;
+    const last = state.doc.lastChild;
+    const tr = state.tr;
+    if (last?.type.name !== "paragraph" || last.content.size) {
+      tr.insert(tr.doc.content.size, editor.schema.nodes.paragraph.create());
+    }
+    tr.setSelection(TextSelection.create(tr.doc, tr.doc.content.size - 1));
+    editor.view.dispatch(tr);
+    openInsert(event.currentTarget.getBoundingClientRect());
+  }
+  function openInsert(anchor?: DOMRect) {
+    if (!editor) return;
+    const coords = anchor ?? editor.view.coordsAtPos(editor.state.selection.from);
     setMenu({
       query: "",
       from: editor.state.selection.from,
@@ -930,7 +951,7 @@ export default function CourseEditor({
   }, [editor]);
   useEffect(() => {
     const close = (event: MouseEvent) => {
-      if (!(event.target as Element)?.closest(".command-menu, .insert-button"))
+      if (!(event.target as Element)?.closest(".command-menu, .insert-button, .notes-add-block"))
         setMenu(null);
     };
     if (menu) {
@@ -1557,7 +1578,7 @@ export default function CourseEditor({
           </button>
         </div>
       )}
-      {admin && (
+      {admin && !notes && (
         <button
           className="insert-button floating-insert"
           aria-label="Ajouter un bloc"
@@ -1566,7 +1587,7 @@ export default function CourseEditor({
           onClick={addBlock}
         >
           <Plus size={20} />
-          <span>{notes ? "Ajouter" : "Ajouter un bloc"}</span>
+          <span>Ajouter un bloc</span>
         </button>
       )}
       {help && (
@@ -1675,6 +1696,10 @@ export default function CourseEditor({
         </PageCompetenciesContext.Provider>
         {admin && editor && <TableControls editor={editor} />}
       </div>
+      {admin && notes && <button type="button" className="notes-add-block"
+        aria-label="Ajouter un bloc" aria-expanded={!!menu} onClick={addNoteBlock}>
+        <Plus size={18} aria-hidden="true" /> Ajouter
+      </button>}
       {admin &&
         bubble &&
         !menu &&

@@ -1,5 +1,6 @@
 import { mindMapMarkdown, normalizePortableMap } from "./mind-map-project";
 import { safeLink, type Doc } from "./types";
+import { noteImageSource } from "./note-image";
 
 const escape = (text: unknown) => String(text ?? "")
   .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -75,7 +76,7 @@ export function noteMarkdown(doc: Doc): string {
       case "buttonLink": case "bookmark": case "pageLink": case "webVideo":
         return block(link(attrs.label || attrs.title || attrs.buttonLabel, safeLink(attrs.href || attrs.url)));
       case "image":
-        return block(link(attrs.alt || "Image", safeLink(attrs.src), true));
+        return block(link(attrs.alt || "Image", noteImageSource(attrs.src), true));
       case "mindMap":
         try { return block(mindMapMarkdown(normalizePortableMap(attrs.map)).trim()); } catch { return ""; }
       case "mapBlock":

@@ -141,14 +141,14 @@ export function PageSearch({ pages, admin, reader, onOpen, onClose }: {
       <div className="page-search-surface">
         <div className="page-search-input">
           <Search size={22} aria-hidden="true" />
-          <input ref={input} role="combobox" aria-label="Rechercher dans Feuillet" placeholder={reader ? "Rechercher dans les pages partagées…" : admin ? "Une page, un fichier, une donnée…" : "Rechercher une page…"}
+          <input ref={input} role="combobox" aria-label="Rechercher dans Feuillet" placeholder={reader ? "Dans cette page et ses sous-pages…" : admin ? "Une page, un fichier, une donnée…" : "Rechercher une page…"}
             autoComplete="off" aria-expanded="true" aria-autocomplete="list" aria-controls="page-search-results"
             aria-activedescendant={count ? `page-search-result-${selected}` : undefined}
             maxLength={150} value={query} onKeyDown={navigate} onChange={(event) => changeQuery(event.target.value)} />
           <button type="button" className="icon-button" aria-label="Fermer la recherche" onClick={onClose}><X size={18} /></button>
         </div>
         <div className="page-search-summary">
-          <span role="status">{pending ? "Recherche…" : showCommands ? "Commandes de recherche" : type ? searchKinds[type].title : term ? `${results.length} résultat${results.length === 1 ? "" : "s"}` : reader ? "Pages de ce partage" : "Pages récentes"}</span>
+          <span role="status">{pending ? "Recherche…" : showCommands ? "Commandes de recherche" : type ? searchKinds[type].title : term ? `${results.length} résultat${results.length === 1 ? "" : "s"}` : reader ? "Cette page et ses sous-pages" : "Pages récentes"}</span>
           {admin && !query && <button className="text-button" type="button" onClick={() => chooseCommand("")}>Commandes <kbd>/</kbd></button>}
           {!!type && <button className="text-button" type="button" onClick={() => { changeQuery(term); input.current?.focus(); }}>Tous les types</button>}
         </div>
