@@ -45,6 +45,7 @@
 @keyframes tool-rise { from { opacity:0; transform:translateY(7px) scale(.91); } to { opacity:1; transform:none; } }
 .tool-tile-icon > svg:first-child { width:46%; height:46%; }
 .tool-tile-icon > svg:last-child { position:absolute; top:10%; right:10%; width:14%; height:14%; opacity:.73; }
+.tool-tile-screens { --tile-a:#216c69; --tile-b:#1d466c; --tile-shadow:#26626c42; }
 .tool-tile-clock { --tile-a:#376bb1; --tile-b:#634092; --tile-shadow:#313f8b42; }
 .tool-tile-wheel { --tile-a:#bc5436; --tile-b:#912d64; --tile-shadow:#a5414842; }
 .tool-tile-pedagogy { --tile-a:#5a599d; --tile-b:#344c79; --tile-shadow:#454b8a42; }

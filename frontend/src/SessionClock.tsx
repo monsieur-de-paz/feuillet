@@ -1,5 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, Clock3, Maximize, Minimize, Settings2, X } from "lucide-react";
+import { ArrowLeft, Check, Clock3, Maximize, Minimize, PanelTop, Plus, Settings2, Trash2, X } from "lucide-react";
+
+import { makeWidget, WidgetDisplay, WidgetFields, type ContentWidget } from "./ScreenWidgets";
+import "./projection-screens.css";
+
+const placements = { before: "Au-dessus", left: "À gauche", right: "À droite", after: "En dessous" } as const;
+type ClockContent = { place: keyof typeof placements; widget: ContentWidget };
+const contentKey = "feuillet.clock-content." + (document.body.dataset.toolAdmin === "1" ? "admin" : "visitor");
+
+function readContent(): ClockContent[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(contentKey) || "[]");
+    if (Array.isArray(saved)) return saved.filter(item => item && Object.hasOwn(placements, item.place) &&
+      (item.widget?.kind === "text" || item.widget?.kind === "table"));
+  } catch {}
+  return [];
+}
 
 const fonts = {
   system: "Sans système", fraunces: "Fraunces", rounded: "Quicksand", mono: "Mono système",
@@ -52,6 +68,11 @@ export function SessionClock() {
   const stage = useRef<HTMLElement>(null);
   const [settings, setSettings] = useState(readSettings);
   const [config, setConfig] = useState(false);
+  const [content, setContent] = useState(readContent);
+  const [editingContent, setEditingContent] = useState(false);
+  const [contentId, setContentId] = useState("");
+  const [contentError, setContentError] = useState(false);
+  const editingItem = content.find(item => item.widget.id === contentId);
   const [fullscreen, setFullscreen] = useState(false);
   const [error, setError] = useState("");
   const [time, setTime] = useState(() => clockTime(settings));
@@ -86,11 +107,36 @@ export function SessionClock() {
   }, []);
 
   useEffect(() => {
-    if (!config) return;
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setConfig(false); };
+    if (!config && !editingContent) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { setConfig(false); setEditingContent(false); }
+    };
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
-  }, [config]);
+  }, [config, editingContent]);
+
+  function updateContent(next: ClockContent[]) {
+    setContent(next);
+    try { localStorage.setItem(contentKey, JSON.stringify(next)); setContentError(false); }
+    catch { setContentError(true); }
+  }
+  function addContent(kind: ContentWidget["kind"]) {
+    const widget = makeWidget(kind);
+    updateContent([...content, { place: "after", widget }]);
+    setContentId(widget.id);
+  }
+  function writeContent(patch: Partial<ClockContent>) {
+    updateContent(content.map(item => item.widget.id === contentId ? { ...item, ...patch } : item));
+  }
+  function contentZone(place: ClockContent["place"]) {
+    const items = content.filter(item => item.place === place);
+    return items.length > 0 && <div className={`clock-content-zone clock-zone-${place}`}>
+      {items.map(({widget}) => <article className="screen-widget" key={widget.id}>
+        {widget.title && <h2>{widget.title}</h2>}
+        <WidgetDisplay widget={widget} />
+      </article>)}
+    </div>;
+  }
 
   function update(patch: Partial<ClockSettings>) {
     const next = { ...settings, ...patch };
@@ -104,22 +150,31 @@ export function SessionClock() {
     try {
       setError("");
       if (document.fullscreenElement === stage.current) await document.exitFullscreen();
-      else if (stage.current?.requestFullscreen) await stage.current.requestFullscreen();
+      else if (stage.current?.requestFullscreen) {
+        setConfig(false);
+        setEditingContent(false);
+        await stage.current.requestFullscreen();
+      }
       else setError("Le plein écran natif est indisponible dans ce navigateur.");
     } catch { setError("Le navigateur n’a pas activé le plein écran natif."); }
   }
 
-  return <main className="session-clock" ref={stage} data-clock-style={settings.theme} data-clock-font={settings.font} aria-label="Horloge géante">
+  return <main className="session-clock" ref={stage} data-clock-style={settings.theme} data-clock-font={settings.font} data-has-content={content.length > 0} aria-label="Horloge géante">
     <header>
       <a className="clock-home" href={document.body.dataset.toolAdmin === "1" ? "index.php?dashboard=1" : "index.php?read=1"}><ArrowLeft size={17} /> Feuillet</a>
       <span className="clock-tool-title"><Clock3 size={18} /> Horloge géante</span>
       <div>
-        <button className="icon-button" aria-label="Options de l’horloge" aria-expanded={config} onClick={() => setConfig(!config)}><Settings2 size={20} /></button>
+        <button className="icon-button" aria-label="Contenu autour de l’horloge" aria-expanded={editingContent}
+          onClick={() => { setConfig(false); setEditingContent(!editingContent); }}><PanelTop size={20} /></button>
+        <button className="icon-button" aria-label="Options de l’horloge" aria-expanded={config} onClick={() => { setEditingContent(false); setConfig(!config); }}><Settings2 size={20} /></button>
         <button className="icon-button" aria-label={fullscreen ? "Quitter le plein écran" : "Plein écran navigateur"} onClick={() => void toggleFullscreen()}>{fullscreen ? <Minimize size={20} /> : <Maximize size={20} />}</button>
       </div>
     </header>
     <div className="clock-stage">
       <div className="clock-glow" aria-hidden="true" />
+      {contentZone("before")}
+      {contentZone("left")}
+      <div className="clock-face">
       {settings.date && <p className="clock-date">{day}</p>}
       <time className="clock-digits" aria-label={readable}>
         {numbers.map(({ type, value }, index) => <span className="clock-group" key={type} aria-hidden="true">
@@ -128,7 +183,34 @@ export function SessionClock() {
         </span>)}
         {period && <span className="clock-period" aria-hidden="true">{period}</span>}
       </time>
+      </div>
+      {contentZone("right")}
+      {contentZone("after")}
     </div>
+    {editingContent && <section className="clock-settings clock-content-settings" aria-label="Contenu autour de l’horloge">
+      <div className="clock-settings-heading">
+        <h2>Contenu à projeter</h2>
+        <button type="button" className="icon-button" aria-label="Fermer les contenus" onClick={() => setEditingContent(false)}><X size={18} /></button>
+      </div>
+      <div className="screen-fields-inline">
+        <button type="button" disabled={content.length >= 8} onClick={() => addContent("text")}><Plus size={16} /> Texte</button>
+        <button type="button" disabled={content.length >= 8} onClick={() => addContent("table")}><Plus size={16} /> Tableau</button>
+      </div>
+      {content.length > 0 && <label>Contenu<select value={editingItem?.widget.id ?? ""} onChange={event => setContentId(event.target.value)}>
+        <option value="">Choisir un bloc</option>
+        {content.map(({widget},index) => <option key={widget.id} value={widget.id}>{widget.title || `${widget.kind === "text" ? "Texte" : "Tableau"} ${index+1}`}</option>)}
+      </select></label>}
+      {editingItem && <div className="screen-widget-fields">
+        <label>Titre<input maxLength={100} value={editingItem.widget.title}
+          onChange={event => writeContent({widget:{...editingItem.widget,title:event.target.value}})} /></label>
+        <label>Placement<select value={editingItem.place} onChange={event => writeContent({place:event.target.value as ClockContent["place"]})}>
+          {Object.entries(placements).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
+        </select></label>
+        <WidgetFields widget={editingItem.widget} change={widget => { if (widget.kind === "text" || widget.kind === "table") writeContent({ widget }); }} />
+        <button type="button" onClick={() => { updateContent(content.filter(item => item.widget.id !== contentId)); setContentId(""); }}><Trash2 size={16} /> Retirer ce bloc</button>
+      </div>}
+      {contentError && <p role="alert">Impossible d’enregistrer le contenu sur cet appareil.</p>}
+    </section>}
     {config && <form className="clock-settings" aria-label="Options d’affichage de l’horloge" onSubmit={(event) => event.preventDefault()}>
       <div className="clock-settings-heading">
         <h2>Personnaliser l’horloge</h2>

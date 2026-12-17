@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { ArrowUpRight } from "lucide-react";
 
 const tools = [
-  ["clock", "Horloge géante", "Horloge et réglages d’affichage sur l’appareil."],
+  ["screens", "Écrans de projection", "Un écran enregistré sur l’appareil du visiteur, avec horloge, consignes, tableau, agenda et compteur manuel."],
+  ["clock", "Horloge géante", "Horloge, consignes et réglages d’affichage sur l’appareil."],
   ["draw", "Roue du destin", "Liste saisie par le visiteur. Les tirages restent dans son navigateur."],
   ["notes", "Prise de notes", "Éditeur dans le navigateur, avec export Markdown."],
   ["public-maps", "Cartes mentales", "Création locale, reprise par fichier et exports PDF et Markdown."],

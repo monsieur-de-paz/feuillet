@@ -1339,7 +1339,7 @@ export default function App() {
       }
       const route = new URLSearchParams(location.search);
       const returnTool = route.get("return_tool");
-      if (returnTool === "clock" || returnTool === "maps" || returnTool === "pedagogy" || returnTool === "files") {
+      if (returnTool === "screens" || returnTool === "clock" || returnTool === "maps" || returnTool === "pedagogy" || returnTool === "files") {
         const toolRoute = new URLSearchParams({ tool: returnTool });
         const returnFile = route.get("return_file");
         if (returnTool === "files" && returnFile) toolRoute.set("file", returnFile);

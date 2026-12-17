@@ -15,6 +15,7 @@ import "./visitor-notes.css";
 import "../../public/page-search.css";
 import { DatabaseProjection } from "./DatabaseProjection";
 import { SessionClock } from "./SessionClock";
+import { ProjectionScreens } from "./ProjectionScreens";
 import { VisitorWheel } from "./VisitorWheel";
 import { VisitorMaps } from "./VisitorMaps";
 import type { VisitorTools } from "./VisitorToolsSettings";
@@ -119,7 +120,9 @@ const target =
 if (target)
   createRoot(target).render(
     <React.StrictMode>
-      {document.body.dataset.feuilletTool === "clock" ? (
+      {document.body.dataset.feuilletTool === "screens" ? (
+        <ProjectionScreens />
+      ) : document.body.dataset.feuilletTool === "clock" ? (
         <SessionClock />
       ) : document.body.dataset.feuilletTool === "draw" ? (
         <PublicFormScreen><VisitorWheel /></PublicFormScreen>

@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 0.54.0 — 2026-12-17
+
+- Les écrans de projection associent horloge, consignes, tableaux, images de la bibliothèque, agenda et compteur de séances. Les écrans de l’administration s’enregistrent automatiquement, se retrouvent dans une bibliothèque et sont inclus dans les sauvegardes.
+- L’atelier visiteur de projection peut être activé dans les réglages. Il conserve son écran sur l’appareil, avec un compteur manuel.
+- L’horloge géante peut afficher des textes et des tableaux au-dessus, au-dessous ou sur les côtés de l’heure.
+
 ## 0.53.3 — 2026-12-17
 
 - Les aperçus de fichiers restent alignés dans les résultats de recherche publique, y compris sur mobile.

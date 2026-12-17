@@ -470,7 +470,7 @@ function pedagogy_backup(): array {
     return ['enabled'=>pedagogy_enabled(),'classes'=>pedagogy_classes(),'progressions'=>pedagogy_progressions()];
 }
 
-function pedagogy_restore(mixed $archive,array $pageMap,bool $applySettings): int {
+function pedagogy_restore(mixed $archive,array $pageMap,bool $applySettings,?array &$classMap=null): int {
     if($archive===null)return 0;
     if(!is_array($archive)||!is_bool($archive['enabled']??null))fail('Sauvegarde du module pédagogique invalide.');
     $classes=pedagogy_list($archive['classes']??null,5000,'Liste de classes invalide.');
@@ -529,7 +529,10 @@ function pedagogy_restore(mixed $archive,array $pageMap,bool $applySettings): in
             $original=pedagogy_id($record['id']??null);
             if(isset($planMap[$original]))fail('Progression en double dans la sauvegarde.');
             $planMap[$original]=pedagogy_insert_class($class);
-        }else pedagogy_insert_class($class);
+        }else {
+            $restored=pedagogy_insert_class($class);
+            if($classMap!==null&&is_string($record['id']??null))$classMap[$record['id']]=$restored['id'];
+        }
     }
     if($applySettings)pedagogy_set_enabled($archive['enabled']);
     return count($classes);

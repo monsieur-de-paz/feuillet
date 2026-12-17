@@ -7,6 +7,7 @@ function api_dispatch(string $action): never {
     $method=$_SERVER['REQUEST_METHOD']??'GET';
     if(str_starts_with($action,'update_')){require_once __DIR__.'/updates.php';updates_dispatch($action,$method);}
     if(str_starts_with($action,'transfer_')){require_once __DIR__.'/file-transfers.php';file_transfers_dispatch($action,$method);}
+    if(str_starts_with($action,'screen_')){require_once __DIR__.'/projection-screens.php';projection_screen_dispatch($action,$method);}
     if(str_starts_with($action,'pedagogy_'))pedagogy_dispatch($action,$method);
     if(function_exists('database_dispatch'))database_dispatch($action,$method);
     $postActions=['sidebar_shortcuts','create_from_template','save_page_template','apply_page_template','delete_page_template','restore_history_change','backup_create','backup_verify','backup_restore','backup_delete','blocks_copy','blocks_transfer','blocks_restore','login','logout','save','publish','visibility','duplicate','trash','restore','move','restore_revision','upload','import','quiz','spaces','save_space','delete_space','settings','rename_file','link_preview','image_import','import_markdown','import_document','save_category','delete_category','restore_category','homepage','public_home','save_share_path','video_resolve'];
