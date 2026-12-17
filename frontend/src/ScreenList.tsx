@@ -103,6 +103,27 @@ export function ScreenListFields({
       </label>
       {items.map((item, index) => (
         <div className="screen-list-entry" key={item.id}>
+          {format === "check" && (
+            <input
+              type="checkbox"
+              className="screen-list-edit-check"
+              aria-label={
+                item.text
+                  ? `Cocher ${item.text}`
+                  : `Cocher l’élément ${index + 1}`
+              }
+              checked={item.checked}
+              onChange={(event) =>
+                onItems(
+                  items.map((entry) =>
+                    entry.id === item.id
+                      ? { ...entry, checked: event.target.checked }
+                      : entry,
+                  ),
+                )
+              }
+            />
+          )}
           <input
             data-list-entry={item.id}
             aria-label={`Élément ${index + 1}`}

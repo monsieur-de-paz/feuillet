@@ -6,6 +6,7 @@ export function fitPopover({
   viewportWidth,
   viewportHeight,
   anchorTop,
+  stayBesideAnchor = false,
 }: {
   x: number;
   y: number;
@@ -14,12 +15,20 @@ export function fitPopover({
   viewportWidth: number;
   viewportHeight: number;
   anchorTop?: number;
+  stayBesideAnchor?: boolean;
 }) {
   const gap = 8;
-  const maxHeight = Math.max(40, viewportHeight - gap * 2);
-  const h = Math.min(height, maxHeight);
+  let maxHeight = Math.max(40, viewportHeight - gap * 2);
   let top = y + 4;
+  const below = viewportHeight - top - gap;
+  const above = (anchorTop ?? 0) - gap * 2;
+  if (stayBesideAnchor && anchorTop !== undefined && height > below && Math.max(above, below) >= 136) {
+    maxHeight = Math.max(above, below);
+    if (above > below) top = anchorTop - Math.min(height, maxHeight) - gap;
+  }
+  const h = Math.min(height, maxHeight);
   if (
+    !stayBesideAnchor &&
     top + h > viewportHeight - gap &&
     anchorTop !== undefined &&
     anchorTop - h - gap >= gap

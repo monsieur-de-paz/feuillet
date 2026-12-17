@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import { Expand, Pencil, Plus, Scaling, X } from "lucide-react";
+import { Ellipsis, Expand, Palette, Plus, Scaling, X } from "lucide-react";
 import {
   bentoBottom,
   bentoColumns,
@@ -22,6 +22,7 @@ import {
 } from "./bento-layout";
 import {
   WidgetDisplay,
+  WidgetFields,
   widgetTypes,
   type ClassCount,
   type ScreenWidget,
@@ -31,6 +32,8 @@ import {
   type ScreenAppearance,
   type ScreenTheme,
 } from "./screen-appearance";
+
+import { isCardTextTarget } from "./screen-card-clipboard";
 
 export type AddPosition = {
   slot?: BentoRect;
@@ -53,10 +56,33 @@ type Gesture = {
   centers: number[];
   last: BentoRect;
   started: boolean;
+  fromControl: boolean;
 };
 
 function area(tile: BentoRect) {
   return `${tile.y + 1} / ${tile.x + 1} / span ${tile.h} / span ${tile.w}`;
+}
+
+function ScreenCardBody({ widget, classes, editing, presenting, onChange }: {
+  widget: ScreenWidget;
+  classes: ClassCount[];
+  editing: boolean;
+  presenting: boolean;
+  onChange: (widget: ScreenWidget) => void;
+}) {
+  const [mediaOpened, setMediaOpened] = useState(false);
+  const isMedia = widget.kind === "image" || widget.kind === "video";
+  useEffect(() => {
+    if (editing && isMedia) setMediaOpened(true);
+  }, [editing, isMedia]);
+
+  return <div className="bento-card-body" data-inline-editor={editing || undefined}>
+    {/* Keep in-progress uploads and video links alive when the card loses focus. */}
+    {(editing || isMedia && mediaOpened) && <div className="screen-inline-fields screen-widget-fields" hidden={!editing}>
+      <WidgetFields widget={widget} change={onChange} classes={classes} inline />
+    </div>}
+    {!editing && <WidgetDisplay widget={widget} classes={classes} presenting={presenting} onChange={onChange} />}
+  </div>;
 }
 
 export function ScreenBento({
@@ -72,7 +98,9 @@ export function ScreenBento({
   retiring,
   canAdd,
   onLayout,
-  onEdit,
+  onSelect,
+  onStyle,
+  onContext,
   onRemove,
   onExpand,
   onWidgetChange,
@@ -90,7 +118,9 @@ export function ScreenBento({
   retiring: string;
   canAdd: boolean;
   onLayout: (layout: BentoTile[]) => void;
-  onEdit: (id: string) => void;
+  onSelect: (id: string, focus?: boolean) => void;
+  onStyle: (id: string, anchor: HTMLElement) => void;
+  onContext: (id: string, anchor: HTMLElement, point: { x: number; y: number }, slot?: BentoRect) => void;
   onRemove: (id: string) => void;
   onExpand: (id: string) => void;
   onWidgetChange: (widget: ScreenWidget) => void;
@@ -265,11 +295,11 @@ export function ScreenBento({
     )
       return;
     const target = event.currentTarget;
+    if (mode === "move" && event.target instanceof Element &&
+        event.target.closest("button,input,textarea,select,label,a,video,audio,iframe,[contenteditable=true]")) return;
     const tile = target.closest<HTMLElement>("[data-bento-id]");
     if (!tile) return;
-    event.preventDefault();
-    const control = target.tabIndex < 0 ? tile.querySelector<HTMLElement>(".bento-edge-keyboard") : target;
-    control?.focus({ preventScroll: true });
+    if (event.pointerType === "mouse" || mode === "resize") event.preventDefault();
     target.setPointerCapture(event.pointerId);
     const { rect, stepX, stepY, gapY } = metrics();
     const centers = tileElements().map((element) => {
@@ -292,6 +322,7 @@ export function ScreenBento({
       centers,
       last: item,
       started: false,
+      fromControl: mode === "resize",
     };
     setHoverSlot(null);
   }
@@ -388,7 +419,7 @@ export function ScreenBento({
     if (!drag || (pointer !== undefined && drag.pointer !== pointer)) return;
     cancelAnimationFrame(frame.current);
     frame.current = 0;
-    if (commit && drag.started) updateGesture();
+    if (commit) updateGesture();
     cancelAnimationFrame(frame.current);
     frame.current = 0;
     gesture.current = null;
@@ -415,6 +446,10 @@ export function ScreenBento({
     }
     if (drag.target.hasPointerCapture(drag.pointer))
       drag.target.releasePointerCapture(drag.pointer);
+    if (commit && !drag.started && !drag.fromControl) {
+      drag.target.focus({ preventScroll: true });
+      onSelect(drag.id, true);
+    }
   }
 
   function handleKey(
@@ -422,6 +457,18 @@ export function ScreenBento({
     item: BentoTile,
     mode: GestureMode,
   ) {
+    if (event.target !== event.currentTarget) return;
+    if (mode === "move" && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      onSelect(item.id,true);
+      return;
+    }
+    if (mode === "move" && (event.key === "ContextMenu" || event.shiftKey && event.key === "F10")) {
+      event.preventDefault();
+      const bounds = event.currentTarget.getBoundingClientRect();
+      onContext(item.id,event.currentTarget,{ x: bounds.left + 12, y: bounds.top + 12 });
+      return;
+    }
     if (event.key === "Escape" && gesture.current) {
       event.preventDefault();
       finish(false);
@@ -491,8 +538,10 @@ export function ScreenBento({
 
   function handles(item: BentoTile, mode: GestureMode) {
     return {
-      onPointerDown: (event: PointerEvent<HTMLElement>) =>
-        start(event, item, mode),
+      onPointerDown: (event: PointerEvent<HTMLElement>) => {
+        if (mode === "resize") event.stopPropagation();
+        start(event, item, mode);
+      },
       onPointerMove: pointerMove,
       onPointerUp: (event: PointerEvent<HTMLElement>) =>
         finish(true, event.pointerId),
@@ -507,12 +556,12 @@ export function ScreenBento({
 
   return (
     <>
-      <p className="screen-sr-only" id="bento-gesture-help">
-        Fais glisser le bord de la carte pour la déplacer. Au clavier, utilise les flèches sur le contour ou sur le coin de redimensionnement.
-      </p>
-      <div className="screen-sr-only" role="status">
-        {notice}
-      </div>
+      {!presenting && <>
+        <p className="screen-sr-only" id="bento-gesture-help">
+          Fais glisser la carte pour la déplacer. Au clavier, Entrée permet de la modifier et les flèches de la déplacer ou de la redimensionner. Majuscule F10 ouvre les actions.
+        </p>
+        <div className="screen-sr-only" role="status">{notice}</div>
+      </>}
       <div
         className="screen-bento"
         ref={grid}
@@ -521,6 +570,14 @@ export function ScreenBento({
         style={{ "--bento-rows": Math.min(bentoRows, rows) } as CSSProperties}
         onPointerMove={seekSlot}
         onPointerLeave={() => setHoverSlot(null)}
+        onContextMenu={event => {
+          if (presenting || (event.target as Element).closest("[data-bento-id]")) return;
+          const {rect,stepX,stepY} = metrics();
+          const slot = stacked ? undefined : freeBentoSlot(layout,
+            Math.floor((event.clientX - rect.left) / stepX),Math.floor((event.clientY - rect.top) / stepY),rows) || undefined;
+          event.preventDefault();
+          onContext("",event.currentTarget,{x:event.clientX,y:event.clientY},slot);
+        }}
       >
         {rendered.map((item) => {
           const widget = widgets.find((data) => data.id === item.id);
@@ -528,6 +585,7 @@ export function ScreenBento({
           const { icon: Icon, label, tone } = widgetTypes[widget.kind];
           const title = widget.title || (widget.kind === "sessions" ? "Séances" : label);
           const expandedControl = fitted && overflowing.includes(item.id);
+          const editing = activeWidget === item.id && !presenting;
           return (
             <article
               className="bento-tile"
@@ -551,28 +609,26 @@ export function ScreenBento({
               <div
                 className="bento-card"
                 data-font={widget.appearance?.font || undefined}
+                tabIndex={presenting ? undefined : 0}
+                aria-label={presenting ? undefined : title}
+                aria-describedby={presenting ? undefined : "bento-gesture-help"}
+                {...(!presenting && handles(item,"move"))}
+                onContextMenu={event => {
+                  if (presenting || isCardTextTarget(event.target)) return;
+                  event.preventDefault();
+                  onContext(item.id,event.currentTarget,{x:event.clientX,y:event.clientY});
+                }}
               >
                 <div className="bento-card-head">
                   <span className="bento-card-icon" data-tone={tone}><Icon size={16} aria-hidden="true" /></span>
-                  <h2>{title}</h2>
+                  {editing ? <input className="bento-title-input" aria-label="Titre de la carte" maxLength={100}
+                    value={widget.title} placeholder={title} onChange={event => onWidgetChange({...widget,title:event.target.value})} /> :
+                    <h2>{title}</h2>}
                   {expandedControl && <button className="bento-expand" aria-label={`Agrandir ${title}`}
                     title="Afficher tout le contenu" onClick={() => onExpand(item.id)}><Expand size={16} /></button>}
                 </div>
-                {!presenting && <>
-                  <button type="button" className="bento-edge bento-edge-keyboard" data-side="top" aria-label={`Déplacer ${title}`}
-                    aria-describedby="bento-gesture-help" {...handles(item,"move")} />
-                  {["right","bottom","left"].map(edge => <span className="bento-edge" data-side={edge} key={edge}
-                    aria-hidden="true" {...handles(item,"move")} />)}
-                  <div className="bento-card-actions">
-                    <button className="bento-edit" aria-label={`Modifier ${title}`} title="Modifier la carte"
-                      aria-expanded={activeWidget === item.id} onClick={() => onEdit(item.id)}><Pencil size={15} /></button>
-                    <button className="bento-close" aria-label={`Retirer ${title}`} title="Retirer la carte"
-                      onClick={() => onRemove(item.id)}><X size={16} /></button>
-                  </div>
-                </>}
-                <div className="bento-card-body">
-                  <WidgetDisplay widget={widget} classes={classes} presenting={presenting} onChange={onWidgetChange} />
-                </div>
+                <ScreenCardBody key={widget.kind} widget={widget} editing={editing}
+                  classes={classes} presenting={presenting} onChange={onWidgetChange} />
                 {!presenting && (
                   <button
                     className="bento-resize"
@@ -585,6 +641,18 @@ export function ScreenBento({
                   </button>
                 )}
               </div>
+              {!presenting && <div className="bento-card-actions">
+                  {editing && <button className="bento-style" aria-label={`Style de ${title}`}
+                    title="Style et taille" onClick={event => onStyle(item.id,event.currentTarget.closest(".bento-tile")!.querySelector<HTMLElement>(".bento-card")!)}><Palette size={16} /></button>}
+                  <button className="bento-more" aria-label={`Actions de ${title}`} title="Actions de la carte" aria-haspopup="menu"
+                    onClick={event => {
+                      const anchor = event.currentTarget.closest(".bento-tile")!.querySelector<HTMLElement>(".bento-card")!;
+                      const bounds = event.currentTarget.getBoundingClientRect();
+                      onContext(item.id,anchor,{x:bounds.left,y:bounds.bottom+4});
+                    }}><Ellipsis size={18} /></button>
+                  <button className="bento-close" aria-label={`Retirer ${title}`} title="Retirer la carte"
+                    onClick={() => onRemove(item.id)}><X size={16} /></button>
+                </div>}
             </article>
           );
         })}

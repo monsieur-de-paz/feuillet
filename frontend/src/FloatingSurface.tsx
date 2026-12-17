@@ -15,6 +15,8 @@ export function FloatingSurface({
   className = "",
   label,
   role = "menu",
+  matchAnchorWidth = true,
+  stayBesideAnchor = false,
 }: {
   children: ReactNode;
   anchor?: HTMLElement | null;
@@ -23,9 +25,12 @@ export function FloatingSurface({
   className?: string;
   label: string;
   role?: string;
+  matchAnchorWidth?: boolean;
+  stayBesideAnchor?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
+  const placeRef = useRef<(() => void) | null>(null);
   close.current = onClose;
   useLayoutEffect(() => {
     const node = ref.current!;
@@ -42,7 +47,10 @@ export function FloatingSurface({
       node.style.maxWidth = `${Math.max(40, width - 16)}px`;
       // Measure layout dimensions, not the scale currently used by the opening
       // animation, or positioning can jump while the surface is appearing.
-      const size = { width: node.offsetWidth, height: node.offsetHeight };
+      const size = {
+        width: node.offsetWidth,
+        height: stayBesideAnchor ? node.scrollHeight + node.offsetHeight - node.clientHeight : node.offsetHeight,
+      };
       const fit = fitPopover({
         x: (point?.x ?? rect?.left ?? 8) - offsetX,
         y: (point?.y ?? rect?.bottom ?? 8) - offsetY,
@@ -51,6 +59,7 @@ export function FloatingSurface({
         viewportWidth: width,
         viewportHeight: height,
         anchorTop: rect ? rect.top - offsetY : undefined,
+        stayBesideAnchor,
       });
       node.style.left = `${fit.left + offsetX}px`;
       node.style.top = `${fit.top + offsetY}px`;
@@ -58,9 +67,11 @@ export function FloatingSurface({
       node.style.transformOrigin = rect
         ? `${Math.max(12, Math.min(size.width - 12, rect.left + rect.width / 2 - fit.left - offsetX))}px ${fit.top + offsetY < rect.top ? "100%" : "0%"}`
         : "top left";
-      if (rect) node.style.minWidth = `${Math.min(rect.width, width - 16)}px`;
+      if (rect && matchAnchorWidth) node.style.minWidth = `${Math.min(rect.width, width - 16)}px`;
     };
+    placeRef.current = place;
     place();
+    if (stayBesideAnchor) node.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
     const outside = (e: PointerEvent) => {
       if (
         !node.contains(e.target as Node) &&
@@ -81,7 +92,10 @@ export function FloatingSurface({
       }
     };
     const scroll = (e: Event) => {
-      if (!node.contains(e.target as Node)) close.current();
+      if (node.contains(e.target as Node)) return;
+      const rect = anchor?.getBoundingClientRect();
+      if (stayBesideAnchor && rect && rect.bottom > 0 && rect.top < (visualViewport?.height || innerHeight)) place();
+      else close.current();
     };
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("keydown", dismiss, true);
@@ -90,7 +104,9 @@ export function FloatingSurface({
     window.visualViewport?.addEventListener("resize", place);
     const observer = new ResizeObserver(place);
     observer.observe(node);
+    if (stayBesideAnchor && anchor) observer.observe(anchor);
     return () => {
+      placeRef.current = null;
       observer.disconnect();
       document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("keydown", dismiss, true);
@@ -99,7 +115,10 @@ export function FloatingSurface({
       window.visualViewport?.removeEventListener("resize", place);
       if (node.matches(":popover-open")) node.hidePopover();
     };
-  }, [anchor, point?.x, point?.y]);
+  }, [anchor, point?.x, point?.y, matchAnchorWidth, stayBesideAnchor]);
+  useLayoutEffect(() => {
+    if (stayBesideAnchor) placeRef.current?.();
+  });
   return (
     <div
       ref={ref}

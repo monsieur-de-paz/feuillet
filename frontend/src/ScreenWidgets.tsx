@@ -269,10 +269,19 @@ function ScreenEmbedFields({ widget, change }: {
   </>;
 }
 
-export function WidgetFields({ widget, classes = [], change }: { widget: ScreenWidget; classes?: ClassCount[]; change: (widget: ScreenWidget) => void }) {
+export function WidgetFields({ widget, classes = [], inline = false, change }: {
+  widget: ScreenWidget;
+  classes?: ClassCount[];
+  inline?: boolean;
+  change: (widget: ScreenWidget) => void;
+}) {
   switch (widget.kind) {
-    case "text": return <label>Texte à projeter<textarea rows={4} maxLength={4000} value={widget.text}
-      onChange={event => change({ ...widget, text: event.target.value })} /></label>;
+    case "text": return <label className={inline ? "screen-inline-text" : undefined}>
+      <span className={inline ? "screen-sr-only" : undefined}>Texte à projeter</span>
+      <textarea rows={inline ? 1 : 4} maxLength={4000} value={widget.text}
+        placeholder={inline ? "Écrire les consignes…" : undefined}
+        onChange={event => change({ ...widget, text: event.target.value })} />
+    </label>;
     case "table": {
       const width = widget.rows[0]?.length || 2;
       return <>
@@ -288,11 +297,15 @@ export function WidgetFields({ widget, classes = [], change }: { widget: ScreenW
         </div>
       </>;
     }
-    case "clock": return <div className="screen-fields-inline">
-      <label className="screen-check"><input type="checkbox" checked={widget.date} onChange={event => change({ ...widget, date: event.target.checked })} /> Date</label>
-      <label className="screen-check"><input type="checkbox" checked={widget.seconds} onChange={event => change({ ...widget, seconds: event.target.checked })} /> Secondes</label>
-    </div>;
+    case "clock": return <>
+      {inline && <WidgetClock seconds={widget.seconds} date={widget.date} />}
+      <div className="screen-fields-inline">
+        <label className="screen-check"><input type="checkbox" checked={widget.date} onChange={event => change({ ...widget, date: event.target.checked })} /> Date</label>
+        <label className="screen-check"><input type="checkbox" checked={widget.seconds} onChange={event => change({ ...widget, seconds: event.target.checked })} /> Secondes</label>
+      </div>
+    </>;
     case "image": return <>
+      {inline && widget.file && <img className="screen-inline-image-preview" alt="" src={thumbUrl(widget.file, 320)} />}
       <ScreenLibraryPicker kind="image" selected={widget.file} onSelect={file => change({ ...widget, file })} />
       <ScreenUpload kind="image" onFile={file => change({ ...widget, file: file.id })} />
       <label>Description de l’image<input maxLength={160} value={widget.alt} onChange={event => change({ ...widget, alt: event.target.value })} /></label>

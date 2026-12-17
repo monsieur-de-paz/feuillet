@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 0.57.0 — 2026-12-17
+
+- Le contenu des cartes Bento se modifie directement dans la grille. Un clic à côté rend la carte à son affichage normal et les changements s’enregistrent automatiquement.
+- La carte se déplace depuis sa surface et ses réglages de style et de taille s’ouvrent dans un panneau flottant, près de la carte.
+- Un clic droit donne accès à la duplication, à la conversion et au presse-papiers. Les cartes se copient entre écrans et entre onglets ou fenêtres de la même instance Feuillet.
+
 ## 0.56.0 — 2026-12-17
 
 - En projection, « Adapter à l’écran » cale toute la grille dans la hauteur visible. Une carte peut être agrandie pour lire un contenu long.

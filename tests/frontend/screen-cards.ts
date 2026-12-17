@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import {
+  makeWidget,
+  widgetKinds,
+  type ScreenWidget,
+} from "../../frontend/src/ScreenWidgets";
+import {
+  changeScreenCardKind,
+  decodeScreenCard,
+  duplicateScreenCard,
+  encodeScreenCard,
+} from "../../frontend/src/screen-card-clipboard";
+
+const scope = "http://localhost/feuillet/admin";
+const otherScope = "http://localhost/feuillet/visitor";
+for (const kind of widgetKinds) {
+  const card = makeWidget(kind);
+  const copied = encodeScreenCard(card, scope);
+  assert.deepEqual(decodeScreenCard(copied, scope), card, kind);
+  assert.equal(
+    decodeScreenCard(copied, otherScope),
+    null,
+    "Separate visitor and admin clipboards",
+  );
+}
+
+const original = {
+  ...makeWidget("list"),
+  kind: "list",
+  title: "Suivi de la séance",
+  format: "check",
+  items: [
+    { id: crypto.randomUUID(), text: "Déposer le fichier", checked: true },
+  ],
+  grid: { x: 2, y: 1, w: 6, h: 3 },
+  appearance: { background: "#174941", font: "quicksand", textSize: "large" },
+} satisfies ScreenWidget;
+const copy = duplicateScreenCard(original);
+assert.ok(copy.kind === "list");
+assert.notEqual(copy.id, original.id);
+assert.notEqual(copy.items[0].id, original.items[0].id);
+assert.equal(copy.items[0].checked, true);
+copy.items[0].checked = false;
+assert.equal(original.items[0].checked, true);
+assert.deepEqual(copy.grid, original.grid);
+assert.deepEqual(copy.appearance, original.appearance);
+assert.notEqual(copy.appearance, original.appearance);
+
+const text = changeScreenCardKind(original, "text");
+assert.ok(text.kind === "text");
+assert.equal(text.title, original.title);
+assert.equal(text.text, original.items[0].text);
+assert.equal(text.id, original.id);
+assert.deepEqual(text.grid, original.grid);
+assert.deepEqual(text.appearance, original.appearance);
+
+const table = changeScreenCardKind(
+  { ...text, text: "Activité\tHoraire\nTravail" },
+  "table",
+);
+assert.ok(table.kind === "table");
+assert.deepEqual(table.rows, [
+  ["Activité", "Horaire"],
+  ["Travail", ""],
+]);
+const agenda = changeScreenCardKind(text, "agenda");
+assert.ok(agenda.kind === "agenda");
+assert.equal(agenda.events[0].label, original.items[0].text);
+
+assert.equal(decodeScreenCard("Du texte ordinaire", scope), null);
+assert.equal(
+  decodeScreenCard(
+    encodeScreenCard(
+      { ...original, items: [...original.items, ...original.items] },
+      scope,
+    ),
+    scope,
+  ),
+  null,
+);
+console.log(
+  "Bento cards: all clipboard types, instance scope, independent checklist copies and conversion passed.",
+);

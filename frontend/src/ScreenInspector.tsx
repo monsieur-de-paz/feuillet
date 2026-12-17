@@ -14,7 +14,6 @@ import {
   Palette,
   Plus,
   Search,
-  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -33,12 +32,7 @@ import {
   type ScreenTheme,
   type TileAppearance,
 } from "./screen-appearance";
-import {
-  WidgetFields,
-  widgetTypes,
-  type ClassCount,
-  type ScreenWidget,
-} from "./ScreenWidgets";
+import { widgetTypes, type ScreenWidget } from "./ScreenWidgets";
 
 export type WidgetKind = ScreenWidget["kind"];
 
@@ -182,193 +176,133 @@ export function ScreenAppearanceFields({
   );
 }
 
-export function ScreenCardFields({
+export function ScreenCardStyleFields({
   widget,
   tile,
   theme,
   appearance,
-  classes,
   canMoveUp,
   canMoveDown,
   onChange,
   onSize,
   onReorder,
-  onRemove,
-  onDone,
 }: {
   widget: ScreenWidget;
   tile: BentoTile;
   theme: ScreenTheme;
   appearance?: ScreenAppearance;
-  classes: ClassCount[];
   canMoveUp: boolean;
   canMoveDown: boolean;
   onChange: (widget: ScreenWidget) => void;
   onSize: (w: number, h: number) => void;
   onReorder: (delta: number) => void;
-  onRemove: () => void;
-  onDone: () => void;
 }) {
-  const [section, setSection] = useState<"content" | "style">("content");
-  const label = widgetTypes[widget.kind].label;
   const setStyle = (patch: TileAppearance) =>
     onChange({ ...widget, appearance: { ...widget.appearance, ...patch } });
   return (
-    <>
-      <div className="screen-segmented" aria-label="Réglages de la carte">
+    <div className="screen-widget-fields">
+      <fieldset className="screen-tile-swatches">
+        <legend>Couleur de la carte</legend>
+        {tileSwatches.map((background, index) => (
+          <button
+            key={background}
+            type="button"
+            style={{ backgroundColor: background }}
+            aria-label={`Couleur ${index + 1} · ${background}`}
+            aria-pressed={widget.appearance?.background === background}
+            onClick={() => setStyle({ background })}
+          >
+            {widget.appearance?.background === background && (
+              <Check size={16} aria-hidden="true" />
+            )}
+          </button>
+        ))}
+      </fieldset>
+      <div className="screen-control-pair">
+        <FontControl
+          inherit
+          value={widget.appearance?.font}
+          onChange={(font) => setStyle({ font })}
+        />
+        <label>
+          Taille du texte
+          <select
+            value={widget.appearance?.textSize || "normal"}
+            onChange={(event) =>
+              setStyle({
+                textSize: event.target.value as TileAppearance["textSize"],
+              })
+            }
+          >
+            <option value="small">Compacte</option>
+            <option value="normal">Normale</option>
+            <option value="large">Grande</option>
+          </select>
+        </label>
+      </div>
+      <ColorControl
+        label="Fond personnalisé"
+        value={widget.appearance?.background}
+        fallback={paletteFor(theme, appearance).card}
+        onChange={(background) => setStyle({ background })}
+      />
+      <div className="screen-control-pair">
+        <label>
+          Largeur
+          <select
+            value={tile.w}
+            onChange={(event) => onSize(Number(event.target.value), tile.h)}
+          >
+            {Array.from(
+              { length: bentoColumns - bentoMinWidth + 1 },
+              (_, index) => {
+                const width = index + bentoMinWidth;
+                return (
+                  <option key={width} value={width}>
+                    {width} colonnes
+                  </option>
+                );
+              },
+            )}
+          </select>
+        </label>
+        <label>
+          Hauteur
+          <select
+            value={tile.h}
+            onChange={(event) => onSize(tile.w, Number(event.target.value))}
+          >
+            {Array.from(
+              { length: bentoMaxHeight - bentoMinHeight + 1 },
+              (_, index) => {
+                const height = index + bentoMinHeight;
+                return (
+                  <option key={height} value={height}>
+                    {height} rangées
+                  </option>
+                );
+              },
+            )}
+          </select>
+        </label>
+      </div>
+      <div className="screen-fields-inline screen-order-actions">
         <button
           type="button"
-          aria-pressed={section === "content"}
-          onClick={() => setSection("content")}
+          disabled={!canMoveUp}
+          onClick={() => onReorder(-1)}
         >
-          Contenu
+          <ArrowUp size={16} /> Avancer
         </button>
         <button
           type="button"
-          aria-pressed={section === "style"}
-          onClick={() => setSection("style")}
+          disabled={!canMoveDown}
+          onClick={() => onReorder(1)}
         >
-          <Palette size={15} /> Style et taille
+          <ArrowDown size={16} /> Reculer
         </button>
       </div>
-      <div className="screen-widget-fields screen-panel-section" key={section}>
-        {section === "content" ? (
-          <>
-            <label>
-              Titre de la carte
-              <input
-                maxLength={100}
-                value={widget.title}
-                placeholder={label}
-                onChange={(event) =>
-                  onChange({ ...widget, title: event.target.value })
-                }
-              />
-            </label>
-            <WidgetFields widget={widget} change={onChange} classes={classes} />
-          </>
-        ) : (
-          <>
-            <div className="screen-control-pair">
-              <label>
-                Largeur
-                <select
-                  value={tile.w}
-                  onChange={(event) =>
-                    onSize(Number(event.target.value), tile.h)
-                  }
-                >
-                  {Array.from(
-                    { length: bentoColumns - bentoMinWidth + 1 },
-                    (_, index) => {
-                      const width = index + bentoMinWidth;
-                      return (
-                        <option key={width} value={width}>
-                          {width} colonnes
-                        </option>
-                      );
-                    },
-                  )}
-                </select>
-              </label>
-              <label>
-                Hauteur
-                <select
-                  value={tile.h}
-                  onChange={(event) =>
-                    onSize(tile.w, Number(event.target.value))
-                  }
-                >
-                  {Array.from(
-                    { length: bentoMaxHeight - bentoMinHeight + 1 },
-                    (_, index) => {
-                      const height = index + bentoMinHeight;
-                      return (
-                        <option key={height} value={height}>
-                          {height} rangées
-                        </option>
-                      );
-                    },
-                  )}
-                </select>
-              </label>
-            </div>
-            <fieldset className="screen-tile-swatches">
-              <legend>Couleur de la carte</legend>
-              {tileSwatches.map((background, index) => (
-                <button
-                  key={background}
-                  type="button"
-                  style={{ backgroundColor: background }}
-                  aria-label={`Couleur ${index + 1} · ${background}`}
-                  aria-pressed={widget.appearance?.background === background}
-                  onClick={() => setStyle({ background })}
-                >
-                  {widget.appearance?.background === background && (
-                    <Check size={16} aria-hidden="true" />
-                  )}
-                </button>
-              ))}
-            </fieldset>
-            <ColorControl
-              label="Fond personnalisé"
-              value={widget.appearance?.background}
-              fallback={paletteFor(theme, appearance).card}
-              onChange={(background) => setStyle({ background })}
-            />
-            <FontControl
-              inherit
-              value={widget.appearance?.font}
-              onChange={(font) => setStyle({ font })}
-            />
-            <label>
-              Taille du texte
-              <select
-                value={widget.appearance?.textSize || "normal"}
-                onChange={(event) =>
-                  setStyle({
-                    textSize: event.target.value as TileAppearance["textSize"],
-                  })
-                }
-              >
-                <option value="small">Compacte</option>
-                <option value="normal">Normale</option>
-                <option value="large">Grande</option>
-              </select>
-            </label>
-            <div className="screen-fields-inline screen-order-actions">
-              <button
-                type="button"
-                disabled={!canMoveUp}
-                onClick={() => onReorder(-1)}
-              >
-                <ArrowUp size={16} /> Avancer
-              </button>
-              <button
-                type="button"
-                disabled={!canMoveDown}
-                onClick={() => onReorder(1)}
-              >
-                <ArrowDown size={16} /> Reculer
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-      <footer className="screen-inspector-actions">
-        <button
-          type="button"
-          className="screen-danger"
-          onClick={onRemove}
-          aria-label="Retirer la carte"
-        >
-          <Trash2 size={17} />
-        </button>
-        <button type="button" className="screen-primary" onClick={onDone}>
-          <Check size={17} /> Terminer
-        </button>
-      </footer>
-    </>
+    </div>
   );
 }
 

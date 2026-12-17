@@ -18,7 +18,12 @@ const above=fitPopover({x:200,y:690,width:240,height:300,viewportWidth:900,viewp
 assert.equal(above.top,342);
 const keyboard=fitPopover({x:20,y:450,width:350,height:600,viewportWidth:390,viewportHeight:300});
 assert.equal(keyboard.maxHeight,284);assert.equal(keyboard.top,8);
-console.log('16 interface checks passed: grouped/disabled choices, accent-insensitive search, menu bounds, upward opening and virtual keyboard');
+const cappedBelow=fitPopover({x:20,y:325,width:296,height:460,viewportWidth:390,viewportHeight:620,anchorTop:145,stayBesideAnchor:true});
+assert.ok(cappedBelow.top>325);
+assert.equal(cappedBelow.top+cappedBelow.maxHeight,612);
+const cappedAbove=fitPopover({x:20,y:595,width:296,height:460,viewportWidth:390,viewportHeight:620,anchorTop:385,stayBesideAnchor:true});
+assert.equal(cappedAbove.top+cappedAbove.maxHeight,377);
+console.log('18 interface checks passed: grouped/disabled choices, accent-insensitive search, menu bounds, upward opening and virtual keyboard');
 for (const [row,text,checkbox] of [[325,354,329],[450,479,454],[90,120,94]]) {
   const left=blockRailLeft(text,700,20,row,false)+20;
   assert.equal(left+52,row-8);

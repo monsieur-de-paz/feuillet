@@ -31,6 +31,8 @@ export function OnlineVideoForm({
   const [error, setError] = useState("");
 
   const mounted = useRef(false);
+  const insert = useRef(onInsert);
+  insert.current = onInsert;
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -47,7 +49,7 @@ export function OnlineVideoForm({
       const { video } = await api<{ video: VideoSource }>("video_resolve", {
         url: link,
       });
-      if (mounted.current) onInsert(video);
+      if (mounted.current) insert.current(video);
     } catch (cause) {
       if (mounted.current) setError((cause as Error).message);
     } finally {
