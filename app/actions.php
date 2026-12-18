@@ -7,6 +7,8 @@ function api_dispatch(string $action): never {
     $method=$_SERVER['REQUEST_METHOD']??'GET';
     if(str_starts_with($action,'update_')){require_once __DIR__.'/updates.php';updates_dispatch($action,$method);}
     if(str_starts_with($action,'transfer_')){require_once __DIR__.'/file-transfers.php';file_transfers_dispatch($action,$method);}
+    if(str_starts_with($action,'calendar_')){require_once __DIR__.'/calendar.php';calendar_dispatch($action,$method);}
+    if(str_starts_with($action,'pdf_sources_')){require_once __DIR__.'/pdf-sources.php';pdf_sources_dispatch($action,$method);}
     if(str_starts_with($action,'screen_')){require_once __DIR__.'/projection-screens.php';projection_screen_dispatch($action,$method);}
     if(str_starts_with($action,'pedagogy_'))pedagogy_dispatch($action,$method);
     if(function_exists('database_dispatch'))database_dispatch($action,$method);

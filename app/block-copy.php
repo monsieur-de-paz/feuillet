@@ -1,13 +1,14 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/block-transfer.php';
+require_once __DIR__.'/pdf-sources.php';
 
 /** One bounded graph, one destination save: no references back to mutable originals. */
 final class BlockCopy {
     public array $pages=[],$pageDocs=[],$pageMap=[],$owners=[],$files=[],$fileMap=[],$paths=[],$databases=[],$databaseMap=[];
     private array $all,$slugs=[],$databaseQueue=[];
     private int $bytes=0,$nodes=0;
-    private array $templatePages=[];
+    private array $templatePages=[],$sourceLinks=[];
     public function __construct(private string $target,private ?string $templateSource=null) {
         $this->all=page_rows();foreach($this->all as $id=>$row)$this->slugs[$row['slug']]=$id;
         if($templateSource!==null)$this->templatePages=array_fill_keys(descendants($templateSource),true);
@@ -25,6 +26,10 @@ final class BlockCopy {
         $this->bytes+=(int)$f['size'];if(count($this->files)>=500||$this->bytes>268435456)fail('Cette copie contient trop de fichiers (500 fichiers ou 256 Mo maximum).',413);
         if(!preg_match('/^[a-f0-9]{48}$/D',$f['path']))fail('Chemin de fichier invalide.',500);
         $this->files[$id]=$f;
+        if($f['mime']==='application/pdf')foreach(pdf_source_records($id,true) as $source){
+            $this->sourceLinks[]=[$id,$source['id'],$source['public']];
+            $this->file($source['id']);
+        }
     }
     private function database(string $id): void {
         if(isset($this->databaseQueue[$id]))return;
@@ -108,6 +113,7 @@ final class BlockCopy {
             chmod($path,0600);$id=uuid();$this->fileMap[$old]=$id;
             query('INSERT INTO files (id,name,mime,size,path,created_at,attribution,description) VALUES (?,?,?,?,?,?,?,?)',[$id,$f['name'],$f['mime'],$f['size'],$disk,now(),$f['attribution']??null,$f['description']??null]);
         }
+        foreach($this->sourceLinks as [$pdf,$source,$public])pdf_source_attach($this->fileMap[$pdf],$this->fileMap[$source],$public);
         $this->databaseMap=database_import($this->databases,$this->fileMap,$this->pageMap);
     }
     public function rewrite(array $node): array {

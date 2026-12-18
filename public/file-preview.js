@@ -15,7 +15,7 @@
   e.preventDefault();e.stopPropagation();if(!dialog)create();previous=trigger;
   const name=trigger.dataset.fileName||'Fichier';dialog.querySelector('h2').textContent=name;dialog.querySelector('iframe').title='Aperçu : '+name;
   const dark=matchMedia('(prefers-color-scheme: dark)').matches,theme=document.documentElement.dataset.theme||document.body.dataset.theme||((document.body.style.colorScheme==='dark')?'dark':document.body.style.colorScheme==='light'?'light':dark?'dark':'light');
-  dialog.dataset.theme=theme;dialog.querySelector('iframe').src='file-preview.php?id='+encodeURIComponent(id)+'&theme='+encodeURIComponent(theme);dialog.querySelector('a').href='media.php?id='+encodeURIComponent(id)+'&download=1';
+  dialog.dataset.theme=theme;dialog.querySelector('iframe').src=(trigger.hasAttribute('data-pdf-sources')?'pdf-sources.php?id=':'file-preview.php?id=')+encodeURIComponent(id)+'&theme='+encodeURIComponent(theme);dialog.querySelector('a').href='media.php?id='+encodeURIComponent(id)+'&download=1';
   if(!dialog.open){dialog.showModal();document.body.classList.add('file-preview-open');}dialog.querySelector('button').focus();
  });
  // Files dropped outside an editable page must never replace Feuillet in this tab.

@@ -3,7 +3,7 @@ declare(strict_types=1);
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 
-const FEUILLET_VERSION = '0.60.1';
+const FEUILLET_VERSION = '0.61.0';
 const FEUILLET_ROOT = __DIR__ . '/..';
 
 function cfg(): array {
@@ -366,7 +366,7 @@ function persist_file(array $f,bool $uploaded=true,?array $attribution=null): ar
 /** Originals remain inert files outside the web root. Only verified previews get an inline MIME. */
 function stored_file_mime(string $path,string $name): string {
     $ext=strtolower(pathinfo($name,PATHINFO_EXTENSION));
-    $types=['svg'=>'image/svg+xml','pdf'=>'application/pdf','jpg'=>'image/jpeg','jpeg'=>'image/jpeg','png'=>'image/png','gif'=>'image/gif','webp'=>'image/webp','avif'=>'image/avif','mp3'=>'audio/mpeg','wav'=>'audio/wav','ogg'=>'audio/ogg','m4a'=>'audio/mp4','mp4'=>'video/mp4','webm'=>'video/webm','mov'=>'video/quicktime','txt'=>'text/plain','md'=>'text/plain','csv'=>'text/csv','json'=>'application/json','doc'=>'application/msword','docx'=>'application/vnd.openxmlformats-officedocument.wordprocessingml.document','odt'=>'application/vnd.oasis.opendocument.text','xls'=>'application/vnd.ms-excel','xlsx'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','ods'=>'application/vnd.oasis.opendocument.spreadsheet','ppt'=>'application/vnd.ms-powerpoint','pptx'=>'application/vnd.openxmlformats-officedocument.presentationml.presentation','odp'=>'application/vnd.oasis.opendocument.presentation','zip'=>'application/zip','rtf'=>'application/rtf','epub'=>'application/epub+zip','stl'=>'application/octet-stream'];
+    $types=['svg'=>'image/svg+xml','pdf'=>'application/pdf','jpg'=>'image/jpeg','jpeg'=>'image/jpeg','png'=>'image/png','gif'=>'image/gif','webp'=>'image/webp','avif'=>'image/avif','mp3'=>'audio/mpeg','wav'=>'audio/wav','ogg'=>'audio/ogg','m4a'=>'audio/mp4','mp4'=>'video/mp4','webm'=>'video/webm','mov'=>'video/quicktime','txt'=>'text/plain','md'=>'text/plain','markdown'=>'text/plain','tex'=>'text/plain','latex'=>'text/plain','ltx'=>'text/plain','csv'=>'text/csv','json'=>'application/json','doc'=>'application/msword','docx'=>'application/vnd.openxmlformats-officedocument.wordprocessingml.document','odt'=>'application/vnd.oasis.opendocument.text','xls'=>'application/vnd.ms-excel','xlsx'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','ods'=>'application/vnd.oasis.opendocument.spreadsheet','ppt'=>'application/vnd.ms-powerpoint','pptx'=>'application/vnd.openxmlformats-officedocument.presentationml.presentation','odp'=>'application/vnd.oasis.opendocument.presentation','zip'=>'application/zip','rtf'=>'application/rtf','epub'=>'application/epub+zip','stl'=>'application/octet-stream'];
     $expected=$types[$ext]??'application/octet-stream';
     $detected=(string)(new finfo(FILEINFO_MIME_TYPE))->file($path);
     if($ext==='svg'){validate_svg_file($path);return 'image/svg+xml';}

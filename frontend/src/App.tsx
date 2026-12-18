@@ -47,6 +47,7 @@ import {
   ChevronRight,
   Star,
   FileText,
+  FileCode,
   Globe,
   Lock,
   MoreHorizontal,
@@ -1339,7 +1340,7 @@ export default function App() {
       }
       const route = new URLSearchParams(location.search);
       const returnTool = route.get("return_tool");
-      if (returnTool === "screens" || returnTool === "clock" || returnTool === "maps" || returnTool === "pedagogy" || returnTool === "files") {
+      if (returnTool === "screens" || returnTool === "calendar" || returnTool === "clock" || returnTool === "maps" || returnTool === "pedagogy" || returnTool === "files") {
         const toolRoute = new URLSearchParams({ tool: returnTool });
         const returnFile = route.get("return_file");
         if (returnTool === "files" && returnFile) toolRoute.set("file", returnFile);
@@ -4022,6 +4023,9 @@ export default function App() {
                         >
                           <Pencil size={15} />
                         </button>
+                        {!requested && file.mime === "application/pdf" && <button className="icon-button" type="button"
+                          title="Fichiers sources du PDF" aria-label={"Sources de " + file.name}
+                          data-file-preview={file.id} data-file-name={file.name} data-pdf-sources><FileCode size={16} aria-hidden="true" /></button>}
                         {!requested && <button className="icon-button" type="button" aria-label={`Aperçu de ${file.name}`}
                           data-file-preview={file.id} data-file-name={file.name}><ExternalLink size={16} /></button>}
                         {!requested && <a href={`index.php?tool=files&file=${encodeURIComponent(file.id)}`}

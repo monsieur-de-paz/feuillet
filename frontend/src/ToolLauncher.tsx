@@ -1,4 +1,4 @@
-import { ArrowUpRight, Clock3, CloudUpload, Disc3, GitFork, GraduationCap, LayoutDashboard, NotebookPen } from "lucide-react";
+import { ArrowUpRight, CalendarDays, Clock3, CloudUpload, Disc3, GitFork, GraduationCap, LayoutDashboard, NotebookPen } from "lucide-react";
 import type { SearchResult } from "./PageSearch";
 
 export function mapsToolHref(space?: string, item?: SearchResult) {
@@ -15,6 +15,7 @@ export function mapsToolHref(space?: string, item?: SearchResult) {
 export const pedagogyToolHref = "index.php?tool=pedagogy";
 
 const tools = [
+  { id: "calendar", label: "Calendrier", subtitle: "Organiser ses événements", icon: CalendarDays },
   { id: "screens", label: "Écrans de projection", subtitle: "Composer et projeter", icon: LayoutDashboard },
   { id: "clock", label: "Horloge géante", subtitle: "Projeter l’heure", icon: Clock3 },
   { id: "wheel", label: "Roue du destin", subtitle: "Tirer au sort", icon: Disc3 },
@@ -25,7 +26,7 @@ const tools = [
 ] as const;
 
 export function ToolLauncher({ space }: { space?: string }) {
-  const urls = { screens: "index.php?tool=screens", clock: "index.php?tool=clock", wheel: "index.php?wheels=1", maps: mapsToolHref(space), files: "index.php?tool=files", notes: "index.php?tool=notes", pedagogy: pedagogyToolHref };
+  const urls = { calendar: "index.php?tool=calendar", screens: "index.php?tool=screens", clock: "index.php?tool=clock", wheel: "index.php?wheels=1", maps: mapsToolHref(space), files: "index.php?tool=files", notes: "index.php?tool=notes", pedagogy: pedagogyToolHref };
   return <div className="tool-launcher" aria-label="Applications Feuillet">
     {tools.map(({ id, label, subtitle, icon: Icon }) => (
       <a key={id} href={urls[id]} target="_blank" rel="noopener" className={`tool-tile tool-tile-${id}`}

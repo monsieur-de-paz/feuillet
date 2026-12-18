@@ -1,0 +1,66 @@
+.pdf-sources-document { display:block; min-height:100dvh; padding:clamp(14px,4vw,36px); }
+.pdf-sources { --source-line:color-mix(in srgb,currentColor 15%,transparent); --source-surface:color-mix(in srgb,currentColor 4%,transparent); max-width:860px; margin:auto; }
+.pdf-source-heading h1 { font-size:clamp(26px,5vw,39px); letter-spacing:-.045em; margin:14px 0 0; line-height:1.15; }
+.pdf-source-heading p { margin:5px 0 22px; opacity:.72; overflow-wrap:anywhere; }
+.pdf-sources :is(button,a,summary) { color:inherit; font:inherit; cursor:pointer; }
+.pdf-sources a { text-decoration:none; }
+.pdf-sources a:hover { text-decoration:underline; }
+.pdf-sources .source-back { font-size:13px;font-weight:650; }
+.pdf-source-tools { display:grid; gap:9px; }
+.pdf-source-tools details { border:1px solid var(--source-line); border-radius:14px; background:var(--source-surface); overflow:hidden; }
+.pdf-source-tools summary { padding:13px 15px; font-weight:650; }
+.pdf-source-tools form,.source-library { display:grid; gap:11px; padding:0 15px 15px; }
+.pdf-source-tools label { display:grid; gap:4px; font-size:13px; font-weight:550; }
+.pdf-source-tools :is(input:not([type=file]),textarea,select) { width:100%; min-width:0; border:1px solid var(--source-line); border-radius:9px; background:transparent; color:inherit; padding:9px; font:inherit; box-sizing:border-box; }
+.pdf-source-tools #source-text { font:13px/1.6 ui-monospace,monospace; resize:vertical; }
+.pdf-sources .source-upload-zone { border:1px dashed var(--source-line); padding:15px; border-radius:10px; cursor:pointer; }
+.source-upload-zone[data-drag=true] { border-color:#4f9d83; background:#4f9d8318; }
+.pdf-sources :is(button,.source-row-actions a) { border:1px solid var(--source-line); border-radius:8px; padding:7px 10px; background:var(--source-surface); font-size:13px; text-decoration:none; }
+.pdf-sources :is(button,a):hover { background:var(--source-surface); }
+.pdf-sources .source-primary { background:#286b56; color:white; border-color:transparent; justify-self:start; }
+.pdf-sources .source-primary:hover { background:#205744; }
+.pdf-sources :disabled { opacity:.55; cursor:wait; }
+.source-notice,#source-status { font-size:13px; margin:10px 0; opacity:.8; }
+#source-status[data-error=true] { color:#b93643; opacity:1; }
+html[data-theme=dark] #source-status[data-error=true],html[data-theme=oled] #source-status[data-error=true] { color:#ff9b9b; }
+#source-list { display:grid; gap:8px; }
+.source-row { border:1px solid var(--source-line); border-radius:13px; padding:12px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:var(--source-surface); }
+.source-row-info { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:0 9px; flex:1 1 200px; min-width:0; }
+.source-extension { grid-row:span 2; display:grid; place-items:center; min-width:36px; max-width:64px; height:36px; padding:0 4px; font-size:10px; font-weight:750; border:1px solid var(--source-line); border-radius:8px; overflow:hidden; }
+.source-row-info strong { font-size:14px; line-height:1.35; overflow-wrap:anywhere; }
+.source-row small { font-size:11px; opacity:.7; }
+.source-row-actions { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+.source-visibility { display:inline-flex; align-items:center; gap:4px; font-size:12px; cursor:pointer; }
+.source-visibility input { accent-color:#338363; }
+.source-empty { font-size:13px; opacity:.75; padding:8px; }
+#source-results { display:grid; gap:5px; max-height:250px; overflow:auto; }
+#source-results button { text-align:left; overflow-wrap:anywhere; }
+.source-code-header { display:flex; align-items:center; flex-wrap:wrap; gap:14px; font:13px system-ui,sans-serif; margin-bottom:12px; }
+.source-code-header a { color:inherit; text-underline-offset:3px; }
+.file-preview-text pre.source-code { margin:0; padding:16px; border:1px solid color-mix(in srgb,currentColor 15%,transparent); border-radius:12px; line-height:1.6; tab-size:4; white-space:pre; overflow:auto; font:13px/1.7 ui-monospace,monospace; }
+.source-code .code-comment { color:#496457; }
+.source-code :is(.code-command,.code-heading) {color:#8242a1;font-weight:650;}
+.source-code :is(.code-math,.code-link) {color:#086488;}
+.source-code .code-emphasis {color:#985112;font-weight:650;}
+.source-code .code-punctuation {color:#963d48;}
+html:is([data-theme=dark],[data-theme=oled]) .source-code .code-comment {color:#a1bba7;}
+html:is([data-theme=dark],[data-theme=oled]) .source-code :is(.code-command,.code-heading) {color:#dcb4ff;}
+html:is([data-theme=dark],[data-theme=oled]) .source-code :is(.code-math,.code-link) {color:#83d6f5;}
+html:is([data-theme=dark],[data-theme=oled]) .source-code .code-emphasis {color:#ffd093;}
+html:is([data-theme=dark],[data-theme=oled]) .source-code .code-punctuation {color:#ffa8b1;}
+@media(prefers-color-scheme:dark) {
+ html[data-theme=system] .source-code .code-comment {color:#a1bba7;}
+ html[data-theme=system] .source-code :is(.code-command,.code-heading) {color:#dcb4ff;}
+ html[data-theme=system] .source-code :is(.code-math,.code-link) {color:#83d6f5;}
+ html[data-theme=system] .source-code .code-emphasis {color:#ffd093;}
+ html[data-theme=system] .source-code .code-punctuation {color:#ffa8b1;}
+}
+@media(min-width:650px){.pdf-source-tools{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}.pdf-source-tools details[open]{grid-column:1/-1}}
+
+.pdf-source-tools summary { display:flex; align-items:center; justify-content:space-between; gap:9px; list-style:none; }
+.pdf-source-tools summary::-webkit-details-marker { display:none; }
+.pdf-source-tools summary::after { content:""; flex:none; width:7px; height:7px; border-right:1.6px solid currentColor; border-bottom:1.6px solid currentColor; transform:rotate(45deg); margin-right:4px; transition:transform .2s ease; }
+.pdf-source-tools details[open] summary::after { transform:rotate(225deg); }
+.source-code-header .code-filename { min-width:0; overflow-wrap:anywhere; }
+.source-code-header .code-format { font-size:11px; opacity:.72; }
+@media(prefers-reduced-motion:reduce){.pdf-source-tools summary::after{transition:none}}

@@ -7,7 +7,8 @@ try{
     if(!installed())fail('Introuvable.',404);
     $GLOBALS['feuillet_read_admin']=admin();session_write_close();$GLOBALS['feuillet_readonly']=true;
     $id=str_limit($_GET['id']??'',36);$f=query('SELECT * FROM files WHERE id=?',[$id])->fetch();
-    if(!$f||(!admin()&&!file_public($id)))fail('Fichier introuvable.',404);
+    if(isset($_GET['pdf_source'])){require_once __DIR__.'/../app/pdf-sources.php';if(!$f||!pdf_source_allowed($_GET['pdf_source'],$id,admin()))fail('Fichier introuvable.',404);}
+    elseif(!$f||(!admin()&&!file_public($id)))fail('Fichier introuvable.',404);
     $path=storage().'/files/'.$f['path'];if(!is_file($path))fail('Fichier introuvable.',404);
     unset($GLOBALS['feuillet_pdo']);
     if(isset($_GET['thumb'])&&empty($_GET['download'])){

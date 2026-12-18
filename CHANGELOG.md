@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 0.61.0 — 2026-12-18
+
+- Un calendrier réunit les événements, les échéances et évaluations en vues mois et agenda, avec dates, horaires, catégories, lieux et visibilité publique par événement. Un flux iCal révocable permet de suivre le calendrier dans Apple Calendrier et Google Agenda.
+- Les PDF acceptent des fichiers sources associés issus de la bibliothèque, d’un import ou d’un code LaTeX ou Markdown collé. Chaque source dispose de son propre réglage de visibilité. Le code bénéficie d’une lecture colorisée et les sources sont incluses dans les sauvegardes et copies indépendantes.
+
 ## 0.60.1 — 2026-12-18
 
 - Dans « Mes écrans », un dashboard peut être glissé sur un dossier pour le ranger, ou sur « Mes écrans » dans le fil d’Ariane pour le ressortir.

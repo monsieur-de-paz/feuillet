@@ -1,0 +1,98 @@
+export type CalendarKind =
+  "event" | "assessment" | "deadline" | "lesson" | "meeting" | "holiday";
+export type CalendarEvent = {
+  id: string;
+  revision: number;
+  title: string;
+  kind: CalendarKind;
+  start: string;
+  end: string;
+  allDay: boolean;
+  location: string;
+  description: string;
+  public: boolean;
+};
+export const calendarKinds: Record<CalendarKind, string> = {
+  event: "Événement",
+  assessment: "Évaluation",
+  deadline: "Échéance",
+  lesson: "Cours",
+  meeting: "Réunion",
+  holiday: "Congés",
+};
+export function dayKey(date: Date) {
+  return [
+    String(date.getFullYear()).padStart(4, "0"),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+export const localDay = (key: string) => new Date(key + "T12:00:00");
+export function shiftDay(key: string, days: number) {
+  const local = localDay(key);
+  local.setDate(local.getDate() + days);
+  return dayKey(local);
+}
+export function monthGrid(month: Date) {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1, 12);
+  const leading = (first.getDay() + 6) % 7;
+  const beginning = shiftDay(dayKey(first), -leading);
+  const length = new Date(
+    month.getFullYear(),
+    month.getMonth() + 1,
+    0,
+  ).getDate();
+  const cells = Math.ceil((leading + length) / 7) * 7;
+  return Array.from({ length: cells }, (_, index) =>
+    shiftDay(beginning, index),
+  );
+}
+export function eventDays(event: CalendarEvent) {
+  return event.allDay
+    ? [event.start, shiftDay(event.end, -1)]
+    : [
+        dayKey(new Date(event.start)),
+        dayKey(new Date(new Date(event.end).getTime() - 1)),
+      ];
+}
+export function onDay(event: CalendarEvent, day: string) {
+  const [first, last] = eventDays(event);
+  return first <= day && day <= last;
+}
+export function dateTimeLocal(day: string, time: string) {
+  const date = new Date(day + "T" + time + ":00");
+  if (!Number.isFinite(date.getTime()))
+    throw new Error("Date ou heure invalide.");
+  if (dayKey(date) !== day || localTime(date) !== time)
+    throw new Error(
+      "Cette heure n’existe pas ce jour-là dans le fuseau horaire de ton appareil.",
+    );
+  return date.toISOString().replace(".000Z", "Z");
+}
+export function localTime(date: Date) {
+  return (
+    String(date.getHours()).padStart(2, "0") +
+    ":" +
+    String(date.getMinutes()).padStart(2, "0")
+  );
+}
+export function eventTime(event: CalendarEvent) {
+  if (event.allDay) return "Toute la journée";
+  const start = new Date(event.start),
+    end = new Date(event.end);
+  return dayKey(start) === dayKey(end)
+    ? localTime(start) + " – " + localTime(end)
+    : new Intl.DateTimeFormat("fr-FR", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(start) +
+        " → " +
+        new Intl.DateTimeFormat("fr-FR", {
+          day: "numeric",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+        }).format(end);
+}
