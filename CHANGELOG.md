@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 0.61.1 — 2026-12-18
+
+- Calendrier administrateur intégré à Feuillet dans une fenêtre accessible depuis le menu latéral, avec types et couleurs personnalisés, classes du module pédagogique, pages, adresses, liens et fichiers associés.
+- Recherche rapide dans tous les événements avec filtres, tris et groupements par type, couleur, classe et date.
+- Réglages d’abonnement iCal avec URL, QR code téléchargeable, révocation et sélection des événements à synchroniser. Le calendrier n’apparaît plus dans les outils visiteurs.
+
 ## 0.61.0 — 2026-12-18
 
 - Un calendrier réunit les événements, les échéances et évaluations en vues mois et agenda, avec dates, horaires, catégories, lieux et visibilité publique par événement. Un flux iCal révocable permet de suivre le calendrier dans Apple Calendrier et Google Agenda.

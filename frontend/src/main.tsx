@@ -14,7 +14,6 @@ import "./navigation-workspace.css";
 import "./visitor-notes.css";
 import "../../public/page-search.css";
 import { DatabaseProjection } from "./DatabaseProjection";
-import { CalendarWorkspace } from "./CalendarWorkspace";
 import { SessionClock } from "./SessionClock";
 import { ProjectionScreens } from "./ProjectionScreens";
 import { VisitorWheel } from "./VisitorWheel";
@@ -78,7 +77,7 @@ function PublicFormScreen({ children, editorTool = false }: { children: React.Re
     document.body.style.setProperty("--page-background", appearance.background);
     document.body.style.setProperty("--page-text", appearance.text);
     document.body.style.background = appearance.background;
-    if (document.body.dataset.wheelWorkspace || document.body.dataset.feuilletTool === "calendar")
+    if (document.body.dataset.wheelWorkspace)
       document.documentElement.style.background = appearance.background;
     document.body.style.color = appearance.text;
   }, [base, preference, systemDark]);
@@ -123,8 +122,6 @@ if (target)
     <React.StrictMode>
       {document.body.dataset.feuilletTool === "screens" ? (
         <ProjectionScreens />
-      ) : document.body.dataset.feuilletTool === "calendar" ? (
-        <PublicFormScreen editorTool={document.body.dataset.toolAdmin === "1"}><CalendarWorkspace /></PublicFormScreen>
       ) : document.body.dataset.feuilletTool === "clock" ? (
         <SessionClock />
       ) : document.body.dataset.feuilletTool === "draw" ? (

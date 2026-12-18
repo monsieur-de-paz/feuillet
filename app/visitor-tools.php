@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 function visitor_tool_catalog(): array {
     return [
-        'calendar'=>['title'=>'Calendrier','description'=>'Consulter les événements publiés','icon'=>'calendar-days'],
         'screens'=>['title'=>'Écrans de projection','description'=>'Composer un écran sur cet appareil','icon'=>'layout-dashboard'],
         'clock'=>['title'=>'Horloge géante','description'=>'Projeter l’heure','icon'=>'clock3'],
         'draw'=>['title'=>'Roue du destin','description'=>'Tirer au sort sur cet appareil','icon'=>'disc3'],

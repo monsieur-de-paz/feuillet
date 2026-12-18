@@ -1,5 +1,17 @@
-export type CalendarKind =
-  "event" | "assessment" | "deadline" | "lesson" | "meeting" | "holiday";
+export type CalendarKind = string;
+export type CalendarType = {
+  id: string;
+  label: string;
+  color: string;
+  revision: number;
+};
+export type CalendarClass = {
+  id: string;
+  label: string;
+  school: string;
+  school_year: number;
+};
+export type CalendarLink = { label: string; url: string };
 export type CalendarEvent = {
   id: string;
   revision: number;
@@ -11,15 +23,45 @@ export type CalendarEvent = {
   location: string;
   description: string;
   public: boolean;
+  pageIds: string[];
+  classIds: string[];
+  fileIds: string[];
+  links: CalendarLink[];
 };
-export const calendarKinds: Record<CalendarKind, string> = {
-  event: "Événement",
-  assessment: "Évaluation",
-  deadline: "Échéance",
-  lesson: "Cours",
-  meeting: "Réunion",
-  holiday: "Congés",
+export type EventDraft = Omit<CalendarEvent, "id" | "revision"> & {
+  id?: string;
+  revision?: number;
 };
+export type CalendarCatalog = {
+  events: CalendarEvent[];
+  types: CalendarType[];
+  schoolEnabled: boolean;
+  classes: CalendarClass[];
+};
+export const defaultCalendarType: CalendarType = {
+  id: "event",
+  label: "Événement",
+  color: "#638ddb",
+  revision: 0,
+};
+export function calendarType(types: CalendarType[], id: string) {
+  return types.find((type) => type.id === id) ?? defaultCalendarType;
+}
+export function calendarNormalize(text: string) {
+  return text
+    .toLocaleLowerCase("fr")
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "");
+}
+export function classLabel(item: CalendarClass) {
+  return [
+    item.label,
+    item.school,
+    item.school_year ? `${item.school_year}–${item.school_year + 1}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 export function dayKey(date: Date) {
   return [
     String(date.getFullYear()).padStart(4, "0"),

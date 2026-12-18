@@ -29,6 +29,7 @@ const allDay: CalendarEvent = {
   location: "",
   description: "",
   public: true,
+  pageIds: [], classIds: [], fileIds: [], links: [],
 };
 assert.ok(onDay(allDay, "2027-01-20"));
 assert.ok(!onDay(allDay, "2027-01-21"));

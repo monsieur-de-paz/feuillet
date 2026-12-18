@@ -12,6 +12,8 @@ import type { MapData } from "./mind-map-model";
 import { LibraryNavigator, LibrarySearchField } from "./LibraryNavigator";
 import { GlobalAppearanceControls } from "./Customization";
 import { SettingsWorkspace } from "./SettingsWorkspace";
+import { CalendarWorkspace } from "./CalendarWorkspace";
+import { CalendarSettings } from "./CalendarSettings";
 import { VisitorToolsSettings } from "./VisitorToolsSettings";
 import { EditorTabs } from "./EditorTabs";
 import {
@@ -64,6 +66,7 @@ import {
   Users,
   Download,
   Boxes,
+  CalendarDays,
   ArrowLeft,
   Settings,
   Check,
@@ -162,6 +165,7 @@ function Modal({
   wide = false,
   closeDisabled = false,
   settings = false,
+  calendar = false,
 }: {
   title: string;
   children: ReactNode;
@@ -169,6 +173,7 @@ function Modal({
   wide?: boolean;
   closeDisabled?: boolean;
   settings?: boolean;
+  calendar?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
@@ -208,14 +213,14 @@ function Modal({
   useEffect(() => {
     const before = document.activeElement as HTMLElement;
     const handle = (e: KeyboardEvent) => {
-      if (settings && (e.defaultPrevented || document.querySelector("dialog[open],.feuillet-floating:popover-open"))) return;
+      if ((settings || calendar) && (e.defaultPrevented || document.querySelector("dialog[open],.feuillet-floating:popover-open"))) return;
       if (e.key === "Escape" && !modalControls.current.closeDisabled)
         requestClose();
       if (e.key === "Tab") {
         const candidates = ref.current?.querySelectorAll<HTMLElement>(
           'button:not(:disabled),input:not(:disabled),select:not(:disabled):not([aria-hidden="true"]),textarea:not(:disabled),a[href],iframe[title],[tabindex="0"]',
         );
-        const nodes = settings ? Array.from(candidates || []).filter((item) =>
+        const nodes = settings || calendar ? Array.from(candidates || []).filter((item) =>
           item.tabIndex >= 0 && !item.closest("[inert],[hidden]") && item.getClientRects().length > 0) : candidates;
         if (!nodes?.length) return;
         const first = nodes[0],
@@ -248,7 +253,7 @@ function Modal({
       }}
     >
       <div
-        className={`modal ${wide ? "wide" : ""} ${settings ? "settings-modal" : ""}`}
+        className={`modal ${wide ? "wide" : ""} ${settings ? "settings-modal" : ""} ${calendar ? "calendar-modal" : ""}`}
         ref={ref}
         role="dialog"
         aria-modal="true"
@@ -1061,6 +1066,7 @@ export default function App() {
           );
           setDashboardSpace(space?.id || "");
           if (space) setActiveSpace(String(space.id));
+          if (new URLSearchParams(location.search).has("calendar")) setModal("calendar");
         } else if (list.length) {
           const first = list.find((p) => !p.parent_id) || list[0];
           await openPage(String(first.id), true, true);
@@ -1340,7 +1346,11 @@ export default function App() {
       }
       const route = new URLSearchParams(location.search);
       const returnTool = route.get("return_tool");
-      if (returnTool === "screens" || returnTool === "calendar" || returnTool === "clock" || returnTool === "maps" || returnTool === "pedagogy" || returnTool === "files") {
+      if (returnTool === "calendar" || route.has("calendar")) {
+        location.assign("index.php?edit=1&calendar=1");
+        return;
+      }
+      if (returnTool === "screens" || returnTool === "clock" || returnTool === "maps" || returnTool === "pedagogy" || returnTool === "files") {
         const toolRoute = new URLSearchParams({ tool: returnTool });
         const returnFile = route.get("return_file");
         if (returnTool === "files" && returnFile) toolRoute.set("file", returnFile);
@@ -2638,6 +2648,7 @@ export default function App() {
                 formCallback.current = null;
                 showModal("databases");
               }}><TableIcon size={16} /> Bases de données</button>
+              <button onClick={() => void save().then(ok => { if (ok) void showModal("calendar"); })}><CalendarDays size={16} /> Calendrier</button>
               <button onClick={() => void showSettings()}><Settings size={16} /> Réglages</button>
             </div>
           )}
@@ -3293,6 +3304,11 @@ export default function App() {
           </button>
         </div>
       )}
+      {admin && modal === "calendar" && <Modal calendar wide title="Calendrier" onClose={() => {
+        setModal(null);
+        const url = new URL(location.href);
+        if (url.searchParams.has("calendar")) { url.searchParams.delete("calendar"); window.history.replaceState({}, "", url); }
+      }}><CalendarWorkspace pages={pages} spaces={spaces} /></Modal>}
       {admin && modal === "tool-launcher" && (
         <Modal title="Outils" onClose={() => setModal(null)} wide>
           <ToolLauncher space={activeSpace} />
@@ -4540,6 +4556,7 @@ export default function App() {
               description: "Choisis le thème, les couleurs et la mise en page de Feuillet.",
               content: <GlobalAppearanceControls value={appearance} onChange={patch => void setAppearanceValues(patch, "global")} />,
             },
+            { id: "calendar", title: "Calendrier", description: "Synchronise tes événements par iCal et gère le lien d’abonnement.", deferred: true, content: <CalendarSettings /> },
             {
               id: "backup", title: "Import de documents",
               description: "Un fichier TXT, Markdown, RTF ou un export HTML de Notion devient une page privée dans le carnet actif.",

@@ -22,7 +22,16 @@ if($wheelsRequest){
     unset($_GET['share'],$_GET['read'],$_GET['print'],$_GET['form'],$_GET['project'],$_GET['page']);
 }
 $tool=$_GET['tool']??'';
-$toolTitles=['calendar'=>'Calendrier','screens'=>'Écrans de projection','clock'=>'Horloge géante','maps'=>'Cartes mentales','pedagogy'=>'Progression pédagogique','files'=>'Dépôt de fichiers',
+// Keep old calendar bookmarks pointing to the administrator workspace.
+if($tool==='calendar'){
+    header('Cache-Control: private, no-store');
+    header('Location: index.php?edit=1&calendar=1',true,303);exit;
+}
+if(isset($_GET['calendar'])&&!admin()&&empty($_GET['edit'])){
+    header('Cache-Control: private, no-store');
+    header('Location: index.php?edit=1&calendar=1',true,303);exit;
+}
+$toolTitles=['screens'=>'Écrans de projection','clock'=>'Horloge géante','maps'=>'Cartes mentales','pedagogy'=>'Progression pédagogique','files'=>'Dépôt de fichiers',
     'visitors'=>'Outils','draw'=>'Roue du destin','public-maps'=>'Cartes mentales','notes'=>'Prise de notes'];
 $toolRequest=!$wheelsRequest&&is_string($tool)&&isset($toolTitles[$tool]);
 $visitorDirectory=$toolRequest&&$tool==='visitors';
@@ -123,7 +132,7 @@ try{
 <?php else:?><?=render_reader_empty()?><?php endif;?>
 </div>
 <?php if($read):?><?=render_powered_by()?><?php endif;?>
-<?php if(!$read&&($formRequest||$projectionRequest||$wheelsRequest||in_array($tool,['screens','calendar','clock','draw','public-maps','notes'],true))):?><?=visitor_launcher_template()?><?php endif;?>
+<?php if(!$read&&($formRequest||$projectionRequest||$wheelsRequest||in_array($tool,['screens','clock','draw','public-maps','notes'],true))):?><?=visitor_launcher_template()?><?php endif;?>
 <?php if(($formRequest||$projectionRequest)&&!$read):?><script src="theme-colors.js?v=<?=h(FEUILLET_VERSION)?>"></script><script src="theme.js?v=<?=h(FEUILLET_VERSION)?>"></script><?php endif;?>
 <?php if(!$read):?><script type="module" src="assets/app.js?v=<?=h(FEUILLET_VERSION)?>"></script><?php else:?><script src="theme-colors.js?v=<?=h(FEUILLET_VERSION)?>" defer></script><script src="theme.js?v=<?=h(FEUILLET_VERSION)?>" defer></script><script type="module" src="assets/mind-map-reader.js?v=<?=h(FEUILLET_VERSION)?>"></script><script src="reading.js?v=<?=h(FEUILLET_VERSION)?>" defer></script><script src="atelier.js?v=<?=h(FEUILLET_VERSION)?>-<?=filemtime(__DIR__.'/atelier.js')?>" defer></script><?php endif;?>
 <?php if(!$print):?><script src="table-pins.js?v=<?=h(FEUILLET_VERSION)?>" defer></script><?php endif;?>

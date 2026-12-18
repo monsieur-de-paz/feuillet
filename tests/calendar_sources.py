@@ -27,7 +27,7 @@ class CalendarSources(unittest.TestCase):
         return result[1]
 
     def test_calendar_access_subscription_and_backup(self):
-        self.expect(self.guest.api('calendar_list'),404)
+        self.expect(self.guest.api('calendar_list'),401)
         self.expect(self.guest.api('calendar_save',{}),401)
         self.expect(self.admin.api('calendar_save',{},authenticated=False),403)
         event={'title':'Évaluation, mardi; technologie','allDay':True,'start':'2027-01-19','end':'2027-01-20',
@@ -38,10 +38,10 @@ class CalendarSources(unittest.TestCase):
         self.expect(self.admin.api('calendar_save',{**event,'start':'2027-02-31'}),400)
         self.expect(self.admin.api('calendar_save',{**event,'end':'2027-01-19'}),400)
         self.expect(self.admin.api('settings',{'notebook':{'visitor_tools':{'calendar':'menu'}}}))
-        guest=self.expect(self.guest.api('calendar_list'))
-        self.assertEqual([e['id'] for e in guest['events']],[saved['id']])
-        self.assertNotIn('subscription',guest)
-        self.assertIn(b'data-feuillet-tool="calendar"',self.expect(self.guest.request('index.php?tool=calendar')))
+        self.expect(self.guest.api('calendar_list'),401)
+        self.expect(self.guest.api('calendar_subscription_status'),401)
+        self.assertNotIn('calendar',self.expect(self.guest.api('settings'))['notebook']['visitor_tools'])
+        self.assertNotIn(b'data-feuillet-tool="calendar"',self.expect(self.guest.request('index.php?tool=calendar')))
         self.expect(self.guest.request('calendar-ical.php'),404)
         sub=self.expect(self.admin.api('calendar_subscription',{'enabled':True,'scope':'public'}))['subscription']
         path='calendar-ical.php?token='+sub['token']
@@ -70,7 +70,61 @@ class CalendarSources(unittest.TestCase):
         copied=next(e for e in all_events if e['id'] not in [saved['id'],private['id']] and e['title']==changed['title'])
         self.assertFalse(copied['public'])
         self.expect(self.admin.api('calendar_delete',changed))
-        self.assertNotIn(saved['id'],[e['id'] for e in self.expect(self.guest.api('calendar_list'))['events']])
+        self.assertNotIn(saved['id'],[e['id'] for e in self.expect(self.admin.api('calendar_list'))['events']])
+
+    def test_calendar_custom_types_classes_and_resources(self):
+        kind=self.expect(self.admin.api('calendar_type_save',{'label':'Sortie pédagogique','color':'#A855F7'}),201)['type']
+        self.assertEqual(kind['color'],'#a855f7')
+        self.expect(self.guest.api('calendar_type_save',{'label':'Intrusion','color':'#ffffff'}),401)
+        self.expect(self.admin.api('calendar_type_save',{'label':'Invalide','color':'url(javascript:bad)'}),400)
+        self.expect(self.admin.api('calendar_type_save',{**kind,'revision':0}),409)
+        changed=self.expect(self.admin.api('calendar_type_save',{**kind,'color':'#fa5b36'}))['type']
+        self.assertEqual(changed['revision'],2)
+        self.assertIn(changed,self.expect(self.admin.api('calendar_list'))['types'])
+        self.expect(self.admin.api('pedagogy_toggle',{'enabled':True}))
+        classroom=self.expect(self.admin.api('pedagogy_save_class',{'label':'4e3','school':'Collège','school_year':2026,'program_id':'college-4e-technologie-2024'}))['class']
+        page=self.expect(self.admin.api('save',{'title':'Page associée privée'}))['page']
+        file=self.expect(self.admin.upload('upload','Sujet.pdf',pdf_fixture.pdf_bytes(),'application/pdf'))['file']
+        draft={'title':'Événement lié','kind':kind['id'],'allDay':True,'start':'2027-01-19','end':'2027-01-20',
+               'location':'4 rue des Écoles','pageIds':[page['id']],'classIds':[classroom['id']],'fileIds':[file['id']],
+               'links':[{'label':'Ressources','url':'https://example.org/cours'}],'public':True}
+        self.expect(self.admin.api('calendar_save',{**draft,'pageIds':[str(uuid.uuid4())]}),400)
+        self.expect(self.admin.api('calendar_save',{**draft,'fileIds':[str(uuid.uuid4())]}),400)
+        self.expect(self.admin.api('calendar_save',{**draft,'classIds':[str(uuid.uuid4())]}),400)
+        self.expect(self.admin.api('calendar_save',{**draft,'links':[{'url':'javascript:alert(1)'}]}),400)
+        event=self.expect(self.admin.api('calendar_save',draft),201)['event']
+        catalog=self.expect(self.admin.api('calendar_list'))
+        self.assertTrue(catalog['schoolEnabled'])
+        self.assertIn('4e3',[item['label'] for item in catalog['classes']])
+        self.assertIn(event,catalog['events'])
+        self.assertEqual(event['pageIds'],[page['id']])
+        self.assertEqual(event['classIds'],[classroom['id']])
+        self.assertEqual(event['fileIds'],[file['id']])
+        self.expect(self.admin.api('pedagogy_toggle',{'enabled':False}))
+        self.assertEqual(self.expect(self.admin.api('calendar_list'))['classes'],[])
+        event=self.expect(self.admin.api('calendar_save',{**event,'classIds':[]}))['event']
+        self.assertEqual(event['classIds'],[classroom['id']])
+        self.expect(self.admin.api('pedagogy_toggle',{'enabled':True}))
+        sub=self.expect(self.admin.api('calendar_subscription',{'enabled':True,'scope':'public'}))['subscription']
+        self.assertEqual(self.expect(self.admin.api('calendar_subscription_status'))['subscription'],sub)
+        feed=self.expect(self.guest.request('calendar-ical.php?token='+sub['token']))
+        self.assertIn('CATEGORIES:Sortie pédagogique'.encode(),feed)
+        self.assertIn(b'https://example.org/cours',feed)
+        self.assertNotIn(classroom['label'].encode(),feed)
+        self.assertNotIn(page['id'].encode(),feed)
+        self.assertNotIn(file['id'].encode(),feed)
+        sub=self.expect(self.admin.api('calendar_subscription',{'enabled':True,'scope':'all'}))['subscription']
+        self.assertIn(b'4e3',self.expect(self.guest.request('calendar-ical.php?token='+sub['token'])))
+        archive=self.expect(self.admin.api('export'))
+        self.expect(self.admin.upload('import','backup-calendar-resources.zip',archive,'application/zip'))
+        result=self.expect(self.admin.api('calendar_list'))
+        clone=next(item for item in result['events'] if item['title']==event['title'] and item['id']!=event['id'])
+        self.assertFalse(clone['public'])
+        for key in ['pageIds','classIds','fileIds']:
+            self.assertEqual(len(clone[key]),1)
+            self.assertNotEqual(clone[key],event[key])
+        self.assertEqual(clone['links'],event['links'])
+        self.expect(self.admin.api('calendar_subscription',{'enabled':False}))
 
     def test_sources_privacy_code_copy_and_restore(self):
         pdf=self.expect(self.admin.upload('upload','Cours.pdf',pdf_fixture.pdf_bytes(),'application/pdf'))['file']

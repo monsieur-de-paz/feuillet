@@ -10,6 +10,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Boxes,
+  CalendarDays,
   ChevronRight,
   CircleCheck,
   Download,
@@ -52,6 +53,7 @@ const categories = [
     icon: Palette,
     panels: ["appearance"],
   },
+  { id: "calendar", name: "Calendrier", short: "Calendrier", icon: CalendarDays, panels: ["calendar"] },
   {
     id: "manage",
     name: "Données et maintenance",
@@ -69,6 +71,7 @@ const categories = [
 ];
 
 const panelIcons = {
+  calendar: CalendarDays,
   notebook: NotebookPen,
   navigation: LayoutPanelLeft,
   shortcuts: Keyboard,
@@ -85,6 +88,7 @@ const panelIcons = {
 };
 
 const keywords: Record<string, string> = {
+  calendar: "ical abonnement lien qr code qrcode apple calendrier google agenda événement synchroniser synchronisation export ics",
   notebook:
     "logo site nom fichier taille limite publication synchronisation sous-pages raccourci clavier",
   navigation: "menu latéral masquer sélecteur couleurs carnet catégorie",

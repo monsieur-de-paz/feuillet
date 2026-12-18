@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { ArrowUpRight } from "lucide-react";
 
 const tools = [
-  ["calendar", "Calendrier", "Consulter uniquement les événements publiés par l’administrateur."],
   ["screens", "Écrans de projection", "Un écran enregistré sur l’appareil du visiteur, avec horloge, consignes, tableau, agenda et compteur manuel."],
   ["clock", "Horloge géante", "Horloge, consignes et réglages d’affichage sur l’appareil."],
   ["draw", "Roue du destin", "Liste saisie par le visiteur. Les tirages restent dans son navigateur."],

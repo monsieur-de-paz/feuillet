@@ -20,7 +20,7 @@ try{
         if(!is_string($token)||!preg_match('/\A[a-f0-9]{64}\z/',$token)||!$subscription||!hash_equals($subscription['token'],$token))fail('Calendrier introuvable.',404);
         $publicOnly=$subscription['scope']==='public';
     }
-    $content=calendar_ical(calendar_events($publicOnly),notebook_settings()['title']);
+    $content=calendar_ical(calendar_events($publicOnly),notebook_settings()['title'],!$publicOnly);
     header('Cache-Control: private, no-store');
     header('Content-Type: text/calendar; charset=utf-8');
     header('Content-Disposition: '.($download?'attachment':'inline').'; filename="feuillet.ics"');
