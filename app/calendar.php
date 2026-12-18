@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/calendar-recurrence.php';
 
 const CALENDAR_EVENT_PREFIX='calendar-event:';
 const CALENDAR_TYPE_PREFIX='calendar-type:';
@@ -100,16 +101,19 @@ function calendar_event_data(array $input,?array $old=null,bool $restore=false):
         if($url===''||strlen($url)>2000||!preg_match('~^https?://~i',$url)||!parse_url($url,PHP_URL_HOST))fail('Indique une adresse web HTTP ou HTTPS valide.');
         $validLinks[]=['label'=>str_limit($link['label']??'',160),'url'=>$url];
     }
-    return ['title'=>$title,'allDay'=>$allDay,'start'=>$start,'end'=>$end,'kind'=>$kind,
+    $event=['title'=>$title,'allDay'=>$allDay,'start'=>$start,'end'=>$end,'kind'=>$kind,
         'location'=>str_limit($input['location']??'',240),'description'=>str_limit($input['description']??'',4000),
         'public'=>($input['public']??false)===true,'pageIds'=>$pageIds,'classIds'=>$classIds,'fileIds'=>$fileIds,'links'=>$validLinks];
+    $event['recurrence']=calendar_recurrence_data(array_key_exists('recurrence',$input)?$input['recurrence']:($old['recurrence']??null),$event);
+    $event['excluded']=calendar_exclusions($restore?($input['excluded']??[]):($old['excluded']??[]),$event);
+    return $event;
 }
 
 function calendar_events(bool $publicOnly=false): array {
     $rows=query("SELECT value FROM app_settings WHERE name LIKE 'calendar-event:%'")->fetchAll(PDO::FETCH_COLUMN);
     $events=[];
     foreach($rows as $raw){
-        $event=json_decode($raw,true,32,JSON_THROW_ON_ERROR)+['pageIds'=>[],'classIds'=>[],'fileIds'=>[],'links'=>[]];
+        $event=json_decode($raw,true,32,JSON_THROW_ON_ERROR)+['pageIds'=>[],'classIds'=>[],'fileIds'=>[],'links'=>[],'recurrence'=>null,'excluded'=>[]];
         if(!$publicOnly||$event['public'])$events[]=$event;
     }
     usort($events,static fn($a,$b)=>strcmp($a['start'],$b['start'])?:strcmp($a['title'],$b['title']));
@@ -181,7 +185,7 @@ function calendar_dispatch(string $action,string $method): never {
         query("INSERT INTO app_settings(name,value) VALUES ('calendar-subscription',?) ".$sql,[$raw,$raw]);
         json_out(['subscription'=>$subscription]);
     }
-    if(!in_array($action,['calendar_save','calendar_delete'],true))fail('Action inconnue.',404);
+    if(!in_array($action,['calendar_save','calendar_delete','calendar_occurrence_save','calendar_occurrence_delete'],true))fail('Action inconnue.',404);
     $old=null;
     if(isset($input['id'])){
         $key=CALENDAR_EVENT_PREFIX.calendar_id($input['id']);
@@ -189,6 +193,25 @@ function calendar_dispatch(string $action,string $method): never {
         if($raw===false)fail('Événement introuvable.',404,'not_found');
         $old=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
         if(($input['revision']??null)!==$old['revision'])fail('Cet événement a changé dans un autre onglet.',409,'conflict');
+    }
+    if(in_array($action,['calendar_occurrence_save','calendar_occurrence_delete'],true)){
+        if(!$old)fail('Série introuvable.',404);
+        $day=calendar_date($input['occurrenceDay']??null,true);
+        if(!calendar_occurrence_exists($old,$day))fail('Occurrence introuvable ou déplacée.',409,'conflict');
+        $pdo=db();$pdo->beginTransaction();
+        try{
+            $series=$old;$series['excluded']=calendar_exclusions([...($old['excluded']??[]),$day],$old);
+            ++$series['revision'];$series['updatedAt']=now();
+            if(query('UPDATE app_settings SET value=? WHERE name=? AND value=?',[encoded($series),$key,$raw])->rowCount()!==1)fail('Cette série a changé dans un autre onglet.',409,'conflict');
+            $event=null;
+            if($action==='calendar_occurrence_save'){
+                $input['recurrence']=null;
+                $event=calendar_event_data($input,$old)+['id'=>uuid(),'revision'=>1,'updatedAt'=>now()];
+                query('INSERT INTO app_settings(name,value) VALUES (?,?)',[CALENDAR_EVENT_PREFIX.$event['id'],encoded($event)]);
+            }
+            $pdo->commit();
+        }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+        json_out(['event'=>$event,'series'=>$series]);
     }
     if($action==='calendar_delete'){
         if(!$old)fail('Événement introuvable.',404);
@@ -219,13 +242,24 @@ function calendar_ical_line(string $line): string {
 function calendar_ical(array $events,string $name,bool $includeClasses=false): string {
     $lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Feuillet//Calendrier//FR','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:'.calendar_ical_text($name)];
     $types=calendar_types();$classes=$includeClasses&&pedagogy_enabled()?array_column(pedagogy_classes(),'label','id'):[];
+    $zones=[];foreach($events as $event)if(!empty($event['recurrence'])&&!$event['allDay']){
+        $id=$event['recurrence']['timeZone'];$year=(int)calendar_local_start($event)->format('Y');$zones[$id]=min($zones[$id]??$year,$year);
+    }
+    foreach($zones as $id=>$year)array_push($lines,...calendar_ical_zone($id,$year));
     foreach($events as $event){
         $dateKey=$event['allDay']?';VALUE=DATE:':':';
         $stamp=static fn($value)=>str_replace(['-',':'],'',$value);
+        $start=$stamp($event['start']);$end=$stamp($event['end']);
+        if(!empty($event['recurrence'])&&!$event['allDay']){
+            $zone=calendar_zone($event['recurrence']['timeZone']);$dateKey=';TZID='.$zone->getName().':';
+            $start=(new DateTimeImmutable($event['start']))->setTimezone($zone)->format('Ymd\THis');
+            $end=(new DateTimeImmutable($event['end']))->setTimezone($zone)->format('Ymd\THis');
+        }
         array_push($lines,'BEGIN:VEVENT','UID:'.$event['id'].'@feuillet.invalid','DTSTAMP:'.$stamp($event['updatedAt']),
             'LAST-MODIFIED:'.$stamp($event['updatedAt']),'SEQUENCE:'.max(0,$event['revision']-1),
-            'DTSTART'.$dateKey.$stamp($event['start']),'DTEND'.$dateKey.$stamp($event['end']),
+            'DTSTART'.$dateKey.$start,'DTEND'.$dateKey.$end,
             'SUMMARY:'.calendar_ical_text($event['title']));
+        if(!empty($event['recurrence']))array_push($lines,...calendar_ical_recurrence($event));
         $description=$event['description'];
         $labels=array_values(array_intersect_key($classes,array_flip($event['classIds']??[])));
         if($labels)$description.=($description!==''?"\n\n":'').'Classes : '.implode(', ',$labels);

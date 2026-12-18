@@ -10,6 +10,7 @@ import {
   type CalendarCatalog,
   type CalendarEvent,
 } from "./calendar-dates";
+import { calendarRepeatLabel } from "./calendar-recurrence";
 import type { FileRecord, Page, Space } from "./types";
 import { calendarPagePath } from "./CalendarResources";
 
@@ -61,6 +62,9 @@ export function CalendarSearch({
             event.location,
             kind.label,
             kind.color,
+            event.recurrence
+              ? `Récurrent ${calendarRepeatLabel(event.recurrence)}`
+              : "",
             ...eventDays(event),
             ...event.links.flatMap((link) => [link.label, link.url]),
             ...associatedPages.map(
@@ -308,6 +312,9 @@ export function CalendarSearch({
                     <small>
                       {dateFormatter.format(localDay(eventDays(event)[0]))} ·{" "}
                       {eventTime(event)} · {kind.label}
+                      {event.recurrence
+                        ? ` · ${calendarRepeatLabel(event.recurrence)}`
+                        : ""}
                       {associatedClasses.length
                         ? ` · ${associatedClasses.map((item) => item.label).join(", ")}`
                         : ""}

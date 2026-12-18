@@ -12,6 +12,14 @@ export type CalendarClass = {
   school_year: number;
 };
 export type CalendarLink = { label: string; url: string };
+export type CalendarRecurrence = {
+  frequency: "daily" | "weekly" | "monthly" | "yearly";
+  interval: number;
+  weekdays: number[];
+  until: string | null;
+  count: number | null;
+  timeZone: string;
+};
 export type CalendarEvent = {
   id: string;
   revision: number;
@@ -27,6 +35,9 @@ export type CalendarEvent = {
   classIds: string[];
   fileIds: string[];
   links: CalendarLink[];
+  recurrence?: CalendarRecurrence | null;
+  excluded?: string[];
+  updatedAt?: string;
 };
 export type EventDraft = Omit<CalendarEvent, "id" | "revision"> & {
   id?: string;

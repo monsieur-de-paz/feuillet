@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 0.62.0 — 2026-12-18
+
+- Vues jour et semaine avec horaires, glisser-déposer des événements dans le calendrier et déplacement individuel des occurrences.
+- Récurrences personnalisables (jour, semaine, mois, année, intervalle, jours de semaine, fin facultative), conservées dans les sauvegardes et le flux iCal.
+- Formulaire d’événement plus compact, détails repliés, indication discrète de dernière modification et navigation aux dimensions stables.
+
 ## 0.61.1 — 2026-12-18
 
 - Calendrier administrateur intégré à Feuillet dans une fenêtre accessible depuis le menu latéral, avec types et couleurs personnalisés, classes du module pédagogique, pages, adresses, liens et fichiers associés.

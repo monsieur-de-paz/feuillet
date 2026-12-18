@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type CSSProperties,
+} from "react";
 import {
   CalendarDays,
   ChevronLeft,
@@ -9,6 +16,9 @@ import {
   Tags,
   Link2,
   Users,
+  Repeat2,
+  CalendarRange,
+  Calendar,
 } from "lucide-react";
 import { api, ApiError, type FileRecord, type Page, type Space } from "./types";
 import {
@@ -19,12 +29,21 @@ import {
   monthGrid,
   eventDays,
   onDay,
+  shiftDay,
   eventTime,
   type CalendarEvent,
   type EventDraft,
   type CalendarCatalog,
   type CalendarType,
 } from "./calendar-dates";
+import { CalendarTimeGrid } from "./CalendarTimeGrid";
+import {
+  calendarInstances,
+  weekDays,
+  moveCalendarEvent,
+  type CalendarInstance,
+  type CalendarDrop,
+} from "./calendar-recurrence";
 import { CalendarDialog } from "./CalendarDialog";
 import { EventForm } from "./CalendarEventEditor";
 import { CalendarSearch } from "./CalendarSearch";
@@ -45,10 +64,14 @@ function EventCard({
   event,
   catalog,
   onClick,
+  onDrag,
+  onDragEnd,
 }: {
-  event: CalendarEvent;
+  event: CalendarInstance;
   catalog: CalendarCatalog;
   onClick: () => void;
+  onDrag: (event: DragEvent) => void;
+  onDragEnd: () => void;
 }) {
   const type = calendarType(catalog.types, event.kind);
   const classes = catalog.classes.filter((item) =>
@@ -62,10 +85,16 @@ function EventCard({
       className="calendar-event-card"
       style={{ "--cal-kind": type.color } as CSSProperties}
       onClick={onClick}
+      draggable
+      onDragStart={onDrag}
+      onDragEnd={onDragEnd}
     >
       <span className="calendar-event-stripe" aria-hidden="true" />
       <span className="calendar-event-text">
-        <span className="calendar-event-type">{type.label}</span>
+        <span className="calendar-event-type">
+          {type.label}
+          {event.recurrence && <Repeat2 size={12} />}
+        </span>
         <strong>{event.title}</strong>
         <small>
           {eventTime(event)}
@@ -99,7 +128,9 @@ export function CalendarWorkspace({
 }) {
   const [month, setMonth] = useState(() => new Date());
   const [selected, setSelected] = useState(todayKey);
-  const [view, setView] = useState<"month" | "agenda">("month");
+  const [view, setView] = useState<"month" | "week" | "day" | "agenda">(
+    "month",
+  );
   const [catalog, setCatalog] = useState<CalendarCatalog>({
     events: [],
     types: [defaultCalendarType],
@@ -114,38 +145,50 @@ export function CalendarWorkspace({
   const [filter, setFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [dialog, setDialog] = useState<
-    | { type: "event"; event?: CalendarEvent; day: string }
+    | {
+        type: "event";
+        event?: CalendarEvent;
+        day: string;
+        minutes?: number;
+        occurrenceDay?: string;
+      }
     | { type: "types" | "search" }
     | null
   >(null);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [lastChanges, setLastChanges] = useState<Record<string, string>>({});
+  const drag = useRef<{ event: CalendarInstance; anchor: string } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [dropDay, setDropDay] = useState<string | null>(null);
   const days = useMemo(() => monthGrid(month), [month]);
-  const filtered = useMemo(
-    () =>
-      events
-        .filter((event) => filter === "all" || event.kind === filter)
-        .sort(
-          (a, b) =>
-            a.start.localeCompare(b.start) ||
-            a.title.localeCompare(b.title, "fr"),
-        ),
-    [events, filter],
-  );
-  const selectedEvents = filtered.filter((event) => onDay(event, selected));
   const monthFirst = dayKey(
     new Date(month.getFullYear(), month.getMonth(), 1, 12),
   );
   const monthLast = dayKey(
     new Date(month.getFullYear(), month.getMonth() + 1, 0, 12),
   );
+  const timelineDays = view === "week" ? weekDays(selected) : [selected];
+  const range =
+    view === "month"
+      ? days
+      : view === "agenda"
+        ? [monthFirst, monthLast]
+        : timelineDays;
+  const instances = useMemo(
+    () => calendarInstances(events, range[0], range[range.length - 1]),
+    [events, range[0], range[range.length - 1]],
+  );
+  const filtered = instances.filter(
+    (event) => filter === "all" || event.kind === filter,
+  );
+  const selectedEvents = filtered.filter((event) => onDay(event, selected));
   const agenda = filtered.filter((event) => {
     const [start, end] = eventDays(event);
     return start <= monthLast && end >= monthFirst;
   });
-  const agendaGroups = new Map<string, CalendarEvent[]>();
+  const agendaGroups = new Map<string, CalendarInstance[]>();
   for (const event of agenda) {
     const first = eventDays(event)[0];
     const day = first < monthFirst ? monthFirst : first;
@@ -199,7 +242,11 @@ export function CalendarWorkspace({
       });
     return () => controller.abort();
   }, []);
-  function moveMonth(amount: number) {
+  function navigate(amount: number) {
+    if (view === "week" || view === "day") {
+      select(shiftDay(selected, amount * (view === "week" ? 7 : 1)));
+      return;
+    }
     const next = new Date(
       month.getFullYear(),
       month.getMonth() + amount,
@@ -213,13 +260,25 @@ export function CalendarWorkspace({
     setSelected(day);
     if (!day.startsWith(monthFirst.slice(0, 7))) setMonth(localDay(day));
   }
-  function open(event: CalendarEvent) {
+  function open(event: CalendarEvent | CalendarInstance) {
     setError("");
-    setDialog({ type: "event", event, day: eventDays(event)[0] });
+    const occurrenceDay =
+      "occurrenceDay" in event ? event.occurrenceDay : undefined;
+    setDialog({
+      type: "event",
+      event,
+      day: eventDays(event)[0],
+      occurrenceDay,
+    });
   }
-  function create(day = selected) {
+  function create(day = selected, minutes?: number) {
     setError("");
-    setDialog({ type: "event", day });
+    setDialog({ type: "event", day, minutes });
+  }
+  function editSeries() {
+    if (dialog?.type !== "event" || !dialog.event) return;
+    const event = events.find((item) => item.id === dialog.event?.id);
+    if (event) setDialog({ type: "event", event, day: eventDays(event)[0] });
   }
   function close() {
     if (!busy && !uploading) {
@@ -231,7 +290,6 @@ export function CalendarWorkspace({
     if (busy) return;
     setBusy(true);
     setError("");
-    setNotice("");
     try {
       await operation();
     } catch (error) {
@@ -245,36 +303,168 @@ export function CalendarWorkspace({
       setBusy(false);
     }
   }
+  function note(day: string, stamp?: string) {
+    setLastChanges((old) => ({
+      ...old,
+      [day]: stamp ?? new Date().toISOString(),
+    }));
+  }
+  function lastModified(day: string) {
+    const stamps = instances
+      .filter((event) => onDay(event, day))
+      .flatMap((event) => (event.updatedAt ? [event.updatedAt] : []));
+    if (lastChanges[day]) stamps.push(lastChanges[day]);
+    const latest = stamps.sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+    return latest ? (
+      <small className="cal-last-modified" role="status">
+        Dernière modif. le{" "}
+        {new Intl.DateTimeFormat("fr-FR", { dateStyle: "short" }).format(
+          new Date(latest),
+        )}{" "}
+        à{" "}
+        {new Intl.DateTimeFormat("fr-FR", { timeStyle: "short" }).format(
+          new Date(latest),
+        )}
+      </small>
+    ) : null;
+  }
+  async function persist(draft: EventDraft, occurrenceDay?: string) {
+    const result = await api<{ event: CalendarEvent; series?: CalendarEvent }>(
+      occurrenceDay ? "calendar_occurrence_save" : "calendar_save",
+      { ...draft, occurrenceDay },
+    );
+    const { event, series } = result;
+    setCatalog((previous) => ({
+      ...previous,
+      events: [
+        ...previous.events.filter(
+          (item) => item.id !== event.id && item.id !== series?.id,
+        ),
+        ...(series ? [series] : []),
+        event,
+      ],
+    }));
+    if (filter !== "all" && filter !== event.kind) setFilter("all");
+    const first = eventDays(event)[0];
+    select(first);
+    note(first, event.updatedAt);
+    setDialog(null);
+  }
   function save(draft: EventDraft) {
-    void action(async () => {
-      const { event } = await api<{ event: CalendarEvent }>(
-        "calendar_save",
+    void action(() =>
+      persist(
         draft,
+        dialog?.type === "event" ? dialog.occurrenceDay : undefined,
+      ),
+    );
+  }
+  function remove(event: CalendarEvent) {
+    void action(async () => {
+      const occurrenceDay =
+        dialog?.type === "event" ? dialog.occurrenceDay : undefined;
+      const result = await api<{ series?: CalendarEvent }>(
+        occurrenceDay ? "calendar_occurrence_delete" : "calendar_delete",
+        { id: event.id, revision: event.revision, occurrenceDay },
       );
       setCatalog((previous) => ({
         ...previous,
         events: [
           ...previous.events.filter((item) => item.id !== event.id),
-          event,
+          ...(result.series ? [result.series] : []),
         ],
       }));
-      if (filter !== "all" && filter !== event.kind) setFilter("all");
-      const first = eventDays(event)[0];
-      select(first);
+      note(eventDays(event)[0], result.series?.updatedAt);
       setDialog(null);
-      setNotice("Événement enregistré.");
     });
   }
-  function remove(event: CalendarEvent) {
+  function beginDrag(e: DragEvent, event: CalendarInstance, anchor: string) {
+    if (busy) {
+      e.preventDefault();
+      return;
+    }
+    drag.current = { event, anchor };
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", event.title);
+    setDragging(true);
+  }
+  function endDrag() {
+    drag.current = null;
+    setDragging(false);
+    setDropDay(null);
+  }
+  function drop(e: DragEvent, target: CalendarDrop) {
+    if (!drag.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const { event, anchor } = drag.current;
+    endDrag();
     void action(async () => {
-      await api("calendar_delete", { id: event.id, revision: event.revision });
-      setCatalog((previous) => ({
-        ...previous,
-        events: previous.events.filter((item) => item.id !== event.id),
-      }));
-      setDialog(null);
-      setNotice("Événement supprimé.");
+      const changes = moveCalendarEvent(event, anchor, target);
+      if (
+        changes.start === event.start &&
+        changes.end === event.end &&
+        changes.allDay === event.allDay
+      )
+        return;
+      await persist(
+        {
+          ...event,
+          ...changes,
+          recurrence: event.occurrenceDay ? null : event.recurrence,
+        },
+        event.occurrenceDay,
+      );
+      note(anchor);
     });
+  }
+  const rangeName =
+    view === "week"
+      ? `${new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" }).format(localDay(timelineDays[0]))} – ${new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" }).format(localDay(timelineDays[6]))}`
+      : view === "day"
+        ? dayName.format(localDay(selected))
+        : monthName.format(month);
+  const periodName =
+    view === "week" ? "Semaine" : view === "day" ? "Jour" : "Mois";
+  function dayPanel() {
+    return (
+      <aside className="calendar-day-panel">
+        <header>
+          <div>
+            <h3>{dayName.format(localDay(selected))}</h3>
+            <span>
+              {selectedEvents.length} événement
+              {selectedEvents.length !== 1 ? "s" : ""}
+            </span>
+          </div>
+          <button
+            className="cal-icon"
+            type="button"
+            aria-label="Ajouter un événement ce jour"
+            onClick={() => create()}
+          >
+            <Plus size={21} />
+          </button>
+        </header>
+        {selectedEvents.length ? (
+          selectedEvents.map((event) => (
+            <EventCard
+              key={event.instanceKey}
+              event={event}
+              catalog={catalog}
+              onClick={() => open(event)}
+              onDrag={(e) => beginDrag(e, event, selected)}
+              onDragEnd={endDrag}
+            />
+          ))
+        ) : (
+          <div className="calendar-empty">
+            <CalendarDays size={24} />
+            <p>Aucun événement ce jour.</p>
+          </div>
+        )}
+        {lastModified(selected)}
+      </aside>
+    );
   }
   return (
     <main className="calendar-workspace">
@@ -305,33 +495,28 @@ export function CalendarWorkspace({
           <Plus size={19} /> Nouvel événement
         </button>
       </header>
-      {notice && (
-        <p className="calendar-notice" role="status">
-          {notice}
-        </p>
-      )}
       {!dialog && error && (
         <p className="calendar-error" role="alert">
           {error}
         </p>
       )}
-      <section className="calendar-board" aria-label="Calendrier mensuel">
+      <section className="calendar-board" aria-label="Calendrier">
         <div className="calendar-toolbar">
           <div className="calendar-month-navigation">
             <button
               className="cal-icon"
               type="button"
-              aria-label="Mois précédent"
-              onClick={() => moveMonth(-1)}
+              aria-label={`${periodName} ${view === "week" ? "précédente" : "précédent"}`}
+              onClick={() => navigate(-1)}
             >
               <ChevronLeft size={20} />
             </button>
-            <h2>{monthName.format(month)}</h2>
+            <h2 title={rangeName}>{rangeName}</h2>
             <button
               className="cal-icon"
               type="button"
-              aria-label="Mois suivant"
-              onClick={() => moveMonth(1)}
+              aria-label={`${periodName} ${view === "week" ? "suivante" : "suivant"}`}
+              onClick={() => navigate(1)}
             >
               <ChevronRight size={20} />
             </button>
@@ -370,6 +555,20 @@ export function CalendarWorkspace({
               </button>
               <button
                 type="button"
+                aria-pressed={view === "week"}
+                onClick={() => setView("week")}
+              >
+                <CalendarRange size={17} /> Semaine
+              </button>
+              <button
+                type="button"
+                aria-pressed={view === "day"}
+                onClick={() => setView("day")}
+              >
+                <Calendar size={17} /> Jour
+              </button>
+              <button
+                type="button"
                 aria-pressed={view === "agenda"}
                 onClick={() => setView("agenda")}
               >
@@ -399,6 +598,20 @@ export function CalendarWorkspace({
                       key={day}
                       data-other-month={!day.startsWith(monthFirst.slice(0, 7))}
                       data-selected={day === selected}
+                      data-drop={dropDay === day}
+                      data-day={day}
+                      onDragOver={(e) => {
+                        if (drag.current) {
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = "move";
+                          setDropDay(day);
+                        }
+                      }}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node))
+                          setDropDay(null);
+                      }}
+                      onDrop={(e) => drop(e, { day })}
                       onClick={() => select(day)}
                     >
                       <button
@@ -424,7 +637,10 @@ export function CalendarWorkspace({
                         {items.slice(0, 3).map((event) => (
                           <button
                             type="button"
-                            key={event.id}
+                            key={event.instanceKey}
+                            draggable
+                            onDragStart={(e) => beginDrag(e, event, day)}
+                            onDragEnd={endDrag}
                             style={
                               {
                                 "--cal-kind": calendarType(types, event.kind)
@@ -440,6 +656,7 @@ export function CalendarWorkspace({
                           >
                             <i aria-hidden="true" />
                             <span>{event.title}</span>
+                            {event.recurrence && <Repeat2 size={12} />}
                           </button>
                         ))}
                         {items.length > 3 && (
@@ -460,42 +677,24 @@ export function CalendarWorkspace({
                 })}
               </div>
             </div>
-            <aside className="calendar-day-panel">
-              <header>
-                <div>
-                  <h3>{dayName.format(localDay(selected))}</h3>
-                  <span>
-                    {selectedEvents.length} événement
-                    {selectedEvents.length !== 1 ? "s" : ""}
-                  </span>
-                </div>
-                {
-                  <button
-                    className="cal-icon"
-                    type="button"
-                    aria-label="Ajouter un événement ce jour"
-                    onClick={() => create()}
-                  >
-                    <Plus size={21} />
-                  </button>
-                }
-              </header>
-              {selectedEvents.length ? (
-                selectedEvents.map((event) => (
-                  <EventCard
-                    key={event.id}
-                    event={event}
-                    catalog={catalog}
-                    onClick={() => open(event)}
-                  />
-                ))
-              ) : (
-                <div className="calendar-empty">
-                  <CalendarDays size={24} />
-                  <p>Aucun événement ce jour.</p>
-                </div>
-              )}
-            </aside>
+            {dayPanel()}
+          </div>
+        ) : view === "week" || view === "day" ? (
+          <div className="calendar-main cal-timeline-main">
+            <CalendarTimeGrid
+              days={timelineDays}
+              selected={selected}
+              events={filtered}
+              types={types}
+              dragging={dragging}
+              onSelect={select}
+              onCreate={create}
+              onOpen={open}
+              onDrag={beginDrag}
+              onDragEnd={endDrag}
+              onDrop={drop}
+            />
+            {dayPanel()}
           </div>
         ) : (
           <div className="calendar-agenda">
@@ -503,18 +702,36 @@ export function CalendarWorkspace({
               [...agendaGroups]
                 .sort(([a], [b]) => a.localeCompare(b))
                 .map(([day, items]) => (
-                  <section key={day}>
+                  <section
+                    key={day}
+                    data-day={day}
+                    data-drop={dropDay === day}
+                    onDragOver={(e) => {
+                      if (drag.current) {
+                        e.preventDefault();
+                        setDropDay(day);
+                      }
+                    }}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node))
+                        setDropDay(null);
+                    }}
+                    onDrop={(e) => drop(e, { day })}
+                  >
                     <h3>{dayName.format(localDay(day))}</h3>
                     <div>
                       {items.map((event) => (
                         <EventCard
-                          key={event.id}
+                          key={event.instanceKey}
                           event={event}
                           catalog={catalog}
                           onClick={() => open(event)}
+                          onDrag={(e) => beginDrag(e, event, day)}
+                          onDragEnd={endDrag}
                         />
                       ))}
                     </div>
+                    {lastModified(day)}
                   </section>
                 ))
             ) : (
@@ -533,9 +750,16 @@ export function CalendarWorkspace({
           onClose={close}
         >
           <EventForm
-            key={dialog.event?.id ?? dialog.day}
+            key={
+              (dialog.event?.id ?? dialog.day) +
+              ":" +
+              (dialog.occurrenceDay ?? "series")
+            }
             event={dialog.event}
             day={dialog.day}
+            minutes={dialog.minutes}
+            occurrence={!!dialog.occurrenceDay}
+            onEditSeries={editSeries}
             catalog={catalog}
             pages={pages}
             spaces={spaces}

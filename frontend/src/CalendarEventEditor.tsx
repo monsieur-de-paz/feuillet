@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Check, Plus, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, Plus, Repeat2, Trash2, X } from "lucide-react";
 import {
   CalendarFiles,
   CalendarLinks,
   CalendarPages,
 } from "./CalendarResources";
+import { CalendarRecurrenceEditor } from "./CalendarRecurrenceEditor";
 import { CalendarTypeEditor, type SaveCalendarType } from "./CalendarTypes";
 import {
   calendarType,
@@ -14,6 +15,7 @@ import {
   dateTimeLocal,
   localTime,
   type CalendarEvent,
+  type CalendarRecurrence,
   type EventDraft,
   type CalendarCatalog,
 } from "./calendar-dates";
@@ -21,6 +23,9 @@ import type { FileRecord, Page, Space } from "./types";
 export function EventForm({
   event,
   day,
+  minutes,
+  occurrence,
+  onEditSeries,
   catalog,
   pages,
   spaces,
@@ -37,6 +42,9 @@ export function EventForm({
 }: {
   event?: CalendarEvent;
   day: string;
+  minutes?: number;
+  occurrence?: boolean;
+  onEditSeries?: () => void;
   catalog: CalendarCatalog;
   pages: Page[];
   spaces: Space[];
@@ -53,7 +61,7 @@ export function EventForm({
 }) {
   const [title, setTitle] = useState(event?.title ?? "");
   const [kind, setKind] = useState<string>(event?.kind ?? "event");
-  const [allDay, setAllDay] = useState(event?.allDay ?? true);
+  const [allDay, setAllDay] = useState(event?.allDay ?? minutes === undefined);
   const [startDate, setStartDate] = useState(
     event ? (event.allDay ? event.start : dayKey(new Date(event.start))) : day,
   );
@@ -62,13 +70,21 @@ export function EventForm({
       ? event.allDay
         ? shiftDay(event.end, -1)
         : dayKey(new Date(event.end))
-      : day,
+      : minutes !== undefined && minutes >= 1380
+        ? shiftDay(day, 1)
+        : day,
   );
+  const timeAt = (value: number) =>
+    `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
   const [startTime, setStartTime] = useState(
-    event && !event.allDay ? localTime(new Date(event.start)) : "09:00",
+    event && !event.allDay
+      ? localTime(new Date(event.start))
+      : timeAt(minutes ?? 540),
   );
   const [endTime, setEndTime] = useState(
-    event && !event.allDay ? localTime(new Date(event.end)) : "10:00",
+    event && !event.allDay
+      ? localTime(new Date(event.end))
+      : timeAt(((minutes ?? 540) + 60) % 1440),
   );
   const [place, setPlace] = useState(event?.location ?? "");
   const [description, setDescription] = useState(event?.description ?? "");
@@ -80,10 +96,17 @@ export function EventForm({
   const [fileIds, setFileIds] = useState(event?.fileIds ?? []);
   const [links, setLinks] = useState(event?.links ?? []);
   const [newType, setNewType] = useState(false);
+  const [recurrence, setRecurrence] = useState<CalendarRecurrence | null>(
+    occurrence ? null : (event?.recurrence ?? null),
+  );
   const eventType = calendarType(catalog.types, kind);
   return (
     <form
       className="calendar-form"
+      onInvalid={(event) => {
+        const details = (event.target as HTMLElement).closest("details");
+        if (details) details.open = true;
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         if (busy) return;
@@ -112,12 +135,23 @@ export function EventForm({
             classIds,
             fileIds,
             links,
+            recurrence,
           });
         } catch (error) {
           setInvalid((error as Error).message);
         }
       }}
     >
+      {occurrence && (
+        <div className="cal-series-scope">
+          <span>
+            <Repeat2 size={16} /> Cette occurrence
+          </span>
+          <button type="button" onClick={onEditSeries}>
+            Modifier toute la série
+          </button>
+        </div>
+      )}
       <label>
         Titre
         <input
@@ -272,15 +306,13 @@ export function EventForm({
           </label>
         </div>
       )}
-      <label>
-        Adresse ou lieu
-        <input
-          value={place}
-          maxLength={240}
-          placeholder="Ex. Salle 12, 4 rue des Écoles"
-          onChange={(e) => setPlace(e.target.value)}
+      {!occurrence && (
+        <CalendarRecurrenceEditor
+          value={recurrence}
+          start={startDate}
+          onChange={setRecurrence}
         />
-      </label>
+      )}
       <label>
         Description
         <textarea
@@ -290,36 +322,59 @@ export function EventForm({
           onChange={(e) => setDescription(e.target.value)}
         />
       </label>
-      <div className="cal-event-resources">
-        <CalendarPages
-          pages={pages}
-          spaces={spaces}
-          ids={pageIds}
-          onChange={setPageIds}
-        />
-        <CalendarLinks links={links} onChange={setLinks} />
-        <CalendarFiles
-          files={files}
-          libraryStatus={libraryStatus}
-          ids={fileIds}
-          onChange={setFileIds}
-          onUpload={onUpload}
-          onBusy={onUploading}
-        />
-      </div>
-      <label className="calendar-publish">
-        <input
-          type="checkbox"
-          checked={published}
-          onChange={(e) => setPublished(e.target.checked)}
-        />
-        <span>
-          <strong>Inclure dans le flux iCal limité</strong>
-          <small>
-            Utilisé si l’abonnement iCal est limité aux événements sélectionnés.
-          </small>
-        </span>
-      </label>
+      <details className="cal-event-details">
+        <summary>
+          <ChevronDown size={18} />
+          <span>Adresse et options supplémentaires</span>
+          {(place ||
+            pageIds.length ||
+            fileIds.length ||
+            links.length ||
+            published) && <small>Renseignées</small>}
+        </summary>
+        <div className="cal-event-details-body">
+          <label>
+            Adresse ou lieu
+            <input
+              value={place}
+              maxLength={240}
+              placeholder="Ex. Salle 12, 4 rue des Écoles"
+              onChange={(e) => setPlace(e.target.value)}
+            />
+          </label>
+          <div className="cal-event-resources">
+            <CalendarPages
+              pages={pages}
+              spaces={spaces}
+              ids={pageIds}
+              onChange={setPageIds}
+            />
+            <CalendarLinks links={links} onChange={setLinks} />
+            <CalendarFiles
+              files={files}
+              libraryStatus={libraryStatus}
+              ids={fileIds}
+              onChange={setFileIds}
+              onUpload={onUpload}
+              onBusy={onUploading}
+            />
+          </div>
+          <label className="calendar-publish">
+            <input
+              type="checkbox"
+              checked={published}
+              onChange={(e) => setPublished(e.target.checked)}
+            />
+            <span>
+              <strong>Inclure dans le flux iCal limité</strong>
+              <small>
+                Utilisé si l’abonnement iCal est limité aux événements
+                sélectionnés.
+              </small>
+            </span>
+          </label>
+        </div>
+      </details>
       {(error || invalid) && (
         <p role="alert" className="calendar-error">
           {invalid || error}

@@ -43,3 +43,17 @@ assert.deepEqual(eventDays(timed), ["2027-01-20", "2027-01-20"]);
 console.log(
   "Calendar: Monday-first month grid, leap dates, DST, local time and exclusive end dates passed.",
 );
+
+import { calendarInstances, moveCalendarEvent, weekDays } from "../../frontend/src/calendar-recurrence";
+const weekly: CalendarEvent={...timed,start:"2027-03-19T08:00:00Z",end:"2027-03-19T09:00:00Z", recurrence:{frequency:"weekly",interval:1,weekdays:[5],count:4,until:null,timeZone:"Europe/Paris"}};
+const march=calendarInstances([weekly],"2027-03-19","2027-04-30");
+assert.deepEqual(march.map(item=>item.start),["2027-03-19T08:00:00Z","2027-03-26T08:00:00Z","2027-04-02T07:00:00Z","2027-04-09T07:00:00Z"]);
+assert.equal(calendarInstances([{...weekly,excluded:["2027-03-26"]}],"2027-03-19","2027-04-30").length,3);
+const monthly:CalendarEvent={...allDay,start:"2027-01-31",end:"2027-02-01",recurrence:{frequency:"monthly",interval:1,weekdays:[],until:null,count:3,timeZone:"Europe/Paris"}};
+assert.deepEqual(calendarInstances([monthly],"2027-01-01","2027-06-30").map(item=>item.start),["2027-01-31","2027-03-31","2027-05-31"]);
+const everyOther:CalendarEvent={...allDay,recurrence:{frequency:"weekly",interval:2,weekdays:[2,4],until:"2027-02-28",count:null,timeZone:"Europe/Paris"}};
+assert.deepEqual(calendarInstances([everyOther],"2027-02-01","2027-02-28").map(item=>item.start),["2027-02-02","2027-02-04","2027-02-16","2027-02-18"]);
+assert.deepEqual(weekDays("2027-01-19"),["2027-01-18","2027-01-19","2027-01-20","2027-01-21","2027-01-22","2027-01-23","2027-01-24"]);
+assert.deepEqual(moveCalendarEvent(allDay,"2027-01-20",{day:"2027-01-25"}),{start:"2027-01-24",end:"2027-01-26",allDay:true});
+assert.deepEqual(moveCalendarEvent(weekly,"2027-03-19",{day:"2027-03-30",minutes:600}),{start:"2027-03-30T08:00:00Z",end:"2027-03-30T09:00:00Z",allDay:false});
+console.log("Calendar recurrence: local DST, skipped dates, custom weekdays/intervals, exceptions, week and drag duration passed.");

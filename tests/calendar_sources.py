@@ -72,6 +72,32 @@ class CalendarSources(unittest.TestCase):
         self.expect(self.admin.api('calendar_delete',changed))
         self.assertNotIn(saved['id'],[e['id'] for e in self.expect(self.admin.api('calendar_list'))['events']])
 
+    def test_calendar_recurrence_occurrences_and_ical(self):
+        draft={'title':'Cours récurrent','kind':'lesson','allDay':False,'start':'2027-03-19T08:00:00Z','end':'2027-03-19T09:00:00Z','public':True,
+               'recurrence':{'frequency':'weekly','interval':1,'weekdays':[5],'until':None,'count':4,'timeZone':'Europe/Paris'}}
+        self.expect(self.admin.api('calendar_save',{**draft,'recurrence':{**draft['recurrence'],'interval':0}}),400)
+        series=self.expect(self.admin.api('calendar_save',draft),201)['event']
+        self.assertEqual(series['recurrence'],draft['recurrence'])
+        self.expect(self.guest.api('calendar_occurrence_delete',{'id':series['id'],'revision':1,'occurrenceDay':'2027-03-26'}),401)
+        self.expect(self.admin.api('calendar_occurrence_delete',{'id':series['id'],'revision':1,'occurrenceDay':'2027-03-27'}),409)
+        moved=self.expect(self.admin.api('calendar_occurrence_save',{**series,'occurrenceDay':'2027-03-26','start':'2027-03-27T13:00:00Z','end':'2027-03-27T14:00:00Z'}))
+        self.assertEqual(moved['series']['excluded'],['2027-03-26'])
+        self.assertIsNone(moved['event']['recurrence'])
+        self.assertNotEqual(moved['event']['id'],series['id'])
+        self.expect(self.admin.api('calendar_occurrence_delete',{'id':series['id'],'revision':1,'occurrenceDay':'2027-04-02'}),409)
+        latest=self.expect(self.admin.api('calendar_occurrence_delete',{'id':series['id'],'revision':2,'occurrenceDay':'2027-04-02'}))['series']
+        self.assertEqual(latest['excluded'],['2027-03-26','2027-04-02'])
+        feed=self.expect(self.admin.request('calendar-ical.php?download=1'))
+        for entry in ['TZID:Europe/Paris','DTSTART;TZID=Europe/Paris:20270319T090000','RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=FR;WKST=MO;COUNT=4','EXDATE;TZID=Europe/Paris:20270326T090000','DTSTART:20270327T130000Z']:
+            self.assertIn(entry.encode(),feed)
+        archive=self.expect(self.admin.api('export'))
+        self.expect(self.admin.upload('import','backup-calendar-series.zip',archive,'application/zip'))
+        records=self.expect(self.admin.api('calendar_list'))['events']
+        copy=next(item for item in records if item['title']==latest['title'] and item.get('recurrence') and item['id']!=latest['id'])
+        self.assertEqual(copy['recurrence'],latest['recurrence'])
+        self.assertEqual(copy['excluded'],latest['excluded'])
+        self.assertFalse(copy['public'])
+
     def test_calendar_custom_types_classes_and_resources(self):
         kind=self.expect(self.admin.api('calendar_type_save',{'label':'Sortie pédagogique','color':'#A855F7'}),201)['type']
         self.assertEqual(kind['color'],'#a855f7')

@@ -33,6 +33,9 @@ class LegacyUpdate(unittest.TestCase):
    except (OSError,urllib.error.URLError):time.sleep(.05)
   else:self.fail('Legacy test server did not restart')
   self.assertEqual(session['version'],old_version)
+  calendar_event=None
+  if (self.install/'app/calendar.php').exists():
+   calendar_event=self.ok(self.admin.api('calendar_save',{'title':'Évaluation à conserver pendant la mise à jour','kind':'assessment','allDay':True,'start':'2027-01-19','end':'2027-01-20','description':'Événement existant','public':False}),201)['event']
   current=json.loads((h.ROOT/'update-manifest.json').read_text())['version']
   if h.ARGS.network:
    state=self.ok(self.admin.api('update_check',{'force':True}));self.assertIsNone(state['check_error']);self.assertEqual(state['release']['version'],current)
@@ -47,6 +50,9 @@ class LegacyUpdate(unittest.TestCase):
   with zipfile.ZipFile(folder/'code.zip') as z:self.assertEqual(z.read('README.md'),changed);self.assertNotIn('docs/NOUVEAUTES-0.8.md',z.namelist());self.assertEqual(z.read('app/updates.php'),(h.ROOT/'app/updates.php').read_bytes())
   self.ok(self.admin.request('update-health.php',{'id':id},{'X-CSRF-Token':self.admin.csrf}));self.assertEqual(self.admin.session()['version'],current);self.assertEqual((self.install/'config.php').read_bytes(),config)
   loaded=self.ok(self.admin.api('page',query='&id='+page['id']))['page'];self.assertEqual(loaded['title'],page['title']);self.assertEqual(loaded['visibility'],'private');self.assertEqual(self.ok(self.admin.request('media.php?id='+media['id'])),b'Keep private media')
+  if calendar_event:
+   restored=next(event for event in self.ok(self.admin.api('calendar_list'))['events'] if event['id']==calendar_event['id'])
+   for key,value in calendar_event.items():self.assertEqual(restored[key],value,key)
   installed=json.loads((self.install/'update-manifest.json').read_text())
   for relative,digest in installed['files'].items():self.assertEqual(hashlib.sha256((self.install/relative).read_bytes()).hexdigest(),digest,relative)
   self.assertEqual(json.loads((folder/'job.json').read_text())['phase'],'complete');self.assertFalse((self.install/'storage/update-journal.json').exists())
