@@ -167,6 +167,7 @@ function Modal({
   closeDisabled = false,
   settings = false,
   calendar = false,
+  signIn = false,
 }: {
   title: string;
   children: ReactNode;
@@ -175,6 +176,7 @@ function Modal({
   closeDisabled?: boolean;
   settings?: boolean;
   calendar?: boolean;
+  signIn?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
@@ -236,7 +238,7 @@ function Modal({
       }
     };
     document.addEventListener("keydown", handle);
-    const initial = settings && !matchMedia("(max-width: 720px)").matches
+    const initial = signIn ? 'input[name="username"]' : settings && !matchMedia("(max-width: 720px)").matches
       ? 'input[type="search"]' : "input,button";
     ref.current?.querySelector<HTMLElement>(initial)?.focus();
     document.body.classList.add("modal-open");
@@ -254,7 +256,7 @@ function Modal({
       }}
     >
       <div
-        className={`modal ${wide ? "wide" : ""} ${settings ? "settings-modal" : ""} ${calendar ? "calendar-modal" : ""}`}
+        className={`modal ${wide ? "wide" : ""} ${settings ? "settings-modal" : ""} ${calendar ? "calendar-modal" : ""} ${signIn ? "login-modal" : ""}`}
         ref={ref}
         role="dialog"
         aria-modal="true"
@@ -263,6 +265,7 @@ function Modal({
       >
         <div className={settings ? "settings-modal-header" : "modal-heading"}>
           {settings && <span className="settings-brand"><FeuilletLogo size={29} /></span>}
+          {signIn && <FeuilletLogo size={32} />}
           <h2 id={headingId}>{title}</h2>
           <button
             className="icon-button"
@@ -3629,18 +3632,20 @@ export default function App() {
         </form>
       </Modal>}
       {modal === "login" && (
-        <Modal title="Connexion" closeDisabled={busy} onClose={() => setModal(null)}>
-          <form className="modal-form" onSubmit={login}>
+        <Modal signIn title="Connexion" closeDisabled={busy} onClose={() => setModal(null)}>
+          <form className="modal-form login-form" onSubmit={login}>
             <LoginFields />
             {modalError && (
               <p role="alert" className="form-error">
                 {modalError}
               </p>
             )}
-            <button className="primary-button" disabled={busy}>
-              {busy ? <Spinner /> : <LogIn size={17} />} Se connecter
-            </button>
-            <KeyLogin busy={busy} onClick={()=>void login()} />
+            <div className="login-actions">
+              <button type="submit" className="primary-button" disabled={busy}>
+                {busy ? <Spinner /> : <LogIn size={17} />} Se connecter
+              </button>
+              <KeyLogin busy={busy} onClick={() => void login()} />
+            </div>
           </form>
         </Modal>
       )}

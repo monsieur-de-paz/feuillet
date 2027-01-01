@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 0.63.1 — 2027-01-01
+
+- Fenêtre de connexion harmonisée sur ordinateur et mobile. Les deux modes de connexion sont séparés et alignés, les champs plus lisibles et le mot de passe peut être affiché temporairement.
+
 ## 0.63.0 — 2027-01-01
 
 - Connexion du propriétaire avec identifiant personnalisable et mot de passe. L’identifiant par défaut est `admin` s’il est disponible. La connexion avec le mot de passe seul reste possible.

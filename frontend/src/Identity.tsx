@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
-import { Fingerprint, KeyRound, Pencil, Trash2, UserRound } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  Fingerprint,
+  KeyRound,
+  Pencil,
+  Trash2,
+  UserRound,
+} from "lucide-react";
 import { api } from "./types";
 import "./identity.css";
 
@@ -103,10 +111,11 @@ export function KeyLogin({
 }
 
 export function LoginFields() {
+  const [visible, setVisible] = useState(false);
   return (
     <>
-      <label>
-        Identifiant
+      <label className="login-field">
+        <span>Identifiant</span>
         <input
           name="username"
           type="text"
@@ -117,15 +126,27 @@ export function LoginFields() {
           maxLength={48}
         />
       </label>
-      <label>
-        Mot de passe
-        <input
-          name="password"
-          type="password"
-          required
-          autoComplete="current-password"
-        />
-      </label>
+      <div className="login-field">
+        <label htmlFor="login-password">Mot de passe</label>
+        <div className="login-password">
+          <input
+            id="login-password"
+            name="password"
+            type={visible ? "text" : "password"}
+            required
+            autoComplete="current-password"
+          />
+          <button
+            type="button"
+            aria-label={
+              visible ? "Masquer le mot de passe" : "Afficher le mot de passe"
+            }
+            onClick={() => setVisible(!visible)}
+          >
+            {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+          </button>
+        </div>
+      </div>
     </>
   );
 }
