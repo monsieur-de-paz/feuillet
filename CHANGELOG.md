@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 0.63.4 — 2027-01-01
+
+- La demande automatique de clé d’accès est réservée au navigateur ayant déjà réussi une connexion avec cette clé. Après la mise à jour, utilise une première fois le bouton de connexion par clé sur ton appareil.
+
 ## 0.63.3 — 2027-01-01
 
 - Sans lien de partage ni accueil public publié, Feuillet ouvre directement la connexion pour les visiteurs déconnectés, y compris au lancement de l’application installée.

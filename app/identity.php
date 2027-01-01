@@ -68,15 +68,17 @@ function identity_dispatch(string $action, string $method): never {
             $options = $web->getCreateArgs(hex2bin($handle),owner_login(),'Feuillet · '.owner_login(),90,true,true,null,array_map('base64_decode',$ids));
             unset($options->publicKey->extensions);
         } else {
-            if (($input['automatic'] ?? false) === true &&
-                !query('SELECT 1 FROM owner_passkeys WHERE owner_handle=? AND origin=? LIMIT 1',[$handle,$origin])->fetchColumn()) {
-                json_out(['available'=>false]);
+            if (($input['automatic'] ?? false) === true) {
+                if (empty($input['id'])) json_out(['available'=>false]);
+                $remembered = hash('sha256',identity_binary($input['id'],2048));
+                if (!query('SELECT 1 FROM owner_passkeys WHERE credential_hash=? AND owner_handle=? AND origin=?',
+                    [$remembered,$handle,$origin])->fetchColumn()) json_out(['available'=>false]);
             }
             // Discoverable credentials. Never expose the owner's login or list of keys.
             $options = $web->getGetArgs(timeout:90,requireUserVerification:true);
         }
         $_SESSION['identity_challenge'] = ['register'=>$register,'expires'=>time()+120,'origin'=>$origin,
-            'handle'=>$handle,'value'=>$web->getChallenge()->getBinaryString()];
+            'remembered'=>$remembered??null,'handle'=>$handle,'value'=>$web->getChallenge()->getBinaryString()];
         json_out(['publicKey'=>$options->publicKey]);
     }
 
@@ -108,7 +110,12 @@ function identity_dispatch(string $action, string $method): never {
     }
 
     $key = query('SELECT * FROM owner_passkeys WHERE credential_hash=? AND owner_handle=? AND origin=?',[$hash,$handle,$origin])->fetch();
-    if (!$key || !hash_equals(hex2bin($handle),identity_binary($input['userHandle']??null))) fail('Clé inconnue ou révoquée.',401);
+    // With allowCredentials the authenticator may omit userHandle. The challenge
+    // must then be bound to the exact credential already checked for this owner.
+    $expected = $pending['remembered'] ?? null;
+    if (!$key || ($expected !== null && !hash_equals($expected,$hash)) ||
+        (($expected === null || isset($input['userHandle'])) &&
+         !hash_equals(hex2bin($handle),identity_binary($input['userHandle']??null)))) fail('Clé inconnue ou révoquée.',401);
     $authData = identity_binary($input['authenticatorData']??null,16384);
     $signature = identity_binary($input['signature']??null);
     try {

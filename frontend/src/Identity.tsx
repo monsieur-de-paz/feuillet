@@ -43,22 +43,35 @@ function encode(buffer: ArrayBuffer) {
     .replace(/=+$/, "");
 }
 
+// Only remember the public credential ID, scoped to this Feuillet installation.
+const keyHint = "feuillet.passkey:" + new URL(".", location.href).pathname;
+function rememberedKey() {
+  try { return localStorage.getItem(keyHint); }
+  catch { return null; }
+}
+
 export async function authenticateWithKey(registration?: {
   password: string;
   label: string;
 }, automatic?: AbortSignal) {
+  const remembered = automatic && rememberedKey();
+  if (automatic && !remembered) return null;
   const action = registration ? "identity_register" : "identity_sign";
   const options = await api(
     action + "_options",
-    registration ? { password: registration.password } : automatic ? { automatic: true } : {},
+    registration ? { password: registration.password } : automatic ? { automatic: true, id: remembered } : {},
     {}, automatic,
   ).catch(error => {
     if (automatic) return null;
     throw error;
   });
+  if (automatic && options?.available === false && rememberedKey() === remembered) {
+    try { localStorage.removeItem(keyHint); } catch { /* Storage is optional. */ }
+  }
   if (automatic && (!options?.publicKey || automatic.aborted || !document.hasFocus())) return null;
   const { publicKey } = options;
   publicKey.challenge = bytes(publicKey.challenge);
+  if (remembered) publicKey.allowCredentials = [{ type: "public-key", id: bytes(remembered) }];
   if (registration) {
     publicKey.user.id = bytes(publicKey.user.id);
     for (const item of publicKey.excludeCredentials) item.id = bytes(item.id);
@@ -93,12 +106,14 @@ export async function authenticateWithKey(registration?: {
     });
   }
   const assertion = response as AuthenticatorAssertionResponse;
-  return api(action, {
+  const result = await api(action, {
     ...common,
     authenticatorData: encode(assertion.authenticatorData),
     signature: encode(assertion.signature),
     userHandle: assertion.userHandle && encode(assertion.userHandle),
   });
+  try { localStorage.setItem(keyHint, common.id); } catch { /* Manual login still works. */ }
+  return result;
 }
 
 export function KeyLogin({
@@ -173,7 +188,7 @@ export function LoginPage({ busy, error, login, back, automatic }: {
   const [prompting, setPrompting] = useState(false);
   const startLogin = useRef(login);
   useEffect(() => {
-    if (!supported || !automatic) return;
+    if (!supported || !automatic || !rememberedKey()) return;
     const controller = new AbortController();
     request.current = controller;
     function start() {
