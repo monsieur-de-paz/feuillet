@@ -162,13 +162,13 @@ export function WheelWorkspace() {
       setBusy(false);
     }
   }
-  function login(event?: FormEvent<HTMLFormElement>) {
+  function login(event?: FormEvent<HTMLFormElement>, remember = false) {
     event?.preventDefault();
     const form = event && new FormData(event.currentTarget);
     void perform(async () => {
       const current = await api("session");
       setCsrf(current.csrf);
-      const session = form ? await api("login", { login: form.get("username"), password: form.get("password") }) : await authenticateWithKey();
+      const session = form ? await api("login", { login: form.get("username"), password: form.get("password") }) : await authenticateWithKey(undefined, undefined, remember);
       if(session.scoped_account){ location.assign("acces.php"); return; }
       setCsrf(session.csrf);
       setAuthenticated(true);
@@ -263,7 +263,7 @@ export function WheelWorkspace() {
                 <button className="wheel-primary" disabled={busy}>
                   Ouvrir mes roues
                 </button>
-                <KeyLogin busy={busy} onClick={()=>void login()} />
+                <KeyLogin busy={busy} onClick={remember=>void login(undefined, remember)} />
               </form>
             )}
             {authenticated === null && !error && (

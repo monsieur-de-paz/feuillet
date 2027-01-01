@@ -1337,11 +1337,11 @@ export default function App() {
     appearanceRef.current = { ...defaultAppearance, ...settings.appearance };
     setAppearance(appearanceRef.current);
   }
-  async function login(e?: React.FormEvent<HTMLFormElement>, automatic?: AbortSignal) {
+  async function login(e?: React.FormEvent<HTMLFormElement>, automatic?: AbortSignal, remember = false) {
     e?.preventDefault();
     const form = e && new FormData(e.currentTarget);
     await perform(async () => {
-      const result = form ? await api("login", { login: form.get("username"), password: form.get("password") }) : await authenticateWithKey(undefined, automatic);
+      const result = form ? await api("login", { login: form.get("username"), password: form.get("password") }) : await authenticateWithKey(undefined, automatic, remember);
       if (!result) return;
       if (result.scoped_account) {
         location.assign("acces.php");

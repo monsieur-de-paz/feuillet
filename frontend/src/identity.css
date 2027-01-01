@@ -209,3 +209,28 @@ body:has(.login-page) .feedback-fab { display: none; }
   .login-page { padding-bottom: 28px; }
   .login-page .login-form { gap: 12px; }
 }
+.key-login-group {
+  display: grid;
+  width: 100%;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+:is(.login-page, .wheel-login) form .key-remember {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+}
+:is(.login-page, .wheel-login) form .key-remember input[type=checkbox] {
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}

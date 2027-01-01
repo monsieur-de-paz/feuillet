@@ -53,7 +53,7 @@ function rememberedKey() {
 export async function authenticateWithKey(registration?: {
   password: string;
   label: string;
-}, automatic?: AbortSignal) {
+}, automatic?: AbortSignal, remember = false) {
   const remembered = automatic && rememberedKey();
   if (automatic && !remembered) return null;
   const action = registration ? "identity_register" : "identity_sign";
@@ -112,7 +112,9 @@ export async function authenticateWithKey(registration?: {
     signature: encode(assertion.signature),
     userHandle: assertion.userHandle && encode(assertion.userHandle),
   });
-  try { localStorage.setItem(keyHint, common.id); } catch { /* Manual login still works. */ }
+  if (remember && !automatic) {
+    try { localStorage.setItem(keyHint, common.id); } catch { /* Manual login still works. */ }
+  }
   return result;
 }
 
@@ -121,18 +123,32 @@ export function KeyLogin({
   onClick,
 }: {
   busy: boolean;
-  onClick: () => void;
+  onClick: (remember: boolean) => void;
 }) {
+  const [choice, setRemember] = useState<boolean>();
+  const remember = choice ?? !!rememberedKey();
   if (!supported) return null;
   return (
-    <button
-      type="button"
-      className="small-button key-login"
-      disabled={busy}
-      onClick={onClick}
-    >
-      <Fingerprint size={19} /> Utiliser une clé d’accès
-    </button>
+    <div className="key-login-group">
+      <label className="key-remember">
+        <input type="checkbox" checked={remember} disabled={busy} onChange={event => {
+          const checked = event.currentTarget.checked;
+          setRemember(checked);
+          if (!checked) {
+            try { localStorage.removeItem(keyHint); } catch { /* Storage unavailable. */ }
+          }
+        }} />
+        Se souvenir de cet appareil
+      </label>
+      <button
+        type="button"
+        className="small-button key-login"
+        disabled={busy}
+        onClick={() => onClick(remember)}
+      >
+        <Fingerprint size={19} /> Utiliser une clé d’accès
+      </button>
+    </div>
   );
 }
 
@@ -180,7 +196,7 @@ export function LoginFields() {
 export function LoginPage({ busy, error, login, back, automatic }: {
   busy: boolean;
   error: string;
-  login: (event?: React.FormEvent<HTMLFormElement>, signal?: AbortSignal) => Promise<void>;
+  login: (event?: React.FormEvent<HTMLFormElement>, signal?: AbortSignal, remember?: boolean) => Promise<void>;
   back?: () => void;
   automatic: boolean;
 }) {
@@ -235,7 +251,7 @@ export function LoginPage({ busy, error, login, back, automatic }: {
           <button type="submit" className="primary-button" disabled={busy}>
             {busy && !prompting ? "Connexion…" : "Se connecter"} <ArrowRight size={17} />
           </button>
-          <KeyLogin busy={busy} onClick={() => { cancel(); void login(); }} />
+          <KeyLogin busy={busy} onClick={remember => { cancel(); void login(undefined, undefined, remember); }} />
         </div>
       </form>
     </main>

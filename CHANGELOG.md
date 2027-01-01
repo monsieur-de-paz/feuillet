@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 0.63.5 — 2027-01-01
+
+- Connexion par clé d’accès · « Se souvenir de cet appareil » est décoché par défaut sur un nouveau navigateur. Coche cette option sur ton appareil personnel pour y retrouver la demande automatique.
+
 ## 0.63.4 — 2027-01-01
 
 - La demande automatique de clé d’accès est réservée au navigateur ayant déjà réussi une connexion avec cette clé. Après la mise à jour, utilise une première fois le bouton de connexion par clé sur ton appareil.
