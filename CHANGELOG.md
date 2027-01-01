@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 0.63.0 — 2027-01-01
+
+- Connexion du propriétaire avec identifiant personnalisable et mot de passe. L’identifiant par défaut est `admin` s’il est disponible. La connexion avec le mot de passe seul reste possible.
+- Clés d’accès sans mot de passe, ajout et révocation dans **Réglages → Outils et accès → Ma connexion**. Enregistrez une clé sur votre instance HTTPS avec un navigateur compatible.
+- Barre d’onglets plus compacte. Le bouton **+** ouvre un sélecteur avec recherche, aperçu au survol ou au clavier et création explicite d’une nouvelle page.
+
 ## 0.62.0 — 2026-12-18
 
 - Vues jour et semaine avec horaires, glisser-déposer des événements dans le calendrier et déplacement individuel des occurrences.

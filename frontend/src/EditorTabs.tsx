@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, PanelLeftOpen, Plus, X } from "lucide-react";
 import { FeuilletIcon } from "./IconPicker";
 import { visitEditorTab, nextEditorTab, readEditorTabs } from "./editor-tabs";
-import type { Page } from "./types";
+import { TabPicker } from "./TabPicker";
+import type { Page, Space } from "./types";
 export function EditorTabs({
   pages,
+  spaces,
   current,
   navigation,
   onOpen,
@@ -13,13 +15,15 @@ export function EditorTabs({
   onShowNavigation,
 }: {
   pages: Page[];
+  spaces: Space[];
   current: Page | null;
   navigation: { id: string; newTab: boolean };
-  onOpen: (id: string) => void;
+  onOpen: (id: string, newTab?: boolean) => void;
   onClose: (next: string | null) => Promise<boolean>;
   onNew: () => void;
   onShowNavigation?: () => void;
 }) {
+  const [picking,setPicking] = useState(false);
   const key = "feuillet.editor-tabs:" + new URL(".", location.href).pathname;
   const [ids, setIds] = useState<string[]>(() => {
       try {
@@ -99,8 +103,8 @@ export function EditorTabs({
       return;
     setIds((prev) => prev.filter((p) => p !== id));
   }
-  if (!tabs.length && !current && !onShowNavigation) return null;
   return (
+    <>
     <nav className="editor-tabs" aria-label="Pages ouvertes">
       {onShowNavigation && (
         <button type="button" className="icon-button editor-tabs-navigation"
@@ -165,12 +169,19 @@ export function EditorTabs({
       <button
         type="button"
         className="editor-tab-new"
-        aria-label="Créer une page dans un nouvel onglet"
-        title="Nouvelle page"
-        onClick={onNew}
+        aria-label="Nouvel onglet"
+        title="Nouvel onglet"
+        aria-haspopup="dialog"
+        aria-expanded={picking}
+        onClick={()=>setPicking(true)}
       >
         <Plus size={17} />
       </button>
     </nav>
+    {picking && <TabPicker pages={pages} spaces={spaces} current={current} openIds={ids}
+      onClose={()=>setPicking(false)}
+      onChoose={id=>{setPicking(false);if(id!==current?.id)onOpen(id,true)}}
+      onCreate={()=>{setPicking(false);onNew()}}/>}
+    </>
   );
 }

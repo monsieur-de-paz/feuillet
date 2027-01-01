@@ -8,6 +8,38 @@ function access_accounts_schema(PDO $pdo): void {
         kind VARCHAR(8) NOT NULL, credential VARCHAR(255) NOT NULL, session_key VARCHAR(36) NOT NULL,
         enabled INTEGER NOT NULL, permissions TEXT NOT NULL, version INTEGER NOT NULL, created_at VARCHAR(32) NOT NULL
     )$suffix");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS owner_passkeys (
+        id VARCHAR(36) PRIMARY KEY, credential_hash CHAR(64) NOT NULL UNIQUE,
+        credential_id TEXT NOT NULL, public_key TEXT NOT NULL, owner_handle CHAR(64) NOT NULL,
+        origin VARCHAR(300) NOT NULL, label VARCHAR(80) NOT NULL, counter BIGINT NOT NULL,
+        created_at VARCHAR(32) NOT NULL, last_used VARCHAR(32), version INTEGER NOT NULL
+    )$suffix");
+}
+
+// Reserve the login in the same unique namespace as delegated accounts.
+// The owner's password stays exclusively in config.php.
+function owner_login(): string {
+    $sql = "SELECT login FROM access_accounts WHERE id='owner' AND kind='owner'";
+    $existing = query($sql)->fetchColumn();
+    if ($existing !== false) return $existing;
+    foreach (['admin', 'admin-'.bin2hex(random_bytes(5))] as $login) {
+        try {
+            query("INSERT INTO access_accounts (id,login,name,kind,credential,session_key,enabled,permissions,version,created_at)
+                VALUES ('owner',?,'Administrateur','owner','','',0,'[]',1,?)", [$login,now()]);
+            return $login;
+        } catch (PDOException $error) {
+            if ($error->getCode() !== '23000') throw $error;
+            $existing = query($sql)->fetchColumn();
+            if ($existing !== false) return $existing;
+        }
+    }
+    fail('Impossible de réserver un identifiant.',409);
+}
+
+function owner_session(): never {
+    session_regenerate_id(true);
+    $_SESSION=['admin'=>true,'last_seen'=>time(),'csrf'=>bin2hex(random_bytes(32))];
+    json_out(['authenticated'=>true,'owner'=>true,'csrf'=>$_SESSION['csrf'],'name'=>notebook_settings()['title'],'pedagogy_enabled'=>pedagogy_enabled()]);
 }
 
 function access_page_index(): array {
@@ -22,6 +54,7 @@ function access_admin_change(string $action, array $input): array {
     need_owner();
     csrf();
     if ($action === 'create') {
+        owner_login();
         $login = strtolower(str_limit($input['login'] ?? '', 49));
         $name = str_limit($input['name'] ?? '', 120);
         $kind = $input['kind'] ?? '';
@@ -40,7 +73,7 @@ function access_admin_change(string $action, array $input): array {
         return ['id'=>$account['id'],'secret'=>$credential['secret']];
     }
     $id = str_limit($input['account'] ?? '', 36);
-    $account = query('SELECT * FROM access_accounts WHERE id=?', [$id])->fetch();
+    $account = query("SELECT * FROM access_accounts WHERE id=? AND kind<>'owner'", [$id])->fetch();
     if (!$account) fail('Compte introuvable.',404);
     $version = filter_var($input['version'] ?? null, FILTER_VALIDATE_INT);
     $secret = null;

@@ -66,7 +66,7 @@ const categories = [
     name: "Outils et accès",
     short: "Outils et accès",
     icon: ShieldCheck,
-    panels: ["visitor-tools", "pedagogy", "feedback", "accounts", "tools"],
+    panels: ["identity", "visitor-tools", "pedagogy", "feedback", "accounts", "tools"],
   },
 ];
 
@@ -83,6 +83,7 @@ const panelIcons = {
   "visitor-tools": Globe,
   pedagogy: Boxes,
   feedback: MessageSquare,
+  identity: ShieldCheck,
   accounts: ShieldCheck,
   tools: Settings2,
 };
@@ -102,6 +103,7 @@ const keywords: Record<string, string> = {
   "visitor-tools": "public accès visiteur horloge géante roue du destin cartes mentales masque menu",
   pedagogy: "cours progression scolaire niveau classe programme",
   feedback: "retours signalements tickets bug orthographe idées",
+  identity: "identifiant connexion administrateur mot de passe clé accès passkeys webauthn touch id",
   accounts: "connexion administrateur utilisateurs droits agent jeton",
   tools: "déconnexion session supprimer corbeille",
 };

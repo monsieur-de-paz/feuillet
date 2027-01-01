@@ -30,7 +30,11 @@ class Installation(unittest.TestCase):
  def test_04_empty_fresh_notebook_and_public_boundary(self):
   listing=self.admin.api('pages')[1];self.assertEqual({c['name'] for c in listing['categories']},{'Notes','Articles'});self.assertEqual(self.admin.api('settings')[1]['notebook']['subtitle'],'Mes notes, simplement')
   for word in ['enseignant','élèves','pédagogique','tes cours']:self.assertNotIn(word,self.harness.setup_source.lower())
-  pages=self.admin.api('pages')[1]['pages'];self.assertEqual(pages,[]);self.assertEqual(self.visitor.api('pages')[1]['pages'],[]);self.assertNotIn('Fresh setup',str(self.visitor.api('update_status')[1]));self.assertEqual(self.visitor.api('update_status')[0],401)
+  pages=self.admin.api('pages')[1]['pages'];self.assertEqual(pages,[]);self.assertEqual(self.visitor.api('pages')[1]['pages'],[])
+  status,body,_=self.visitor.api('update_status')
+  self.assertNotIn('Fresh setup',str(body))
+  self.assertEqual(status,403)
+  self.assertEqual(body['code'],'owner_required')
  def test_05_create_publish_read_media_and_private_again(self):
   p=self.admin.api('save',{'title':'First note','content':{'type':'doc','content':[{'type':'paragraph','content':[{'type':'text','text':'Fresh note'}]}]}})[1]['page'];f=self.admin.upload('upload','First.txt',b'Fresh file','text/plain')[1]['file'];p=self.admin.api('save',{'id':p['id'],'version':p['version'],'content':{'type':'doc','content':[{'type':'fileBlock','attrs':{'fileId':f['id'],'name':f['name'],'mime':f['mime'],'size':f['size'],'mode':'download'}}]}})[1]['page'];p=self.admin.api('publish',{'id':p['id'],'version':p['version']})[1]['page'];self.assertEqual(self.visitor.request('index.php?read=1&page='+p['slug'])[0],200);self.assertEqual(self.visitor.request('media.php?id='+f['id'])[0],200);self.admin.api('visibility',{'id':p['id'],'version':p['version'],'visibility':'private'});self.assertEqual(self.visitor.request('media.php?id='+f['id'])[0],404)
 if __name__=='__main__':unittest.main(argv=[__file__]+h.REMAINING,verbosity=2)

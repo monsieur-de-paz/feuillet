@@ -184,3 +184,14 @@
   overflow-wrap:anywhere;
   font-size:12px;
 }
+
+@media (min-width:761px) and (pointer:fine) {
+  .app-shell .page-navigation > .editor-tabs { padding:5px 14px 2px; min-height:0; }
+  .app-shell .editor-tabs-scroll { height:31px; gap:4px; }
+  .app-shell .editor-tab { height:30px; min-height:30px; border-radius:9px; }
+  .app-shell .editor-tab > [role=tab] { height:28px; min-height:0; padding:0 6px 0 10px; gap:7px; }
+  .app-shell .editor-tab-close { width:24px; height:24px; margin-right:2px; }
+  .app-shell .editor-tab-new, .app-shell .editor-tab-scroll, .app-shell .editor-tabs-navigation { width:29px; height:29px; min-height:0; border-radius:8px; }
+  .app-shell .editor-tab-new { color:var(--muted); background:var(--surface-muted); }
+  .app-shell .editor-tab-new:hover { color:var(--accent); background:color-mix(in srgb,var(--accent) 12%,transparent); }
+}

@@ -1,3 +1,4 @@
+import { authenticateWithKey, IdentitySettings, KeyLogin, LoginFields } from "./Identity";
 import { SidebarShortcutNav, SidebarShortcutManager, ShortcutPagePanel, emptyShortcuts, type SidebarShortcut, type ShortcutList } from "./SidebarShortcuts";
 import { updatePageFavicon } from "./page-favicon";
 import { focusPresentationSection, presentationEditorRequest } from "./presentation-edit";
@@ -542,8 +543,6 @@ export default function App() {
     description: "",
     source: "",
   });
-  const [loginName, setLoginName] = useState("");
-  const [loginPassword, setLoginPassword] = useState("");
   const [moveParent, setMoveParent] = useState("");
   const [iconTarget, setIconTarget] = useState<"page" | "notebook" | "space">(
     "page",
@@ -1336,10 +1335,11 @@ export default function App() {
     appearanceRef.current = { ...defaultAppearance, ...settings.appearance };
     setAppearance(appearanceRef.current);
   }
-  async function login(e: React.FormEvent) {
-    e.preventDefault();
+  async function login(e?: React.FormEvent<HTMLFormElement>) {
+    e?.preventDefault();
+    const form = e && new FormData(e.currentTarget);
     await perform(async () => {
-      const result = await api("login", { login: loginName.trim(), password: loginPassword });
+      const result = form ? await api("login", { login: form.get("username"), password: form.get("password") }) : await authenticateWithKey();
       if (result.scoped_account) {
         location.assign("acces.php");
         return;
@@ -1361,7 +1361,6 @@ export default function App() {
         location.reload();
         return;
       }
-      setLoginPassword("");
       const s = await api<Session>("session");
       setCsrf(s.csrf);
       setSession(s);
@@ -2706,7 +2705,8 @@ export default function App() {
                 pages={pages}
                 current={draft}
                 navigation={tabNavigation}
-                onOpen={(id) => void openPage(id)}
+                spaces={spaces}
+                onOpen={(id, newTab) => void openPage(id, false, false, newTab)}
                 onShowNavigation={!mobile && (sidebarHidden || focus) ? toggleNavigation : undefined}
                 onNew={() => void createPage(null, { newTab: true })}
                 onClose={async (next) => {
@@ -3629,23 +3629,9 @@ export default function App() {
         </form>
       </Modal>}
       {modal === "login" && (
-        <Modal title="Connexion" onClose={() => setModal(null)}>
+        <Modal title="Connexion" closeDisabled={busy} onClose={() => setModal(null)}>
           <form className="modal-form" onSubmit={login}>
-            <p>Pour te connecter en tant qu’administrateur, laisse l’identifiant vide.</p>
-            <label>
-              Identifiant utilisateur
-              <input autoComplete="username" value={loginName} onChange={(e) => setLoginName(e.target.value)} />
-            </label>
-            <label>
-              Mot de passe
-              <input
-                type="password"
-                required
-                autoComplete="current-password"
-                value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
-              />
-            </label>
+            <LoginFields />
             {modalError && (
               <p role="alert" className="form-error">
                 {modalError}
@@ -3654,6 +3640,7 @@ export default function App() {
             <button className="primary-button" disabled={busy}>
               {busy ? <Spinner /> : <LogIn size={17} />} Se connecter
             </button>
+            <KeyLogin busy={busy} onClick={()=>void login()} />
           </form>
         </Modal>
       )}
@@ -4608,6 +4595,11 @@ export default function App() {
               </a>,
             }] : []),
             {
+              id: "identity", title: "Ma connexion", deferred: true,
+              description: "Personnalise ton identifiant ou ajoute une clé pour te connecter sans mot de passe.",
+              content: <IdentitySettings />,
+            },
+            {
               id: "accounts", title: "Comptes et accès",
               description: "Attribue des droits aux utilisateurs et aux agents IA.",
               content: <a className="small-button" href="comptes.php"><Users size={16} /> Gérer les comptes</a>,
@@ -4624,7 +4616,7 @@ export default function App() {
                 </button>
               </div>,
             },
-          ].filter(({ id }) => session?.owner !== false || !["accounts", "updates"].includes(id))} />
+          ].filter(({ id }) => session?.owner !== false || !["identity", "accounts", "updates"].includes(id))} />
         </Modal>
       )}
     </AppContext.Provider>

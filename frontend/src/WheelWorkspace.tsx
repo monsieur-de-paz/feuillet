@@ -1,3 +1,4 @@
+import { authenticateWithKey, KeyLogin, LoginFields } from "./Identity";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import {
@@ -89,7 +90,6 @@ export function WheelWorkspace() {
   const [playing, setPlaying] = useState<WheelCard | null>(null);
   const wheelScreen = useRef<HTMLDivElement>(null);
   const [folderEditor, setFolderEditor] = useState<FolderRecord | null>(null);
-  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -162,14 +162,15 @@ export function WheelWorkspace() {
       setBusy(false);
     }
   }
-  function login(event: FormEvent) {
-    event.preventDefault();
+  function login(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    const form = event && new FormData(event.currentTarget);
     void perform(async () => {
       const current = await api("session");
       setCsrf(current.csrf);
-      const session = await api("login", { password });
+      const session = form ? await api("login", { login: form.get("username"), password: form.get("password") }) : await authenticateWithKey();
+      if(session.scoped_account){ location.assign("acces.php"); return; }
       setCsrf(session.csrf);
-      setPassword("");
       setAuthenticated(true);
     });
   }
@@ -258,19 +259,11 @@ export function WheelWorkspace() {
             {status}
             {authenticated === false && (
               <form onSubmit={login}>
-                <label>
-                  Mot de passe administrateur
-                  <input
-                    type="password"
-                    required
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </label>
+                <LoginFields />
                 <button className="wheel-primary" disabled={busy}>
                   Ouvrir mes roues
                 </button>
+                <KeyLogin busy={busy} onClick={()=>void login()} />
               </form>
             )}
             {authenticated === null && !error && (

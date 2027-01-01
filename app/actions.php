@@ -5,6 +5,7 @@ function api_dispatch(string $action): never {
     if(!installed()) fail('Installation nécessaire.',503,'setup_required');
     start_session();
     $method=$_SERVER['REQUEST_METHOD']??'GET';
+    if(str_starts_with($action,'identity_')){require_once __DIR__.'/identity.php';identity_dispatch($action,$method);}
     if(str_starts_with($action,'update_')){require_once __DIR__.'/updates.php';updates_dispatch($action,$method);}
     if(str_starts_with($action,'transfer_')){require_once __DIR__.'/file-transfers.php';file_transfers_dispatch($action,$method);}
     if(str_starts_with($action,'calendar_')){require_once __DIR__.'/calendar.php';calendar_dispatch($action,$method);}
@@ -18,15 +19,16 @@ function api_dispatch(string $action): never {
     if($action==='session')json_out(['authenticated'=>admin(),'owner'=>owner(),'csrf'=>$_SESSION['csrf'],'name'=>notebook_settings()['title'],'installed'=>true,'version'=>FEUILLET_VERSION,'pedagogy_enabled'=>admin()&&pedagogy_enabled()]);
     if($action==='login'){
         $in=json_in();
-        if (is_string($in['login']??null) && trim($in['login'])!=='') {
+        if (isset($in['login']) && !is_string($in['login'])) fail('Identifiant invalide.');
+        $login = strtolower(trim($in['login'] ?? ''));
+        if ($login !== '' && $login !== owner_login()) {
             access_browser_login(str_limit($in['login'],49),is_string($in['password']??null)?$in['password']:'');
             if (admin()) json_out(['authenticated'=>true,'owner'=>false,'csrf'=>$_SESSION['csrf'],'name'=>notebook_settings()['title'],'pedagogy_enabled'=>pedagogy_enabled()]);
             json_out(['authenticated'=>false,'scoped_account'=>true,'csrf'=>$_SESSION['csrf']]);
         }
         limit_rate('login',10,900);
-        if(!is_string($in['password']??null)||!password_verify($in['password'],cfg()['password_hash']))fail('Mot de passe incorrect.',401,'invalid_password');
-        session_regenerate_id(true);$_SESSION=[];$_SESSION['admin']=true;$_SESSION['last_seen']=time();$_SESSION['csrf']=bin2hex(random_bytes(32));
-        json_out(['authenticated'=>true,'owner'=>true,'csrf'=>$_SESSION['csrf'],'name'=>notebook_settings()['title'],'pedagogy_enabled'=>pedagogy_enabled()]);
+        if(!is_string($in['password']??null)||!password_verify($in['password'],cfg()['password_hash']))fail('Identifiant ou mot de passe incorrect.',401,'invalid_password');
+        owner_session();
     }
     if($action==='logout'){$_SESSION=[];session_regenerate_id(true);$_SESSION['csrf']=bin2hex(random_bytes(32));json_out(['authenticated'=>false,'csrf'=>$_SESSION['csrf']]);}
     if(!admin()&&in_array($action,['pages','spaces','categories','search','page','render'],true))reader_scope_request(str_limit($_GET['id']??'',190));

@@ -20,7 +20,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '')==='POST') {
         $input = $_POST;
         if ($action==='grant') {
             csrf();
-            $account = query('SELECT * FROM access_accounts WHERE id=?',[str_limit($input['account'] ?? '',36)])->fetch();
+            $account = query("SELECT * FROM access_accounts WHERE id=? AND kind<>'owner'",[str_limit($input['account'] ?? '',36)])->fetch();
             if (!$account) fail('Compte introuvable.',404);
             $page = str_limit($input['page'] ?? '',36);
             if (!preg_match('/^[a-f0-9-]{36}$/D',$page)) fail('Sélectionne une page.');
@@ -40,7 +40,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '')==='POST') {
     } catch (AppError $failure) { http_response_code($failure->status); $error=$failure->getMessage(); }
 }
 if ($notice==='') $notice=match($_GET['saved'] ?? '') { 'permissions'=>'Droits enregistrés.', 'revoke'=>'Accès révoqué.', default=>'' };
-$accounts = query('SELECT id,login,name,kind,enabled,permissions,version FROM access_accounts ORDER BY name,id')->fetchAll();
+$accounts = query("SELECT id,login,name,kind,enabled,permissions,version FROM access_accounts WHERE kind<>'owner' ORDER BY name,id")->fetchAll();
 $selected = array_column($accounts,null,'id')[$id] ?? null;
 $scoped = $selected && $selected['kind'] !== 'browser';
 $index = $scoped ? access_page_index() : [];

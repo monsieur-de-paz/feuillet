@@ -104,6 +104,9 @@ class Accounts(unittest.TestCase):
         self.ok(agent.api('trash', {'id': page['id']}))
         self.assertNotIn('Nouveau compte', self.ok(agent.request('comptes.php')).decode())
         self.ok(agent.api('update_status'), 403)
+        self.ok(agent.api('identity_settings'), 403)
+        self.ok(agent.api('identity_register_options', {}), 403)
+        self.ok(agent.api('identity_rename', {'login':'other'}), 403)
         self.rpc(password, 'tools/list', status=401)
         renewed = re.search(r'<input readonly value="([^"]+)"', self.change(account, action='rotate'))[1]
         self.assertFalse(agent.session()['authenticated'])

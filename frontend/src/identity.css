@@ -1,0 +1,46 @@
+.identity-panel,
+.identity-confirm,
+.identity-confirm label,
+.identity-row span {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.identity-panel {
+  justify-items: start;
+}
+.identity-row {
+  width: 100%;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.identity-row span {
+  flex: 1;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.identity-confirm {
+  width: 100%;
+}
+.identity-confirm label {
+  gap: 6px;
+}
+.identity-confirm > div {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.modal-form .key-login,
+.wheel-login .key-login {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  gap: 8px;
+  color: var(--ink);
+}

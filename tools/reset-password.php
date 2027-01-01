@@ -11,4 +11,4 @@ $path=getenv('FEUILLET_CONFIG')?:FEUILLET_ROOT.'/config.php';$tmp=$path.'.'.bin2
 if(file_put_contents($tmp,"<?php\nreturn ".var_export($config,true).";\n",LOCK_EX)===false||!chmod($tmp,0600)||!rename($tmp,$path)){fwrite(STDERR,"Impossible d’écrire la configuration.\n");exit(1);}
 // Invalidate existing admin sessions after a credential reset.
 foreach(glob(storage().'/sessions/sess_*')?:[] as $session)if(is_file($session))unlink($session);
-fwrite(STDERR,"Mot de passe remplacé. Les sessions existantes sont fermées.\n");
+fwrite(STDERR,"Mot de passe remplacé. Les sessions existantes sont fermées et les anciennes clés d’accès invalidées.\n");
