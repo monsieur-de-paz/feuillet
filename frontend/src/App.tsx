@@ -355,6 +355,8 @@ function titleOf(p: Page) {
   return p.title || "Sans titre";
 }
 
+const loginHome = document.getElementById("root")?.hasAttribute("data-login-home");
+
 export default function App() {
   const [presentEdit] = useState(presentationEditorRequest);
   const framedSlideFocused = useRef(false);
@@ -1040,7 +1042,7 @@ export default function App() {
         }
         if (
           !s.authenticated &&
-          new URLSearchParams(location.search).has("edit")
+          (loginHome || new URLSearchParams(location.search).has("edit"))
         ) {
           setModal("login");
           return;
@@ -1393,7 +1395,7 @@ export default function App() {
       window.location.assign(
         current?.visibility === "public"
           ? `index.php?page=${encodeURIComponent(current.slug || current.id)}&read=1`
-          : "index.php?read=1",
+          : "index.php?read=1&signed_out=1",
       );
     });
   }
@@ -2436,7 +2438,9 @@ export default function App() {
       </div>
     );
   if (modal === "login")
-    return <LoginPage busy={busy} error={modalError} login={login} back={() => {
+    return <LoginPage busy={busy} error={modalError} login={login}
+      automatic={!loginHome || !new URLSearchParams(location.search).has("signed_out")}
+      back={loginHome ? undefined : () => {
       const route = new URLSearchParams(location.search);
       if (!route.has("edit")) return setModal(null);
       if (document.referrer && window.history.length > 1) {

@@ -119,7 +119,7 @@ class FileTransfers(unittest.TestCase):
         }
         self.expect(self.guest.api("settings", {"notebook": {"visitor_tools": visitor_tools}}), 401)
         self.expect(self.admin.api("settings", {"notebook": {"visitor_tools": visitor_tools}}))
-        reader = self.expect(self.guest.request("index.php?read=1"))
+        reader = self.expect(self.guest.request("index.php?read=1&page=" + public["id"]))
         self.assertIn(b'?tool=visitors', reader)
         self.assertIn(b'data-visitor-launcher-template', reader)
         self.assertIn(b'class="tool-launcher-dialog visitor-tools-dialog" aria-label="Outils"', reader)
@@ -158,7 +158,7 @@ class FileTransfers(unittest.TestCase):
         self.expect(self.guest.request("index.php?tool=public-maps"), 404)
         self.expect(self.guest.request("index.php?tool=notes"), 404)
         self.assertIn(b'data-feuillet-tool="notes"', self.expect(self.admin.request("index.php?tool=notes")))
-        self.assertNotIn(b'?tool=visitors', self.expect(self.guest.request("index.php?read=1")))
+        self.assertNotIn(b'?tool=visitors', self.expect(self.guest.request("index.php?read=1&page=" + public["id"])))
 
 
 if __name__ == "__main__":

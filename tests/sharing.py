@@ -16,7 +16,7 @@ class Sharing(unittest.TestCase):
  def test_01_root_has_no_home_or_global_directory(self):
   self.publish(self.page('AUTRE_GROUPE_INVISIBLE'))
   for client in [self.admin,self.visitor]:
-   html=self.html(client);self.assertIn('reader-empty',html);self.assertNotIn('AUTRE_GROUPE_INVISIBLE',html);self.assertNotIn('accueil n’est',html)
+   html=self.html(client);self.assertIn('reader-empty' if client is self.admin else 'data-login-home',html);self.assertNotIn('AUTRE_GROUPE_INVISIBLE',html);self.assertNotIn('accueil n’est',html)
   for endpoint,key in [('pages','pages'),('spaces','spaces'),('categories','categories'),('search','pages')]:self.assertEqual(self.ok(self.visitor.api(endpoint))[key],[])
  def test_02_direct_child_is_its_own_root(self):
   parent=self.page('PARENT_NON_AFFICHE');child=self.page('RACINE_PARTAGEE',parent=parent['id']);self.publish(parent)
@@ -86,7 +86,7 @@ class Sharing(unittest.TestCase):
  def test_16_notebook_dashboard_does_not_expose_pages_to_visitors(self):
   space=self.ok(self.admin.api('save_space',{'name':'DASHBOARD_CARNET_PRIVE','icon':'📓'}))['id'];page=self.page('PAGE_SECRETE_DU_DASHBOARD',space_id=space)
   for suffix in ['', '&read=1']:
-   html=self.html(path='index.php?dashboard=1&space='+space+suffix);self.assertNotIn('DASHBOARD_CARNET_PRIVE',html);self.assertNotIn(page['title'],html);self.assertIn('reader-empty',html)
+   html=self.html(path='index.php?dashboard=1&space='+space+suffix);self.assertNotIn('DASHBOARD_CARNET_PRIVE',html);self.assertNotIn(page['title'],html);self.assertIn('data-login-home',html)
   self.assertEqual(self.ok(self.visitor.api('pages',query='&space='+space))['pages'],[])
  def test_17_custom_address_preserves_private_access_and_old_links(self):
   p=self.page('ADRESSE_COURTE_PRIVEE');other=self.publish(self.page('AUTRE_BRANCHE_ADRESSE'))

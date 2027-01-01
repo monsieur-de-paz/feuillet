@@ -40,7 +40,9 @@ class Features(unittest.TestCase):
  def test_10_image_import_untrusted_metadata_rejected(self):
   for data in [{'provider':'openverse','id':'../../etc/passwd'},{'provider':'openverse','id':'http://127.0.0.1/'},{'provider':'commons','title':'http://localhost/'}]:self.ok(self.admin.api('image_import',data),400)
  def test_11_public_default_system_option(self):
-  html=self.ok(self.visitor.request('index.php')).decode();self.assertIn('data-theme-value="system"',html);self.assertIn('Système',html)
+  page=self.page('Thème public')
+  self.ok(self.admin.api('publish',{'id':page['id'],'version':page['version']}))
+  html=self.ok(self.visitor.request('index.php?page='+page['id'])).decode();self.assertIn('data-theme-value="system"',html);self.assertIn('Système',html)
  def test_12_image_network_boundary_and_new_commons_host(self):
   code="""require 'app/bootstrap.php';foreach(['http://api.openverse.org/','https://127.0.0.1/x','https://localhost/x','https://[::1]/','https://user:pass@api.openverse.org/','https://api.openverse.org:443/x'] as $url){try{image_remote_address($url);exit(9);}catch(AppError){}}$r=commons_images([['title'=>'File:Test.jpg','imageinfo'=>[['thumburl'=>'https://thumb.wikimedia.org/example.jpg','descriptionurl'=>'https://commons.wikimedia.org/wiki/File:Test.jpg']]]]);if(count($r)!==1)exit(8);$r=openverse_image(['id'=>'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee','url'=>'https://images.example.org/a.jpg','thumbnail'=>'https://images.example.org/t.jpg','license'=>'by','mature'=>true]);if($r!==null)exit(7);require 'app/render.php';$credit=render_credit(['source_name'=>'NASA Images','source_url'=>'https://images.nasa.gov/example']);if(!str_contains($credit,'NASA Images')||str_contains($credit,'Wikimedia Commons'))exit(6);echo 'ok';"""
   result=subprocess.run([h.ARGS.php,'-r',code],cwd=h.ROOT,capture_output=True,text=True);self.assertEqual(result.returncode,0,result.stderr);self.assertEqual(result.stdout,'ok')

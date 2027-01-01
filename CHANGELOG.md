@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 0.63.3 — 2027-01-01
+
+- Sans lien de partage ni accueil public publié, Feuillet ouvre directement la connexion pour les visiteurs déconnectés, y compris au lancement de l’application installée.
+
 ## 0.63.2 — 2027-01-01
 
 - Écran de connexion pleine page, centré et adapté aux mobiles.

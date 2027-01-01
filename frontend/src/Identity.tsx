@@ -162,17 +162,18 @@ export function LoginFields() {
   );
 }
 
-export function LoginPage({ busy, error, login, back }: {
+export function LoginPage({ busy, error, login, back, automatic }: {
   busy: boolean;
   error: string;
   login: (event?: React.FormEvent<HTMLFormElement>, signal?: AbortSignal) => Promise<void>;
-  back: () => void;
+  back?: () => void;
+  automatic: boolean;
 }) {
   const request = useRef<AbortController | null>(null);
   const [prompting, setPrompting] = useState(false);
   const startLogin = useRef(login);
   useEffect(() => {
-    if (!supported) return;
+    if (!supported || !automatic) return;
     const controller = new AbortController();
     request.current = controller;
     function start() {
@@ -190,20 +191,20 @@ export function LoginPage({ busy, error, login, back }: {
       window.removeEventListener("focus", start);
       controller.abort();
     };
-  }, []);
+  }, [automatic]);
   const cancel = () => request.current?.abort();
   return (
     <main className="login-page" onKeyDown={e => {
-      if (e.key === "Escape" && !busy) back();
+      if (e.key === "Escape" && !busy) back?.();
     }}>
       <svg className="login-landscape" viewBox="0 0 1440 380" preserveAspectRatio="none" fill="none" aria-hidden="true">
         {Array.from({ length: 19 }, (_, i) => (
           <path key={i} d={`M-20 ${40+i*18} C240 ${-40+i*24} 336 ${410-i*4} 720 ${324+i*6} S1140 ${-10+i*21} 1460 ${82+i*13}`} />
         ))}
       </svg>
-      <button type="button" className="login-back" disabled={busy && !prompting} onClick={() => { cancel(); back(); }}>
+      {back && <button type="button" className="login-back" disabled={busy && !prompting} onClick={() => { cancel(); back(); }}>
         <ArrowLeft size={17} /> Retour
-      </button>
+      </button>}
       <form className="login-form" onInput={cancel} onSubmit={e => {
         e.preventDefault();
         cancel();
