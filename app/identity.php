@@ -68,6 +68,10 @@ function identity_dispatch(string $action, string $method): never {
             $options = $web->getCreateArgs(hex2bin($handle),owner_login(),'Feuillet · '.owner_login(),90,true,true,null,array_map('base64_decode',$ids));
             unset($options->publicKey->extensions);
         } else {
+            if (($input['automatic'] ?? false) === true &&
+                !query('SELECT 1 FROM owner_passkeys WHERE owner_handle=? AND origin=? LIMIT 1',[$handle,$origin])->fetchColumn()) {
+                json_out(['available'=>false]);
+            }
             // Discoverable credentials. Never expose the owner's login or list of keys.
             $options = $web->getGetArgs(timeout:90,requireUserVerification:true);
         }

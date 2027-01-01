@@ -34,7 +34,7 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.modal-form .key-login,
+.login-page .key-login,
 .wheel-login .key-login {
   display: flex;
   align-items: center;
@@ -45,45 +45,8 @@
   color: var(--ink);
 }
 
-.modal.login-modal {
-  --login-pad: clamp(18px, 5vw, 28px);
-  width: min(420px, calc(100vw - 28px));
-  max-height: calc(100dvh - 28px);
-  overflow: auto;
-  border-radius: 22px;
-}
-.modal.login-modal .modal-heading {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 22px var(--login-pad) 0;
-  border: 0;
-}
-.modal.login-modal .modal-heading h2 {
-  flex: 1;
-  margin: 0;
-  font-size: 22px;
-  letter-spacing: -0.035em;
-}
-.login-modal .modal-heading .feuillet-logo {
-  color: var(--accent);
-}
-.modal.login-modal .modal-heading .icon-button {
-  flex: 0 0 38px;
-  width: 38px;
-  height: 38px;
-  min-width: 38px;
-  min-height: 38px;
-  padding: 0;
-  border-radius: 50%;
-}
-.modal.login-modal form.login-form {
-  display: grid;
-  gap: 18px;
-  padding: 22px var(--login-pad) var(--login-pad);
-}
-:is(.modal.login-modal, .wheel-login) form .login-field,
-:is(.modal.login-modal, .wheel-login) form .login-field label {
+:is(.login-page, .wheel-login) form .login-field,
+:is(.login-page, .wheel-login) form .login-field label {
   display: grid;
   gap: 8px;
   margin: 0;
@@ -93,7 +56,7 @@
   line-height: 1.35;
   font-weight: 550;
 }
-:is(.modal.login-modal, .wheel-login) form .login-field input {
+:is(.login-page, .wheel-login) form .login-field input {
   width: 100%;
   min-width: 0;
   min-height: 46px;
@@ -113,7 +76,7 @@
   opacity: 1;
   font-size: 14px;
 }
-:is(.modal.login-modal, .wheel-login) form .login-field input:focus {
+:is(.login-page, .wheel-login) form .login-field input:focus {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -121,13 +84,13 @@
   position: relative;
   min-width: 0;
 }
-:is(.modal.login-modal, .wheel-login) form .login-password input {
+:is(.login-page, .wheel-login) form .login-password input {
   padding-right: 48px;
 }
 .login-password input::-ms-reveal {
   display: none;
 }
-:is(.modal.login-modal, .wheel-login) .login-password button {
+:is(.login-page, .wheel-login) .login-password button {
   position: absolute;
   right: 3px;
   top: 50%;
@@ -142,16 +105,16 @@
   border-radius: 9px;
   color: var(--muted);
 }
-:is(.modal.login-modal, .wheel-login) .login-password button:hover {
+:is(.login-page, .wheel-login) .login-password button:hover {
   color: var(--ink);
   background: var(--surface-muted);
 }
-.login-modal .login-actions {
+.login-page .login-actions {
   display: grid;
   gap: 12px;
   margin-top: 4px;
 }
-.modal.login-modal .login-actions button {
+.login-page .login-actions button {
   margin: 0;
   width: 100%;
   min-height: 46px;
@@ -161,33 +124,88 @@
   font-weight: 600;
   white-space: normal;
 }
-.modal.login-modal .login-actions .key-login {
+.login-page .login-actions .key-login {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
 }
-.modal.login-modal .login-actions .key-login:hover {
+.login-page .login-actions .key-login:hover {
   background: var(--surface-muted);
 }
-.modal.login-modal .login-form .form-error {
+.login-page .login-form .form-error {
   margin: 0;
   font-size: 14px;
 }
-@media (max-height: 480px) {
-  .modal.login-modal .modal-heading {
-    padding-top: 12px;
-  }
-  .modal.login-modal form.login-form {
-    padding-block: 12px;
-    gap: 12px;
-  }
+body:has(.login-page) .feedback-fab { display: none; }
+.login-page {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: max(72px, env(safe-area-inset-top)) 24px max(72px, env(safe-area-inset-bottom));
+  color: var(--ink);
+  background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 54%), var(--surface);
 }
-.modal.login-modal .modal-heading > .feuillet-logo {
-  flex: 0 0 32px;
-  width: 32px;
-  height: 32px;
+.login-landscape {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 39vh;
+  stroke: var(--accent);
+  opacity: .21;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, black, transparent 38%, transparent 62%, black);
 }
-.modal.login-modal .modal-heading > button.icon-button {
-  position: static;
-  margin-left:auto;
+.login-page .login-back {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  left: clamp(12px, 2vw, 32px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 12px;
+  background: none;
+  border: 0;
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.login-page .login-back:hover {
+  background: var(--surface-muted);
+  color: var(--ink);
+}
+.login-page .login-form {
+  position: relative;
+  margin: auto;
+  width: min(100%, 360px);
+  display: grid;
+  gap: 18px;
+}
+.login-form header { text-align: center; margin-bottom: 10px; }
+.login-form header div {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  font-size: 19px;
+  letter-spacing: -.04em;
+  font-weight: 650;
+}
+.login-page .feuillet-logo { width: 34px; height: 34px; color: var(--accent); }
+.login-page h1 {
+  margin: 14px 0 0;
+  font-size: 36px;
+  line-height: 1.15;
+  letter-spacing: -.05em;
+}
+@media (max-width: 700px) {
+  .login-landscape { height: 15vh; opacity: .14; }
+}
+@media (max-height: 620px) {
+  .login-landscape { display: none; }
+  .login-page { padding-bottom: 28px; }
+  .login-page .login-form { gap: 12px; }
 }

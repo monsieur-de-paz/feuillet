@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 0.63.2 — 2027-01-01
+
+- Écran de connexion pleine page, centré et adapté aux mobiles.
+- Proposition automatique de la clé d’accès à l’ouverture si le propriétaire en a configuré une pour cette adresse. Après annulation, le mot de passe et la relance manuelle restent disponibles.
+
 ## 0.63.1 — 2027-01-01
 
 - Fenêtre de connexion harmonisée sur ordinateur et mobile. Les deux modes de connexion sont séparés et alignés, les champs plus lisibles et le mot de passe peut être affiché temporairement.

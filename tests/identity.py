@@ -79,6 +79,7 @@ class Identity(unittest.TestCase):
         def send(action, body, site=origin):
             return client.request('api.php?action='+action, body, {'X-CSRF-Token':client.csrf,'Origin':site})
         self.ok(send('identity_sign_options', {}, 'https://other.invalid'), 403)
+        self.assertEqual(self.ok(send('identity_sign_options', {'automatic':True})), {'available':False})
         opts = self.ok(send('identity_sign_options', {}))['publicKey']
         self.assertNotIn('allowCredentials', opts)
         self.assertEqual(opts['userVerification'], 'required')

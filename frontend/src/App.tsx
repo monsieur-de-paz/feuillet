@@ -1,4 +1,4 @@
-import { authenticateWithKey, IdentitySettings, KeyLogin, LoginFields } from "./Identity";
+import { authenticateWithKey, IdentitySettings, LoginPage } from "./Identity";
 import { SidebarShortcutNav, SidebarShortcutManager, ShortcutPagePanel, emptyShortcuts, type SidebarShortcut, type ShortcutList } from "./SidebarShortcuts";
 import { updatePageFavicon } from "./page-favicon";
 import { focusPresentationSection, presentationEditorRequest } from "./presentation-edit";
@@ -167,7 +167,6 @@ function Modal({
   closeDisabled = false,
   settings = false,
   calendar = false,
-  signIn = false,
 }: {
   title: string;
   children: ReactNode;
@@ -176,7 +175,6 @@ function Modal({
   closeDisabled?: boolean;
   settings?: boolean;
   calendar?: boolean;
-  signIn?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
@@ -238,7 +236,7 @@ function Modal({
       }
     };
     document.addEventListener("keydown", handle);
-    const initial = signIn ? 'input[name="username"]' : settings && !matchMedia("(max-width: 720px)").matches
+    const initial = settings && !matchMedia("(max-width: 720px)").matches
       ? 'input[type="search"]' : "input,button";
     ref.current?.querySelector<HTMLElement>(initial)?.focus();
     document.body.classList.add("modal-open");
@@ -256,7 +254,7 @@ function Modal({
       }}
     >
       <div
-        className={`modal ${wide ? "wide" : ""} ${settings ? "settings-modal" : ""} ${calendar ? "calendar-modal" : ""} ${signIn ? "login-modal" : ""}`}
+        className={`modal ${wide ? "wide" : ""} ${settings ? "settings-modal" : ""} ${calendar ? "calendar-modal" : ""}`}
         ref={ref}
         role="dialog"
         aria-modal="true"
@@ -265,7 +263,6 @@ function Modal({
       >
         <div className={settings ? "settings-modal-header" : "modal-heading"}>
           {settings && <span className="settings-brand"><FeuilletLogo size={29} /></span>}
-          {signIn && <FeuilletLogo size={32} />}
           <h2 id={headingId}>{title}</h2>
           <button
             className="icon-button"
@@ -1338,11 +1335,12 @@ export default function App() {
     appearanceRef.current = { ...defaultAppearance, ...settings.appearance };
     setAppearance(appearanceRef.current);
   }
-  async function login(e?: React.FormEvent<HTMLFormElement>) {
+  async function login(e?: React.FormEvent<HTMLFormElement>, automatic?: AbortSignal) {
     e?.preventDefault();
     const form = e && new FormData(e.currentTarget);
     await perform(async () => {
-      const result = form ? await api("login", { login: form.get("username"), password: form.get("password") }) : await authenticateWithKey();
+      const result = form ? await api("login", { login: form.get("username"), password: form.get("password") }) : await authenticateWithKey(undefined, automatic);
+      if (!result) return;
       if (result.scoped_account) {
         location.assign("acces.php");
         return;
@@ -2437,6 +2435,22 @@ export default function App() {
         </a>
       </div>
     );
+  if (modal === "login")
+    return <LoginPage busy={busy} error={modalError} login={login} back={() => {
+      const route = new URLSearchParams(location.search);
+      if (!route.has("edit")) return setModal(null);
+      if (document.referrer && window.history.length > 1) {
+        const previous = new URL(document.referrer);
+        if (previous.origin === location.origin && !previous.searchParams.has("edit"))
+          return window.history.back();
+      }
+      const reader = new URLSearchParams({ read: "1" });
+      for (const key of ["page", "root", "share"]) {
+        const value = route.get(key);
+        if (value) reader.set(key, value);
+      }
+      location.assign("index.php?" + reader);
+    }} />;
   return (
     <AppContext.Provider
       value={{
@@ -3631,24 +3645,6 @@ export default function App() {
           <button type="submit" className="primary-button" disabled={busy||!shortcutDatabaseName.trim()}>Créer la base</button>
         </form>
       </Modal>}
-      {modal === "login" && (
-        <Modal signIn title="Connexion" closeDisabled={busy} onClose={() => setModal(null)}>
-          <form className="modal-form login-form" onSubmit={login}>
-            <LoginFields />
-            {modalError && (
-              <p role="alert" className="form-error">
-                {modalError}
-              </p>
-            )}
-            <div className="login-actions">
-              <button type="submit" className="primary-button" disabled={busy}>
-                {busy ? <Spinner /> : <LogIn size={17} />} Se connecter
-              </button>
-              <KeyLogin busy={busy} onClick={() => void login()} />
-            </div>
-          </form>
-        </Modal>
-      )}
       {modal === "publish" && draft && (
         <Modal
           title={

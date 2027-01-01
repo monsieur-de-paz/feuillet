@@ -1,5 +1,8 @@
-import { useEffect, useState } from "react";
+import { FeuilletLogo } from "./FeuilletLogo";
+import { useEffect, useState, useRef } from "react";
 import {
+  ArrowLeft,
+  ArrowRight,
   Eye,
   EyeOff,
   Fingerprint,
@@ -43,12 +46,18 @@ function encode(buffer: ArrayBuffer) {
 export async function authenticateWithKey(registration?: {
   password: string;
   label: string;
-}) {
+}, automatic?: AbortSignal) {
   const action = registration ? "identity_register" : "identity_sign";
-  const { publicKey } = await api(
+  const options = await api(
     action + "_options",
-    registration ? { password: registration.password } : {},
-  );
+    registration ? { password: registration.password } : automatic ? { automatic: true } : {},
+    {}, automatic,
+  ).catch(error => {
+    if (automatic) return null;
+    throw error;
+  });
+  if (automatic && (!options?.publicKey || automatic.aborted || !document.hasFocus())) return null;
+  const { publicKey } = options;
   publicKey.challenge = bytes(publicKey.challenge);
   if (registration) {
     publicKey.user.id = bytes(publicKey.user.id);
@@ -59,15 +68,17 @@ export async function authenticateWithKey(registration?: {
     key = (
       registration
         ? await navigator.credentials.create({ publicKey })
-        : await navigator.credentials.get({ publicKey })
+        : await navigator.credentials.get({ publicKey, signal: automatic })
     ) as PublicKeyCredential | null;
   } catch (error) {
+    if (automatic) return null;
     if (error instanceof DOMException && error.name === "InvalidStateError")
       throw new Error("Cette clé est déjà enregistrée.");
     throw new Error(
       "Vérification annulée ou clé indisponible. Réessaie ou utilise ton mot de passe.",
     );
   }
+  if (automatic && (!key || automatic.aborted)) return null;
   if (!key) throw new Error("Aucune clé sélectionnée.");
   const response = key.response;
   const common = {
@@ -148,6 +159,70 @@ export function LoginFields() {
         </div>
       </div>
     </>
+  );
+}
+
+export function LoginPage({ busy, error, login, back }: {
+  busy: boolean;
+  error: string;
+  login: (event?: React.FormEvent<HTMLFormElement>, signal?: AbortSignal) => Promise<void>;
+  back: () => void;
+}) {
+  const request = useRef<AbortController | null>(null);
+  const [prompting, setPrompting] = useState(false);
+  const startLogin = useRef(login);
+  useEffect(() => {
+    if (!supported) return;
+    const controller = new AbortController();
+    request.current = controller;
+    function start() {
+      if (controller.signal.aborted || !document.hasFocus()) return;
+      window.removeEventListener("focus", start);
+      setPrompting(true);
+      void startLogin.current(undefined, controller.signal).finally(() => setPrompting(false));
+    }
+    const timer = window.setTimeout(() => {
+      if (document.hasFocus()) start();
+      else window.addEventListener("focus", start);
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", start);
+      controller.abort();
+    };
+  }, []);
+  const cancel = () => request.current?.abort();
+  return (
+    <main className="login-page" onKeyDown={e => {
+      if (e.key === "Escape" && !busy) back();
+    }}>
+      <svg className="login-landscape" viewBox="0 0 1440 380" preserveAspectRatio="none" fill="none" aria-hidden="true">
+        {Array.from({ length: 19 }, (_, i) => (
+          <path key={i} d={`M-20 ${40+i*18} C240 ${-40+i*24} 336 ${410-i*4} 720 ${324+i*6} S1140 ${-10+i*21} 1460 ${82+i*13}`} />
+        ))}
+      </svg>
+      <button type="button" className="login-back" disabled={busy && !prompting} onClick={() => { cancel(); back(); }}>
+        <ArrowLeft size={17} /> Retour
+      </button>
+      <form className="login-form" onInput={cancel} onSubmit={e => {
+        e.preventDefault();
+        cancel();
+        if (!busy) void login(e);
+      }}>
+        <header>
+          <div><FeuilletLogo size={34} /> Feuillet.</div>
+          <h1>Connexion</h1>
+        </header>
+        <LoginFields />
+        {error && <p role="alert" className="form-error">{error}</p>}
+        <div className="login-actions">
+          <button type="submit" className="primary-button" disabled={busy}>
+            {busy && !prompting ? "Connexion…" : "Se connecter"} <ArrowRight size={17} />
+          </button>
+          <KeyLogin busy={busy} onClick={() => { cancel(); void login(); }} />
+        </div>
+      </form>
+    </main>
   );
 }
 
